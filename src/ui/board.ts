@@ -1,4 +1,5 @@
 import type { BoardState, Tip } from '../types';
+import { isFiltering, matchesFilter, type BoardFilter } from '../lib/filter';
 import { t } from '../lib/i18n';
 import { applyManualOrder, orderForMove } from '../lib/order';
 import { isSnoozed } from '../lib/urgency';
@@ -27,6 +28,8 @@ export interface BoardOptions {
    */
   seen?: Set<string>;
   resolveImage?: VersionedResolver;
+  /** Search and chips: hide tiles that do not match (drag and drop is off meanwhile). */
+  filter?: BoardFilter;
 }
 
 /**
@@ -91,13 +94,21 @@ export function clampColumns(value: number | undefined): number {
   return Math.min(MAX_COLUMNS, Math.max(MIN_COLUMNS, Math.round(value)));
 }
 
-/** Tips the board should show, honouring the "show done" setting and manual order. */
-export function visibleTips(state: BoardState, now: Date): Tip[] {
-  const shown = state.tips.filter((tip) => {
-    if (tip.status === 'done') return state.settings.show_done;
-    return !isSnoozed(tip, now);
-  });
-  return applyManualOrder(shown);
+/** Newest `done_at` first; tips without one last. */
+function newestDoneFirst(a: Tip, b: Tip): number {
+  return (b.done_at ?? '').localeCompare(a.done_at ?? '');
+}
+
+/**
+ * Tips the board should show: the open, unsnoozed ones in board order (the
+ * backend ranking moved by manual `order`), then, when "show done" is on,
+ * the completed ones newest first. A filter hides the tips it does not match.
+ */
+export function visibleTips(state: BoardState, now: Date, filter?: BoardFilter): Tip[] {
+  const open = state.tips.filter((tip) => tip.status !== 'done' && !isSnoozed(tip, now));
+  const done = state.settings.show_done ? state.tips.filter((tip) => tip.status === 'done').sort(newestDoneFirst) : [];
+  const shown = [...applyManualOrder(open), ...done];
+  return isFiltering(filter) ? shown.filter((tip) => matchesFilter(tip, filter)) : shown;
 }
 
 /**
@@ -179,7 +190,8 @@ function isReady(state: BoardState): boolean {
   return state.settings.folder.trim().length > 0 && !state.sync_error;
 }
 
-function emptyMessage(state: BoardState, onSetup?: () => void): HTMLElement {
+function emptyMessage(state: BoardState, onSetup?: () => void, filtering = false): HTMLElement {
+  if (filtering) return el('p', { className: 'board-empty', role: 'status', text: t('noMatches') });
   if (isReady(state) || !onSetup) return el('p', { className: 'board-empty', text: t('emptyReady') });
   const button = el('button', { type: 'button', className: 'action action-primary', text: t('chooseFolder') });
   button.addEventListener('click', onSetup);
@@ -219,7 +231,10 @@ function arrange(grid: HTMLElement, nodes: readonly HTMLElement[]): void {
  * ones whose titles need fitting.
  */
 export function updateBoard(grid: HTMLElement, options: BoardOptions): HTMLElement[] {
-  const { state, now, onOpen, onMenu, onAdd, onSetup, onReorder, seen, resolveImage } = options;
+  const { state, now, onOpen, onMenu, onAdd, onSetup, seen, resolveImage, filter } = options;
+  const filtering = isFiltering(filter);
+  // Positions among a filtered subset would write misleading `order` values.
+  const onReorder = filtering ? undefined : options.onReorder;
   const columns = clampColumns(state.settings.columns);
   const highlightWords = state.settings.highlight_words ?? [];
   grid.style.setProperty('--cols', String(columns));
@@ -227,12 +242,13 @@ export function updateBoard(grid: HTMLElement, options: BoardOptions): HTMLEleme
   const existingAdd = Array.from(grid.children).find((c): c is HTMLButtonElement => c.classList.contains('tile-add'));
   const plus = (): HTMLButtonElement | null => (onAdd ? existingAdd ?? addTile(onAdd) : null);
 
-  const tips = visibleTips(state, now);
+  const tips = visibleTips(state, now, filter);
   if (tips.length === 0) {
     shared.ranked = [];
     shared.onReorder = onReorder;
-    const add = isReady(state) ? plus() : null;
-    arrange(grid, add ? [emptyMessage(state, onSetup), add] : [emptyMessage(state, onSetup)]);
+    const add = isReady(state) && !filtering ? plus() : null;
+    const empty = emptyMessage(state, onSetup, filtering);
+    arrange(grid, add ? [empty, add] : [empty]);
     return [];
   }
 
@@ -266,7 +282,8 @@ export function updateBoard(grid: HTMLElement, options: BoardOptions): HTMLEleme
   }
 
   // Keys come from the backend ranking (before manual order is applied).
-  const shown = new Set(tips.map((tip) => tip.id));
+  // Done tiles are not reordered: they keep newest first.
+  const shown = new Set(tips.filter((tip) => tip.status !== 'done').map((tip) => tip.id));
   shared.ranked = state.tips.filter((tip) => shown.has(tip.id));
   shared.onReorder = onReorder;
   if (onReorder) wireDragAndDrop(grid);

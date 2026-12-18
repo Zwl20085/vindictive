@@ -116,6 +116,24 @@ mod lenient {
         format!("{yymm}.{seq:0<width$}")
     }
 
+    /// `true` / `false` (any case, or as text); empty means false.
+    pub fn flag<'de, D: Deserializer<'de>>(d: D) -> Result<bool, D::Error> {
+        let value = Value::deserialize(d)?;
+        if let Value::Bool(b) = value {
+            return Ok(b);
+        }
+        match scalar_text::<D::Error>(value)?
+            .map(|t| t.trim().to_lowercase())
+            .as_deref()
+        {
+            None | Some("" | "false") => Ok(false),
+            Some("true") => Ok(true),
+            Some(other) => Err(D::Error::custom(format!(
+                "expected true or false, found {other:?}"
+            ))),
+        }
+    }
+
     pub fn string_list<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<String>, D::Error> {
         list_text(Value::deserialize(d)?)
     }
@@ -240,6 +258,13 @@ pub struct FrontMatter {
     /// Manual board position (set by drag and drop); absent means by score.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub order: Option<f64>,
+    /// Pinned: on the board right after the next tip. Written only when true.
+    #[serde(
+        default,
+        deserialize_with = "lenient::flag",
+        skip_serializing_if = "std::ops::Not::not"
+    )]
+    pub pinned: bool,
     #[serde(
         default,
         deserialize_with = "lenient::arxiv",
@@ -1023,5 +1048,37 @@ Body **text**.
         assert_eq!(reopened.to_markdown().unwrap(), text);
         let edited = apply(&tip, unchanged_form(&tip)).unwrap();
         assert_eq!(edited.to_markdown().unwrap(), text);
+    }
+
+    #[test]
+    fn pinned_is_read_leniently_and_written_only_when_true() {
+        let read =
+            |v: &str| Tip::parse("p.md", None, &format!("---\ntitle: P\npinned: {v}\n---\n"));
+        for (v, want) in [
+            ("true", true),
+            ("True", true),
+            ("'true'", true),
+            ("false", false),
+            ("", false),
+        ] {
+            assert_eq!(read(v).unwrap().front.pinned, want, "{v}");
+        }
+        assert!(
+            read("maybe").is_err(),
+            "a typo is an error, never a silent unpin"
+        );
+        let pinned = read("true").unwrap();
+        assert!(pinned.to_markdown().unwrap().contains("\npinned: true\n"));
+        let unpinned = pinned.with_front(FrontMatter {
+            pinned: false,
+            ..pinned.front.clone()
+        });
+        assert!(!unpinned.to_markdown().unwrap().contains("pinned"));
+        let json = serde_json::to_value(&pinned).unwrap();
+        assert_eq!(json["pinned"], true);
+        assert!(serde_json::to_value(&unpinned)
+            .unwrap()
+            .get("pinned")
+            .is_none());
     }
 }

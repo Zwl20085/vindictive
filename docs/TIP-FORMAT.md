@@ -25,6 +25,7 @@ color: "#FF0097"                 # optional tile colour override
 size: md                         # optional tile size override: sm | md | wide
 highlight: [camera-ready, ORCID] # words or phrases to mark on the tile and in the body
 order: 2.5                       # optional manual position, written by drag and drop
+pinned: true                     # optional: right after the next tile; omitted when false
 arxiv: '2401.12345'              # quoted, see below; or
 doi: 10.1109/TIE.2024.1234567
 ---
@@ -62,6 +63,15 @@ Boards 0.6.0 and 0.6.1 had a `kind: agent` and an `agent:` map written by an
 external runner. Both are gone. Such a file still loads, as a `task`; when the
 board next writes it, `kind` is written as `task`, and the `agent:` map is kept
 like any other unknown key. Files in a `questions/` subfolder are not read.
+
+## Pinned tips
+
+`pinned: true` puts a tile right after the next tile, ahead of the rest. A
+manual `order` still wins, and pinning never changes which tile is next.
+`true` and `false` are read in any case; an empty value means false; any
+other value is an error shown on the board, never read as "unpinned". The
+key is written only while the tip is pinned, so files without it are left
+byte for byte as they were.
 
 ## Tile colour and size
 
@@ -142,6 +152,8 @@ Notes" for reading, "Agenda / Notes" for an event, and nothing for a note.
 | `created`       | the tip was made with quick capture or the new-tip form   |
 | `color`, `size` | you pick a swatch or size in the tile's detail view       |
 | `order`         | you drag a tile to a new place on the board               |
+| `pinned`        | you pin a tile (`true`); unpinning removes the key        |
+| body `- [ ]`    | you tick a checklist item in the detail view or with `vindictive-cli check`: only that one character changes |
 
 ## Quick-capture syntax
 

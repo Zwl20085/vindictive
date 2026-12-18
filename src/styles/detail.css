@@ -405,3 +405,13 @@ mark.hl-urgent {
   font-weight: 700;
   box-shadow: inset 0 -1px 0 var(--edge);
 }
+
+/* Live checklist: the boxes the board can tick (see `wireChecklist`). */
+.detail-body input.task-check {
+  cursor: pointer;
+  accent-color: var(--accent);
+}
+
+.detail-body input.task-check:disabled {
+  cursor: progress;
+}

@@ -100,6 +100,11 @@ Everything honours `prefers-reduced-motion`.
   top row.
 - **Countdown** text: `3w`, `5d`, `2d 4h`, `6h`, `45m`, `overdue 2h`
   (Chinese: `3周`, `2天4时`, `已逾期 2时`).
+- **Pinned** tiles carry a 6 px solid square in the top row, in the tile's
+  ink, and sort right after the next tile.
+- **Checklist progress.** A body with task-list items shows `n/m` in the top
+  row and a 3 px flat bar along the bottom edge (a 22 % track, the done part
+  solid). No rounded ends, no shadow.
 - **Figure ghost.** `md` and `wide` tiles show the tip's first `images`
   entry as a monochrome ghost in the right half, screen-blended into the
   tile colour, so a plot is recognisable from across the room.
@@ -114,7 +119,10 @@ The whole board flips to a single detail panel in the tile's colour:
 4. Figures: every `images` entry as a framed thumbnail (png, jpg, svg, webp,
    gif; relative paths load from the tips folder, URLs load directly). Click
    opens the lightbox.
-5. Body: rendered Markdown (sanitised). Inline `<svg>` is allowed (scripts,
+5. Body: rendered Markdown (sanitised). Task-list boxes are live: a click
+   ticks or unticks that one item in the file (one character changes; a file
+   changed on disk is a conflict). They stay read-only if the rendered boxes
+   do not line up one to one with the items the backend counts. Inline `<svg>` is allowed (scripts,
    handlers, `foreignObject` and `style` are stripped). Body images load only
    from `https:`, relative paths (the tips folder) or `data:` URLs; `http:`,
    protocol-relative (`//host`), UNC paths and `srcset` are stripped. Body
@@ -123,7 +131,8 @@ The whole board flips to a single detail panel in the tile's colour:
    arXiv id, …), the tip's `warnings` are listed here too.
 6. Links list.
 7. Actions (flat text buttons): **Done** · **Snooze 1h** · **Tomorrow** ·
-   **Edit** · **Open in editor** · **Show in folder** · **Delete** · **Back**.
+   **Edit** · **Pin** / **Unpin** · **Open in editor** · **Show in folder** ·
+   **Delete** · **Back**.
 
 **Edit** turns the back face into an edit form in the settings overlay's
 visual language: title (required), kind, priority, due date plus an optional
@@ -147,8 +156,19 @@ the form. Saving again after that is a deliberate overwrite.
   VINDICTIVE mark; the last scan time shows on hover. The sync square is a
   button: click rescans the folder, right-click or the context-menu key opens
   the strip menu. Right-click on the strip → context menu: **Reload tips folder**,
-  **Open tips folder**, **Settings**, **Show done**, **Dock left / right / free**,
-  **Quit**.
+  **Open tips folder**, **Settings**, **Search…**, **Show done**, **Dock left /
+  right / free**, **Keyboard shortcuts**, **Quit**.
+- **Search bar** (`/` or **Search…**): a flat strip under the panel like the
+  add bar. Text filters live on title, body, tags and location; chips below
+  filter by kind and by tag (pressed chip = accent fill). The NEXT marker
+  keeps naming the next tip overall, so it may be hidden by a filter. Drag
+  and drop is off while filtering. No match: "No tips match". Esc clears the
+  text, a second Esc closes the bar.
+- **Show done** puts completed tiles after the open ones, newest first; they
+  are not reordered by drag and drop, and Done on them reads Reopen.
+- **Cheat sheet** (`?` or **Keyboard shortcuts**): a flat overlay listing the
+  board shortcuts from the same table the key handler uses (`ui/shortcuts.ts`),
+  plus the two global hotkeys from Settings. Any key or click closes it.
 - **Panel** (a flat surface block, draggable, `show_panel` setting): clock
   `HH:MM` with small seconds, date line (`2026-09-28 MON` / `2026年9月28日
   周一`), and weather on the right: glyph, temperature, place, high/low and
@@ -183,14 +203,17 @@ the form. Saving again after that is a deliberate overwrite.
   Weather comes from Open-Meteo through the backend (`fetch_weather`), keyed
   by the `weather_location` setting; blank turns it off. The backend caches
   a result for 20 minutes.
-- Right-click on a tile → Done / Reopen, Snooze 1h, Tomorrow, Colour… (a
+- Right-click on a tile → Done / Reopen, Snooze 1h, Tomorrow, Pin / Unpin, Colour… (a
   swatch grid: Auto, the 28 colours, a custom picker), Edit…, Open in editor,
   Show in folder,
   Delete… (a second menu confirms). The same actions live in the
   detail view; there Delete arms on the first click and fires on the second.
 - **Keyboard.** Arrow keys move focus across tiles in display order
   (Left/Right by one, Up/Down by the column count, stopping at the ends);
-  `Alt+Arrow` on a focused tile moves it, writing `order` like a drag. The
+  `Alt+Arrow` on a focused tile moves it, writing `order` like a drag. On a
+  focused tile `e` edits, `c` completes (or reopens a done tile), `p` pins or
+  unpins and `Delete` opens the delete confirmation. `/` searches, `?` lists
+  every shortcut. The
   face that is flipped away (grid or detail) is `inert`, so Tab never lands
   on hidden controls.
 - The last tile on the board is a quiet "+" tile. It (or `n`, `+`, `Insert`)

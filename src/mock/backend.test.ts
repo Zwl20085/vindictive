@@ -150,3 +150,28 @@ describe('mock sample data', () => {
     expect(state.tips.filter((t) => (t.highlight?.length ?? 0) > 0).length).toBeGreaterThanOrEqual(2);
   });
 });
+
+describe('mock pin and checklist', () => {
+  it('a pinned tip sorts right after the next one; unpinning drops the key', async () => {
+    const state = await mockInvoke('get_state');
+    const open = state.tips.filter((t) => t.status === 'open');
+    const last = open[open.length - 1];
+    if (!last) throw new Error('no open tips in the sample');
+    const pinned = await mockInvoke('set_pinned', { id: last.id, pinned: true });
+    expect(pinned.tips[0]?.id).toBe(pinned.next_up);
+    expect(pinned.tips[1]).toMatchObject({ id: last.id, pinned: true });
+    const unpinned = await mockInvoke('set_pinned', { id: last.id, pinned: false });
+    expect(unpinned.tips.find((t) => t.id === last.id)?.pinned).toBeUndefined();
+  });
+
+  it('check_item ticks one item and refuses a stale view', async () => {
+    const created = await mockInvoke('create_tip_full', {
+      edit: { title: 'Checklist mock', kind: 'task', priority: 'normal', body: '- [ ] a\n- [ ] b\n', due: null, location: null, repeat: null, color: null, size: null, remind: [], tags: [], links: [], images: [], highlight: [] } as TipEdit,
+    });
+    const tip = created.tips.find((t) => t.title === 'Checklist mock');
+    if (!tip) throw new Error('not created');
+    const after = await mockInvoke('check_item', { id: tip.id, base: tip.sha ?? null, n: 2, done: true });
+    expect(after.tips.find((t) => t.id === tip.id)?.body).toBe('- [ ] a\n- [x] b\n');
+    await expect(mockInvoke('check_item', { id: tip.id, base: tip.sha ?? null, n: 1, done: true })).rejects.toThrow(/changed on disk/);
+  });
+});

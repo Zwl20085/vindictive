@@ -11,7 +11,7 @@ use tauri_plugin_global_shortcut::ShortcutState;
 use app::settings::Settings;
 use app::state::AppState;
 use app::storage::Storage;
-use app::{commands, hotkeys, peek, scheduler, tray, update_check, windows};
+use app::{commands, hotkeys, peek, scheduler, tip_actions, tray, update_check, windows};
 use sync::folder;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -109,6 +109,8 @@ pub fn run() {
             commands::set_color,
             commands::set_size,
             commands::set_order,
+            tip_actions::set_pinned,
+            tip_actions::check_item,
             commands::update_tip,
             commands::fit_window,
             commands::create_tip,

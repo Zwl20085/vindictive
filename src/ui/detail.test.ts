@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { SAMPLE_SETTINGS } from '../mock/sample-tips';
 import type { Tip } from '../types';
-import { refreshDetail, renderDetail, type DetailActions } from './detail';
+import { refreshDetail, renderDetail, wireChecklist, type DetailActions } from './detail';
 
 const NOW = new Date('2026-11-04T10:00:00');
 
@@ -21,6 +21,8 @@ function actions(): DetailActions {
     onSetSize: vi.fn(),
     onOpenLink: vi.fn(),
     onReveal: vi.fn(),
+    onPin: vi.fn(),
+    onCheck: vi.fn(),
     onBack: vi.fn(),
     resolveImage: vi.fn(async (src: string) => `data:${src}`),
   };
@@ -158,5 +160,36 @@ describe('highlights in the detail', () => {
     const panel = renderWith(tip({ body: 'See <https://example.org/p> and https://example.org/q' }), []);
     expect(panel.querySelectorAll('.detail-body a[href]').length).toBeGreaterThan(0);
     expect(panel.querySelector('.detail-body a mark.hl-url')).toBeNull();
+  });
+});
+
+describe('live checklist', () => {
+  it('ticks the clicked item through onCheck, numbered from 1', () => {
+    const a = actions();
+    const { panel } = render(tip({ body: 'Intro\n\n- [ ] one\n- [x] two\n\n```\n- [ ] code\n```\n' }), a);
+    const boxes = panel.querySelectorAll<HTMLInputElement>('.detail-body input[type="checkbox"]');
+    expect(boxes.length).toBe(2);
+    expect([...boxes].every((b) => !b.disabled)).toBe(true);
+    const second = boxes[1];
+    if (!second) throw new Error('no second box');
+    second.click();
+    expect(a.onCheck).toHaveBeenCalledWith('a', 2, false);
+    expect(second.disabled).toBe(true);
+  });
+
+  it('stays read-only when the rendered boxes do not line up with the items', () => {
+    const node = document.createElement('div');
+    node.innerHTML = '<ul><li><input type="checkbox" disabled> a</li><li><input type="checkbox" disabled> b</li></ul>';
+    const onCheck = vi.fn();
+    wireChecklist(node, '- [ ] only one\n', onCheck);
+    expect([...node.querySelectorAll('input')].every((b) => b.disabled)).toBe(true);
+  });
+
+  it('offers Pin or Unpin for open tips', () => {
+    const a = actions();
+    const { panel } = render(tip({ pinned: true }), a);
+    const unpin = [...panel.querySelectorAll<HTMLButtonElement>('.detail-actions button')].find((b) => b.textContent === 'Unpin');
+    unpin?.click();
+    expect(a.onPin).toHaveBeenCalledWith('a', false);
   });
 });

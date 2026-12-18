@@ -219,6 +219,8 @@ fn execute(
         Command::Snooze { id, when } => change::snooze(&ctx, &id, &when),
         Command::Delete { id } => change::delete(&ctx, &id),
         Command::Check { id, n, off } => change::check(&ctx, &id, n, !off),
+        Command::Pin { id } => change::pin(&ctx, &id, true),
+        Command::Unpin { id } => change::pin(&ctx, &id, false),
         Command::Path => Ok(path_outcome(&folder, source)),
     }
 }

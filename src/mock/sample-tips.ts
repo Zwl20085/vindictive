@@ -124,6 +124,7 @@ export function sampleTips(now: Date): Tip[] {
       kind: 'note',
       priority: 'low',
       status: 'open',
+      pinned: true,
       remind_at: [],
       tags: ['theory', '理论'],
       images: ['figures/slot-star.svg'],

@@ -4,6 +4,7 @@
  */
 import type { BoardState, Commands, Events, Settings, Tip, TipEdit, Weather } from '../types';
 import { parseCapture } from '../lib/capture-hint';
+import { setChecklistItem } from '../lib/checklist';
 import { MINUTE_MS, parseNaive, toNaive } from '../lib/time';
 import { urgencyOf } from '../lib/urgency';
 import { SAMPLE_SETTINGS, sampleTips } from './sample-tips';
@@ -67,10 +68,13 @@ function isVisible(tip: Tip, now: Date): boolean {
   return tip.status === 'open' && !(snoozed && snoozed > now);
 }
 
+/** As `core::nextup::ordered`: the next tip, then pinned ones, then the rest. */
 function buildState(): BoardState {
   const now = new Date();
-  const tips = [...store.tips].sort((a, b) => score(b, now) - score(a, now) || a.title.localeCompare(b.title));
-  const next = tips.find((t) => isVisible(t, now));
+  const byScore = [...store.tips].sort((a, b) => score(b, now) - score(a, now) || a.title.localeCompare(b.title));
+  const next = byScore.find((t) => isVisible(t, now));
+  const group = (t: Tip): number => (t.id === next?.id ? 0 : t.pinned ? 1 : 2);
+  const tips = [...byScore].sort((a, b) => group(a) - group(b));
   return {
     tips,
     next_up: next?.id,
@@ -288,6 +292,12 @@ const handlers: { [K in CommandName]: (args: Parameters<Commands[K]>[0]) => Retu
   fit_window: () => undefined,
   set_color: ({ id, color }) => update({ tips: replaceTip(id, (t) => ({ ...t, color: color ?? undefined })) }),
   set_order: ({ id, order }) => update({ tips: replaceTip(id, (t) => ({ ...t, order: order ?? undefined })) }),
+  set_pinned: ({ id, pinned }) => update({ tips: replaceTip(id, (t) => ({ ...t, pinned: pinned || undefined })) }),
+  check_item: ({ id, base, n, done }) => {
+    const tip = store.tips.find((t) => t.id === id);
+    if (tip && (tip.sha ?? null) !== base) throw new Error(`${tip.path} changed on disk since it was loaded; reloaded, please retry`);
+    return update({ tips: replaceTip(id, (t) => ({ ...t, body: setChecklistItem(t.body, n, done) })) });
+  },
   update_tip: ({ id, base, edit }) => update({ tips: replaceTip(id, (t) => applyEdit(t, base, edit)) }),
   set_size: ({ id, size }) => update({ tips: replaceTip(id, (t) => ({ ...t, size: size ?? undefined })) }),
   edit_local: ({ id }) => {

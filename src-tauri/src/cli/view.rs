@@ -47,6 +47,8 @@ pub struct TipView {
     pub created: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub order: Option<f64>,
+    #[serde(skip_serializing_if = "std::ops::Not::not")]
+    pub pinned: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub arxiv: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -84,6 +86,7 @@ impl TipView {
             done_at: f.done_at.clone(),
             created: f.created.clone(),
             order: f.order,
+            pinned: f.pinned,
             arxiv: f.arxiv.clone(),
             doi: f.doi.clone(),
             checklist: (total > 0).then_some(Progress { done, total }),
@@ -113,6 +116,9 @@ pub fn line(v: &TipView) -> String {
     }
     if let Some(due) = &v.due_at {
         meta.push(format!("due {}", due.format("%Y-%m-%d %H:%M")));
+    }
+    if v.pinned {
+        meta.push("pinned".into());
     }
     if v.status == Status::Done {
         meta.push("done".into());

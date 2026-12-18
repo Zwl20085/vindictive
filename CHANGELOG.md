@@ -19,6 +19,22 @@ conventional-commit history; the version a commit shipped in is the first
   scan. `--json` prints one `{"ok":…}` object, and exit codes are 0, 1 and 2.
   `check` ticks one task-list item and changes that one character only. See
   docs/CLI.md.
+- Search and filter: `/` (or **Search…** in the strip menu) opens a search
+  bar that filters tiles live on title, body, tags and location, with chips
+  for kind and tag. Esc clears. The NEXT marker still means next overall.
+- Live checklists: task-list boxes in the detail view tick and untick the
+  item in the file, changing that one character, conflict-safe. Tiles with
+  task-list items show `n/m` and a thin progress bar.
+- Pin: `pinned: true` (written only when true) puts a tile right after the
+  next one without disturbing manual order. Toggle it from the tile menu,
+  the detail view, the `p` key or `vindictive-cli pin` / `unpin`.
+- Keyboard: `e` edit, `c` complete or reopen, `p` pin and `Delete` (asks
+  first) on the focused tile; `?` (or **Keyboard shortcuts** in the strip
+  menu) shows every shortcut, from the same table the keys use.
+
+### Changed
+
+- **Show done** lists completed tiles after the open ones, newest first.
 
 ### Removed
 

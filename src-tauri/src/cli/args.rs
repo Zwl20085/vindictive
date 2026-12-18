@@ -52,6 +52,10 @@ pub enum Command {
         #[arg(long)]
         off: bool,
     },
+    /// Pin a tip: it sorts right after the next tip.
+    Pin { id: String },
+    /// Unpin a tip.
+    Unpin { id: String },
     /// Print the tips folder in use.
     Path,
 }

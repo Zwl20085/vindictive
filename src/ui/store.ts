@@ -1,4 +1,5 @@
 /** Immutable UI state container with subscriptions. */
+import type { BoardFilter } from '../lib/filter';
 import type { BoardState, TipEdit, Weather } from '../types';
 import type { WeatherStatus } from './panel';
 
@@ -22,6 +23,8 @@ export interface UiState {
   weatherStatus: WeatherStatus;
   /** The inline "new tip" bar is open. */
   adding: boolean;
+  /** The search bar is open with this filter; `undefined` when closed. Not saved. */
+  filter?: BoardFilter;
 }
 
 type Subscriber = (state: UiState, previous: UiState) => void;

@@ -6,10 +6,13 @@ import { setLocale, t } from '../lib/i18n';
 import { devClawdMood } from '../lib/mood';
 import { renderAddBar } from './addbar';
 import { closeMenuIfOrphaned, isMenuOpen, showMenu } from './menu';
-import { createBoard, fitTitles, handleBoardKeys, updateBoard } from './board';
+import { createBoard, fitTitles, updateBoard, visibleTips } from './board';
+import { boardKeyHandlers } from './board-keys';
+import { isCheatSheetOpen, openCheatSheet } from './cheatsheet';
 import { renderChrome, updateChrome } from './chrome';
 import { refreshDetail, renderDetail } from './detail';
 import { el, mount } from './dom';
+import { filterBarFor, focusFilterBar } from './filterbar';
 import { emptyDraft, isEditFormDirty, renderEditForm, showEditFormNotice, tipFromDraft } from './edit-form';
 import { errorLine, guard, showError, showNotice } from './errors';
 import { cachedResolver, pruneImageCache } from './images';
@@ -17,7 +20,10 @@ import { closeLightbox, isLightboxOpen } from './lightbox';
 import { Panel } from './panel';
 import { DEFAULT_WINDOW_OPACITY, renderSettings, settingsEscape } from './settings';
 import { Store, type EditOrigin, type UiState } from './store';
-import { tileMenuItems } from './tile-menu';
+import { dispatchKey, findShortcut, type KeyHandlers } from './shortcuts';
+import { confirmDelete, tileMenuItems } from './tile-menu';
+import { WindowFit } from './window-fit';
+import { NO_FILTER, type BoardFilter } from '../lib/filter';
 
 /** First-load retries while the backend finishes starting. */
 export const STARTUP_ATTEMPTS = 20;
@@ -27,8 +33,6 @@ export const STARTUP_RETRY_MS = 150;
 export const TICK_MS = 30_000;
 /** Ask the backend for fresh weather this often (it caches on its own too). */
 export const WEATHER_MS = 20 * 60_000;
-/** How long an `app-sized` announcement explains a following window resize. */
-export const SIZED_GRACE_MS = 1500;
 
 export class App {
   private readonly store = new Store();
@@ -51,6 +55,7 @@ export class App {
   private backTip: Tip | undefined;
   /** Draft behind the mounted create form; a new draft (a new open) remounts it. */
   private backDraft: TipEdit | undefined;
+  private readonly fit = new WindowFit(() => this.wantedHeight());
 
   constructor(private readonly root: HTMLElement) {}
 
@@ -65,19 +70,20 @@ export class App {
     this.store.subscribe((state, previous) => {
       this.renderChrome(state);
       this.renderPanel(state);
-      if (state.board !== previous.board || state.view !== previous.view || state.adding !== previous.adding) this.renderFaces(state);
+      const changed = state.board !== previous.board || state.view !== previous.view || state.adding !== previous.adding || state.filter !== previous.filter;
+      if (changed) this.renderFaces(state);
     });
     document.addEventListener('keydown', (e) => this.onKey(e));
     await onBoardUpdated((board) => this.applyBoard(board)).catch((e) => showError('event subscription', e));
     // The backend announces every resize it makes (startup, dock, fit, clamp).
-    await on('app-sized', (size) => this.sizeAnnounced(size.height)).catch((e) => console.warn('Vindictive: app-sized', e));
+    await on('app-sized', (size) => this.fit.announced(size.height)).catch((e) => console.warn('Vindictive: app-sized', e));
     await this.loadInitialState();
     this.openFromHash();
     setInterval(() => this.renderFaces(this.store.get()), TICK_MS);
     setInterval(() => void this.loadWeather(true), WEATHER_MS);
-    this.lastSeenHeight = window.innerHeight;
+    this.fit.start();
     window.addEventListener('resize', () => this.scheduleFit());
-    window.addEventListener('resize', () => this.userResized());
+    window.addEventListener('resize', () => this.fit.resized());
   }
 
   /** `#tip=<id>` opens that tip's detail on load (dev and deep links). */
@@ -171,12 +177,12 @@ export class App {
   }
 
   private onKey(event: KeyboardEvent): void {
-    if (isLightboxOpen()) return; // the lightbox handles Esc itself
+    if (isLightboxOpen() || isCheatSheetOpen()) return; // they handle their own keys
     if (isMenuOpen()) return; // keys belong to the menu, not the board behind it
-    const { view, adding, board } = this.store.get();
+    const { view, board } = this.store.get();
     if (view.kind === 'edit' || view.kind === 'create') return; // the form handles Esc and Ctrl+Enter
     const typing = event.target instanceof HTMLInputElement || event.target instanceof HTMLTextAreaElement;
-    if (event.key === 'Escape' && view.kind !== 'board') {
+    if (findShortcut(event)?.action === 'back' && view.kind !== 'board') {
       // Settings with unsaved changes: the first Esc only warns, like the edit form.
       const form = view.kind === 'settings' ? this.back.querySelector<HTMLFormElement>('form.settings:not(.edit-form)') : null;
       if (form && board && !settingsEscape(form, board.settings)) {
@@ -186,15 +192,38 @@ export class App {
       this.back_();
       return;
     }
-    if (view.kind === 'board' && !typing) {
-      if ((event.key === 'n' || event.key === '+' || event.key === 'Insert') && !adding) {
-        event.preventDefault();
-        this.store.set({ adding: true });
-        return;
-      }
-      const grid = this.front.querySelector<HTMLElement>('.board');
-      if (grid) handleBoardKeys(grid, event);
-    }
+    if (view.kind !== 'board' || typing) return;
+    const active = document.activeElement;
+    const tileId = active instanceof HTMLElement && this.front.contains(active) ? active.closest<HTMLElement>('.tile[data-id]')?.dataset.id : undefined;
+    dispatchKey(event, tileId, this.keyHandlers());
+  }
+
+  /** What each board shortcut does (the table is in `shortcuts.ts`). */
+  private keyHandlers(): KeyHandlers {
+    return boardKeyHandlers({
+      tip: (id) => this.store.get().board?.tips.find((t) => t.id === id),
+      actions: this.detailActions('board'),
+      grid: () => this.front.querySelector<HTMLElement>('.board'),
+      startAdding: () => (this.store.get().adding ? false : (this.store.set({ adding: true }), true)),
+      openSearch: () => this.openSearch(),
+      openHelp: () => openCheatSheet(this.root, this.store.get().board?.settings),
+      askDelete: (tip) => this.askDelete(tip),
+      clearFilter: () => (this.store.get().filter ? (this.store.set({ filter: undefined }), true) : false),
+    });
+  }
+
+  /** Delete key on a tile: the same confirmation as the tile menu, at the tile. */
+  private askDelete(tip: Tip): void {
+    const tile = Array.from(this.front.querySelectorAll<HTMLElement>('.tile[data-id]')).find((node) => node.dataset.id === tip.id);
+    const rect = tile?.getBoundingClientRect();
+    confirmDelete(tip, this.detailActions('board'), rect?.left ?? 0, rect?.bottom ?? 0, tile);
+  }
+
+  /** `/` or the strip menu: open the search bar (or focus it again). */
+  private openSearch(): void {
+    const bar = this.front.querySelector<HTMLElement>(':scope > .filterbar');
+    if (bar) focusFilterBar(bar);
+    else this.store.set({ filter: this.store.get().filter ?? NO_FILTER });
   }
 
   /** Right-click menu on a tile: the detail actions without flipping. */
@@ -245,8 +274,9 @@ export class App {
     this.renderBack(state, now);
     this.stage.classList.toggle('open', !onBoard);
     closeMenuIfOrphaned();
-    this.noteLayout(state);
-    this.fitWindow();
+    const tiles = this.front.querySelectorAll(':scope > .board > .tile[data-id]').length;
+    this.fit.noteLayout(`${state.view.kind}|${state.adding}|${state.filter !== undefined}|${tiles}`);
+    this.fit.fit();
   }
 
   /**
@@ -263,6 +293,7 @@ export class App {
     let bar = this.front.querySelector<HTMLElement>(':scope > .addbar');
     if (!state.adding) bar = null;
     else if (!bar) bar = renderAddBar(this.addBarActions());
+    const search = this.searchBar(state);
     const grid = this.front.querySelector<HTMLElement>(':scope > .board') ?? createBoard();
     const built = updateBoard(grid, {
       state: board,
@@ -274,8 +305,9 @@ export class App {
       onAdd: () => this.store.set({ adding: true }),
       onSetup: () => this.store.set({ view: { kind: 'settings' } }),
       onReorder: (id, order) => void this.mutate(() => call('set_order', { id, order }), 'set_order'),
+      filter: state.filter,
     });
-    const wanted = bar ? [bar, grid] : [grid];
+    const wanted = [search, bar, grid].filter((node): node is HTMLElement => !!node);
     for (const child of Array.from(this.front.children)) {
       if (!wanted.includes(child as HTMLElement)) child.remove();
     }
@@ -287,6 +319,16 @@ export class App {
     if (focusedId && !this.front.contains(document.activeElement)) this.focusTile(focusedId);
   }
 
+  /** The search bar, kept across renders while the filter is on; `null` when off. */
+  private searchBar(state: UiState): HTMLElement | null {
+    if (!state.filter || !state.board) return null;
+    // Chips come from what the board would show without the filter.
+    return filterBarFor(this.front.querySelector<HTMLElement>(':scope > .filterbar'), state.filter, visibleTips(state.board, new Date()), {
+      onChange: (next: BoardFilter) => this.store.set({ filter: next }),
+      onClose: () => this.store.set({ filter: undefined }),
+    });
+  }
+
   /** Focus the board tile for `id`, if it is shown. */
   private focusTile(id: string): void {
     const tile = Array.from(this.front.querySelectorAll<HTMLElement>('.tile[data-id]')).find((t) => t.dataset.id === id);
@@ -294,81 +336,18 @@ export class App {
   }
 
   private fitTimer: ReturnType<typeof setTimeout> | undefined;
-  private lastRequestedHeight = 0;
-  /** Window height at the last resize event, to tell real height changes from width-only ones. */
-  private lastSeenHeight = 0;
-  /** What the fitted height depends on: view kind, add bar, number of tiles shown. */
-  private layoutKey = '';
-  /**
-   * The layout key at which the user resized the window by hand. While the
-   * layout stays the same, fit height leaves their height alone.
-   */
-  private userHeightFor: string | undefined;
 
-  /** Track the layout; a change ends a manual height override. */
-  private noteLayout(state: UiState): void {
-    const tiles = this.front.querySelectorAll(':scope > .board > .tile[data-id]').length;
-    this.layoutKey = `${state.view.kind}|${state.adding}|${tiles}`;
-    if (this.userHeightFor !== undefined && this.userHeightFor !== this.layoutKey) {
-      this.userHeightFor = undefined;
-      this.lastRequestedHeight = 0;
-    }
-  }
-
-  /** Ask the backend to size the window to the board (setting `fit_height`). */
-  private fitWindow(): void {
+  /** The window height the board needs (setting `fit_height`), or `undefined` when not fitting. */
+  private wantedHeight(): number | undefined {
     const state = this.store.get();
-    if (!state.board?.settings.fit_height || state.view.kind !== 'board') return;
-    if (this.userHeightFor !== undefined) return; // the user chose this height
+    if (!state.board?.settings.fit_height || state.view.kind !== 'board') return undefined;
     const grid = this.front.querySelector<HTMLElement>('.board');
-    if (!grid) return;
-    const h = (el: Element | null | undefined): number => (el instanceof HTMLElement && !el.hidden ? el.offsetHeight : 0);
-    const bar = this.front.querySelector<HTMLElement>(':scope > .addbar');
-    // offsetHeight leaves out margins; the add bar has a top margin (board.css).
-    const barMargin = bar ? Number.parseFloat(getComputedStyle(bar).marginTop) || 0 : 0;
-    const height = Math.ceil(h(this.root.querySelector('.chrome')) + h(errorLine()) + h(this.panel.element) + h(bar) + barMargin + grid.offsetHeight);
-    if (Math.abs(height - window.innerHeight) < 2 || height === this.lastRequestedHeight) return;
-    this.lastRequestedHeight = height;
-    void call('fit_window', { height })
-      .then(() => (this.sizingSeen = true))
-      .catch((error) => console.warn('Vindictive: fit_window', error));
-  }
-
-  /** Heights the backend announced (`app-sized`) just before resizing the window itself. */
-  private announcedHeights: { height: number; at: number }[] = [];
-  /**
-   * An `app-sized` or a `fit_window` round-trip has happened. Before that the
-   * window is still being set up (startup sizing), so no resize is the user's.
-   */
-  private sizingSeen = false;
-
-  private sizeAnnounced(height: number): void {
-    this.sizingSeen = true;
-    const now = Date.now();
-    this.announcedHeights = [...this.announcedHeights.filter((a) => now - a.at <= SIZED_GRACE_MS), { height, at: now }];
-  }
-
-  /**
-   * A height change is the user's unless it was announced by the backend
-   * (`app-sized`, within `SIZED_GRACE_MS`), answers our own `fit_window`
-   * request, or comes before any sizing round-trip (startup). A user height is
-   * kept until the layout changes (see `noteLayout`); a programmatic one that
-   * is not our fit (dock, startup sizing) is fitted again.
-   */
-  private userResized(): void {
-    const height = window.innerHeight;
-    const changed = Math.abs(height - this.lastSeenHeight) > 2;
-    this.lastSeenHeight = height;
-    if (!changed) return;
-    if (this.lastRequestedHeight && Math.abs(height - this.lastRequestedHeight) <= 2) return;
-    const now = Date.now();
-    const announced = this.announcedHeights.some((a) => now - a.at <= SIZED_GRACE_MS && Math.abs(height - a.height) <= 2);
-    if (announced || !this.sizingSeen) {
-      this.lastRequestedHeight = 0;
-      this.fitWindow();
-      return;
-    }
-    this.userHeightFor = this.layoutKey;
+    if (!grid) return undefined;
+    const h = (node: Element | null | undefined): number => (node instanceof HTMLElement && !node.hidden ? node.offsetHeight : 0);
+    // offsetHeight leaves out margins; the bars have a top margin (board.css).
+    const withMargin = (node: HTMLElement | null): number => (node ? h(node) + (Number.parseFloat(getComputedStyle(node).marginTop) || 0) : 0);
+    const bars = withMargin(this.front.querySelector<HTMLElement>(':scope > .addbar')) + withMargin(this.front.querySelector<HTMLElement>(':scope > .filterbar'));
+    return Math.ceil(h(this.root.querySelector('.chrome')) + h(errorLine()) + h(this.panel.element) + bars + grid.offsetHeight);
   }
 
   /** Re-fit titles after the window stops resizing (the tile unit follows the width). */
@@ -555,6 +534,8 @@ export class App {
       onSync: () => void this.refresh('sync_now'),
       onOpenFolder: () => void guard('open_folder', () => call('open_folder')),
       onSettings: () => this.store.set({ view: { kind: 'settings' } }),
+      onSearch: () => this.openSearch(),
+      onShortcuts: () => openCheatSheet(this.root, this.store.get().board?.settings),
       onToggleDone: () => {
         const s = this.store.get().board?.settings;
         if (s) void this.saveSettings({ ...s, show_done: !s.show_done });
@@ -588,6 +569,13 @@ export class App {
           if (path) showNotice(t('openedIn'), path);
         }),
       onReveal: (id: string) => void guard('reveal_tip', () => call('reveal_tip', { id })),
+      onPin: (id: string, pinned: boolean) => void this.mutate(() => call('set_pinned', { id, pinned }), 'set_pinned'),
+      onCheck: (id: string, n: number, done: boolean) => {
+        const base = this.store.get().board?.tips.find((t) => t.id === id)?.sha ?? null;
+        void this.mutate(() => call('check_item', { id, base, n, done }), 'check_item').then((ok) => {
+          if (!ok) this.afterLeave(false); // rebuild the detail so the box shows the file again
+        });
+      },
       onOpenLink: (url: string) => void guard('open link', () => openExternal(url)),
       onBack: () => this.back_(),
       resolveImage: this.resolveImage,

@@ -1,4 +1,5 @@
 import type { Tip } from '../types';
+import { checklistProgress } from '../lib/checklist';
 import { locale, t } from '../lib/i18n';
 import { isRelativeSrc } from '../lib/markdown';
 import { countdown, parseNaive } from '../lib/time';
@@ -53,6 +54,9 @@ function countdownText(tip: Tip, now: Date): string | undefined {
 function ariaLabel(tip: Tip, cd: string | undefined, isNextUp: boolean): string {
   const parts = [labelFor(tip.kind), tip.title];
   if (cd) parts.push(cd);
+  if (tip.pinned) parts.push(t('pinned'));
+  const { done, total } = checklistProgress(tip.body);
+  if (total > 0) parts.push(`${done}/${total} ${t('checklistDone')}`);
   if (isNextUp) parts.unshift(t('nextUp'));
   if (warningsOf(tip).length) parts.push(t('tileWarnings'));
   return parts.join(', ');
@@ -69,9 +73,26 @@ function topRow(tip: Tip, cd: string | undefined, isNextUp: boolean): HTMLElemen
     { className: 'tile-top' },
     isNextUp ? el('span', { className: 'tile-next', text: t('next') }) : null,
     cd ? el('span', { className: 'tile-countdown', text: cd }) : null,
+    progressText(tip),
     warningsOf(tip).length ? el('span', { className: 'tile-warn', 'aria-hidden': 'true', text: '!' }) : null,
+    tip.pinned ? el('span', { className: 'tile-pin', 'aria-hidden': 'true', title: t('pinned') }) : null,
     el('span', { className: 'tile-glyph', 'aria-hidden': 'true', text: KIND_GLYPH[tip.kind] }),
   );
+}
+
+/** `n/m` for the top row of a tile whose body has task-list items. */
+function progressText(tip: Tip): HTMLElement | null {
+  const { done, total } = checklistProgress(tip.body);
+  return total > 0 ? el('span', { className: 'tile-progress-text', 'aria-hidden': 'true', text: `${done}/${total}` }) : null;
+}
+
+/** The thin flat bar along the tile's bottom edge for the same items. */
+function progressBar(tip: Tip): HTMLElement | null {
+  const { done, total } = checklistProgress(tip.body);
+  if (total === 0) return null;
+  const bar = el('span', { className: 'tile-progress-bar' });
+  bar.style.setProperty('--progress', String(done / total));
+  return el('span', { className: 'tile-progress', 'aria-hidden': 'true' }, bar);
 }
 
 function displayTitle(tip: Tip): string {
@@ -110,6 +131,8 @@ export function tileSignature(tip: Tip, isNextUp: boolean, now: Date, columns: n
   const colour = tileColor(tip, now);
   return JSON.stringify([
     tip.sha ?? '',
+    tip.pinned === true,
+    checklistProgress(tip.body),
     tip.kind,
     tip.status,
     displayTitle(tip),
@@ -178,6 +201,7 @@ export function renderTile(options: TileOptions): HTMLButtonElement {
     topRow(tip, cd, isNextUp),
     // Keywords only: tiles stay quiet, so no automatic patterns here.
     el('span', { className: 'tile-title' }, highlightText(displayTitle(tip), { words: wordsFor(tip.highlight, highlightWords), auto: false })),
+    progressBar(tip),
   );
   button.style.setProperty('--tile-bg', colour.bg);
   button.style.setProperty('--tile-fg', colour.fg);

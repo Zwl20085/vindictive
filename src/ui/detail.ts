@@ -3,6 +3,7 @@ import { locale, t } from '../lib/i18n';
 import { countdown, formatLocal, minutesUntilTomorrowMorning, parseNaive } from '../lib/time';
 import { DEADLINE_COLORS, KIND_COLORS, OVERDUE_COLOR, tileColor } from '../lib/tileColor';
 import { TILE_SIZES, tileSize, type TileSize } from '../lib/tileSize';
+import { checklistItems } from '../lib/checklist';
 import { isRelativeSrc, renderMarkdown, resolveImages, type ImageResolver } from '../lib/markdown';
 import { highlightNode, highlightText, wordsFor } from '../lib/highlight';
 import { el } from './dom';
@@ -32,6 +33,10 @@ export interface DetailActions {
   onOpenLink: (url: string) => void;
   /** Show the tip's file in Explorer. */
   onReveal: (id: string) => void;
+  /** Pin (`true`) or unpin. */
+  onPin: (id: string, pinned: boolean) => void;
+  /** Tick or untick task-list item `n` (from 1) of the body. */
+  onCheck: (id: string, n: number, done: boolean) => void;
   onBack: () => void;
   /** Figure resolver; the tip's sha is passed as the cache version. */
   resolveImage: VersionedResolver;
@@ -246,9 +251,30 @@ function interceptLinks(node: HTMLElement, onOpenLink: (url: string) => void): v
   node.addEventListener('auxclick', handle);
 }
 
-function body(tip: Tip, words: readonly string[], resolveImage: ImageResolver, onOpenLink: (url: string) => void): HTMLElement {
+/**
+ * Make the rendered task-list checkboxes clickable. Only when they line up
+ * one to one with the items the backend counts (same number, same ticks), so
+ * a click can never tick the wrong line; otherwise they stay read-only.
+ */
+export function wireChecklist(node: HTMLElement, markdown: string, onCheck: (n: number, done: boolean) => void): void {
+  const boxes = Array.from(node.querySelectorAll<HTMLInputElement>('li > input[type="checkbox"]'));
+  const items = checklistItems(markdown);
+  if (boxes.length === 0 || boxes.length !== items.length || boxes.some((box, i) => box.checked !== items[i])) return;
+  boxes.forEach((box, i) => {
+    box.disabled = false;
+    box.classList.add('task-check');
+    box.addEventListener('change', () => {
+      box.disabled = true;
+      onCheck(i + 1, box.checked);
+    });
+  });
+}
+
+function body(tip: Tip, words: readonly string[], resolveImage: ImageResolver, actions: DetailActions): HTMLElement {
+  const onOpenLink = actions.onOpenLink;
   const node = el('article', { className: 'detail-body markdown' });
   node.innerHTML = renderMarkdown(tip.body);
+  wireChecklist(node, tip.body, (n, done) => actions.onCheck(tip.id, n, done));
   // After sanitising: marks are built as nodes, never from HTML strings.
   highlightNode(node, { words, auto: true });
   interceptLinks(node, onOpenLink);
@@ -306,6 +332,7 @@ function actionBar(tip: Tip, now: Date, actions: DetailActions, panel: HTMLEleme
     tip.status === 'open' ? button(t('snooze1h'), () => actions.onSnooze(tip.id, SNOOZE_HOUR_MINUTES)) : null,
     tip.status === 'open' ? button(t('tomorrow'), () => actions.onSnooze(tip.id, minutesUntilTomorrowMorning(now))) : null,
     button(t('edit'), () => actions.onEdit(tip.id)),
+    tip.status === 'open' ? button(tip.pinned ? t('unpin') : t('pin'), () => actions.onPin(tip.id, !tip.pinned)) : null,
     button(t('openInEditor'), () => actions.onEditLocal(tip.id)),
     button(t('showInFolder'), () => actions.onReveal(tip.id)),
     del,
@@ -331,7 +358,7 @@ export function renderDetail(options: DetailOptions): HTMLElement {
       metaRows(tip, words),
       paperBlock(tip, actions.onOpenLink),
       figures(tip, resolve),
-      body(tip, words, resolve, actions.onOpenLink),
+      body(tip, words, resolve, actions),
       linksList(tip, actions.onOpenLink),
       tileSection(tip, isNextUp, now, actions),
     ].filter(

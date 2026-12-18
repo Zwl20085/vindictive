@@ -52,12 +52,21 @@ pub fn next_up(tips: &[Tip], now: NaiveDateTime) -> Option<String> {
         .map(|t| t.id.clone())
 }
 
-/// Board order: highest score first, stable by title.
+/// Board order: the next tip, then pinned tips, then the rest; within each
+/// group highest score first, then earlier due date, then title. A manual
+/// `order` (applied by the board on top of this ranking) still wins.
 pub fn ordered(tips: &[Tip], now: NaiveDateTime) -> Vec<&Tip> {
+    let next = next_up(tips, now);
+    let group = |t: &Tip| match (next.as_deref() == Some(t.id.as_str()), t.front.pinned) {
+        (true, _) => 0,
+        (false, true) => 1,
+        (false, false) => 2,
+    };
     let mut v = visible(tips, now);
     v.sort_by(|a, b| {
-        score(b, now)
-            .cmp(&score(a, now))
+        group(a)
+            .cmp(&group(b))
+            .then_with(|| score(b, now).cmp(&score(a, now)))
             .then_with(|| a.due_at.cmp(&b.due_at))
             .then_with(|| a.front.title.cmp(&b.front.title))
     });
@@ -138,5 +147,35 @@ mod tests {
         ];
         let ids: Vec<&str> = ordered(&tips, now).iter().map(|t| t.id.as_str()).collect();
         assert_eq!(ids, vec!["critical", "soon", "note"]);
+    }
+
+    #[test]
+    fn pinned_tips_come_right_after_next_and_never_change_it() {
+        let now = dt("2026-10-01 12:00");
+        let pin = |t: Tip| {
+            let front = FrontMatter {
+                pinned: true,
+                ..t.front.clone()
+            };
+            t.with_front(front)
+        };
+        let tips = vec![
+            tip(
+                "critical",
+                Kind::Deadline,
+                Priority::High,
+                Some("2026-10-01 18:00"),
+            ),
+            tip("soon", Kind::Task, Priority::Normal, Some("2026-10-05")),
+            pin(tip("pinned-note", Kind::Note, Priority::Low, None)),
+            pin(tip("pinned-task", Kind::Task, Priority::Normal, None)),
+        ];
+        assert_eq!(next_up(&tips, now).as_deref(), Some("critical"));
+        let ids: Vec<&str> = ordered(&tips, now).iter().map(|t| t.id.as_str()).collect();
+        assert_eq!(ids, vec!["critical", "pinned-task", "pinned-note", "soon"]);
+        // A pinned tip that is also the next one is simply first.
+        let mut first = tips.clone();
+        first[0] = pin(first[0].clone());
+        assert_eq!(ordered(&first, now)[0].id, "critical");
     }
 }

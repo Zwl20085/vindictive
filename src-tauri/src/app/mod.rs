@@ -12,6 +12,7 @@ pub mod scheduler;
 pub mod settings;
 pub mod state;
 pub mod storage;
+pub mod tip_actions;
 pub mod tray;
 pub mod update_check;
 pub mod updater;

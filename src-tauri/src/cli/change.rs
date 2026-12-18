@@ -1,5 +1,5 @@
 //! Commands that write: `add`, `edit`, `done`, `reopen`, `snooze`, `delete`,
-//! `check`. Each reads the tips fresh, changes one file through the folder
+//! `check`, `pin`, `unpin`. Each reads the tips fresh, changes one file through the folder
 //! store's conflict check, and reports the tip as written. The running board
 //! picks the change up on its next scan.
 
@@ -13,7 +13,7 @@ use super::Outcome;
 use crate::app::board::Board;
 use crate::core::edit::{self, TipEdit};
 use crate::core::timeparse::{format_dt, parse_datetime, parse_offset};
-use crate::core::tip::{slugify, Status, Tip};
+use crate::core::tip::{slugify, FrontMatter, Status, Tip};
 use crate::core::{capture, checklist, template};
 use crate::sync::folder::{FolderError, FolderStore};
 
@@ -244,4 +244,21 @@ pub fn check(ctx: &Ctx, id: &str, n: usize, on: bool) -> Result<Outcome, CliErro
     }
     let saved = save_text(ctx.store, parsed, &new)?;
     Ok(written(if on { "ticked" } else { "unticked" }, &saved))
+}
+
+/// Pin (`on`) or unpin a tip; a tip already in that state is not rewritten.
+pub fn pin(ctx: &Ctx, id: &str, on: bool) -> Result<Outcome, CliError> {
+    let tip = find(ctx.loaded, id)?;
+    if tip.front.pinned == on {
+        return Ok(written(
+            if on { "already pinned" } else { "not pinned" },
+            tip,
+        ));
+    }
+    let front = FrontMatter {
+        pinned: on,
+        ..tip.front.clone()
+    };
+    let saved = save(ctx.store, tip.with_front(front))?;
+    Ok(written(if on { "pinned" } else { "unpinned" }, &saved))
 }

@@ -317,3 +317,32 @@ fn a_file_changed_after_loading_is_a_conflict() {
     );
     assert!(read(dir.path(), "camera.md").contains("changed elsewhere"));
 }
+
+#[test]
+fn pin_and_unpin() {
+    let dir = folder();
+    let r = cli(dir.path(), &["pin", "meeting", "--json"]).json();
+    assert_eq!(r["data"]["tip"]["pinned"], true);
+    assert!(read(dir.path(), "meeting.md").contains("\npinned: true\n"));
+    let list = cli(dir.path(), &["list", "--json"]).json();
+    let ids: Vec<&str> = list["data"]["tips"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        ids,
+        vec!["camera", "meeting"],
+        "pinned right after the next tip"
+    );
+    assert!(cli(dir.path(), &["pin", "meeting"])
+        .out
+        .starts_with("already pinned"));
+    let before = read(dir.path(), "meeting.md");
+    cli(dir.path(), &["unpin", "meeting"]);
+    assert_eq!(
+        read(dir.path(), "meeting.md"),
+        before.replace("pinned: true\n", "")
+    );
+}

@@ -46,7 +46,9 @@ not a browser tab you will close by accident.
 </p>
 
 The two screenshots above are the real board rendered with sample tips (left:
-the grid, right: a tile flipped open). The hero image at the top and the
+the grid, right: a tile flipped open). They predate 0.7.0, so they do not
+show the search bar, pinned tiles, the checklist progress bar or the live
+checkboxes in the detail view. The hero image at the top and the
 annotated tile are design renders. The board opens at half the work area width
 and full height, docked to a screen edge. Everything is flat: one solid colour per tile, zero radius,
 no shadows. Titles are set in a heavy serif (an Evangelion title-card nod);
@@ -88,6 +90,14 @@ date / weather panel sits on top, and the whole UI is in English or 简体中文
   `Ctrl+Enter` saves, `Esc` cancels. Everything else in the file (reminders,
   links, figures, colour, unknown keys) is kept as written. **Open in editor**
   is still one click away.
+- **Search and filter.** `/` opens a search bar: text filters the tiles live
+  (title, notes, tags, place), chips filter by kind or tag, `Esc` clears.
+- **Live checklists.** Tick `- [ ]` items right in the detail view; the file
+  changes by one character. Tiles show `2/5` and a thin progress bar.
+- **Pin.** `p` or the tile menu pins a tile right after the next one
+  (`pinned: true` in the file).
+- **Keyboard first.** `e` edit, `c` complete, `p` pin, `Delete`, arrows and
+  `Alt+arrows` to move tiles; `?` shows the list.
 - **Quick capture.** Global hotkey `Ctrl+Shift+Space` opens a one-line bar:
   `Check coil temp after run 3 #lab !high @tomorrow 09:30 ^"Lab 302"`.
 - **Peek.** The board lives under your windows by default; `Ctrl+Alt+Shift+Space`
@@ -215,6 +225,7 @@ tags: [ecce, paper]
 | `arxiv`, `doi` | id | fills the `paper` block |
 | `size` | `sm` `md` `wide` | overrides the automatic tile size |
 | `order` | number | manual board position, written by drag and drop |
+| `pinned` | `true` | right after the next tile; written by Pin, removed by Unpin |
 | `paper`, `snoozed_until`, `done_at`, `created` | | written by the app |
 
 Full reference: [docs/TIP-FORMAT.md](docs/TIP-FORMAT.md).

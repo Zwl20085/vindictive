@@ -329,3 +329,43 @@ describe('drag and drop', () => {
     expect(onReorder).toHaveBeenLastCalledWith('a', 1.5);
   });
 });
+
+describe('completed tiles and search', () => {
+  it('shows done tips after the open ones, newest first, and keeps them out of manual order', () => {
+    const tips = [
+      tip('old-done', { status: 'done', done_at: '2026-10-01 09:00', order: -5 }),
+      tip('a'),
+      tip('new-done', { status: 'done', done_at: '2026-11-03 18:00' }),
+      tip('b'),
+    ];
+    const hidden = renderBoard(options(board(tips)));
+    expect(ids(hidden)).toEqual(['a', 'b']);
+    const state = board(tips);
+    state.settings = { ...state.settings, show_done: true };
+    expect(ids(renderBoard(options(state)))).toEqual(['a', 'b', 'new-done', 'old-done']);
+  });
+
+  it('a filter hides non-matching tiles, keeps the NEXT marker and says when nothing matches', () => {
+    const tips = [tip('a', { title: 'Calibrate rig' }), tip('b', { title: 'Write rebuttal', tags: ['paper'] })];
+    const state = board(tips, { next_up: 'a' });
+    const grid = renderBoard(options(state, { filter: { text: 'rebuttal' }, onAdd: vi.fn() }));
+    expect(ids(grid)).toEqual(['b']);
+    expect(grid.querySelector('.tile-is-next')).toBeNull();
+    const byTag = renderBoard(options(state, { filter: { text: '', tag: 'paper' } }));
+    expect(ids(byTag)).toEqual(['b']);
+    const none = renderBoard(options(state, { filter: { text: 'zzz' }, onAdd: vi.fn() }));
+    expect(ids(none)).toEqual([]);
+    expect(none.querySelector('.board-empty')?.textContent).toContain('No tips match');
+    expect(none.querySelector('.tile-add')).toBeNull();
+  });
+
+  it('turns keyboard reordering off while filtering', () => {
+    const onReorder = vi.fn();
+    const state = board([tip('a', { title: 'x one' }), tip('b', { title: 'x two' })]);
+    const grid = renderBoard(options(state, { onReorder, filter: { text: 'x' } }));
+    document.body.append(grid);
+    tileFor(grid, 'a').focus();
+    handleBoardKeys(grid, new KeyboardEvent('keydown', { key: 'ArrowRight', altKey: true }));
+    expect(onReorder).not.toHaveBeenCalled();
+  });
+});

@@ -244,3 +244,33 @@
 .tile mark.hl {
   background: color-mix(in srgb, var(--tile-fg) var(--hl-mix), transparent);
 }
+
+/* Pinned: a small solid square in the top row, in the tile's own ink. */
+.tile-pin {
+  width: 6px;
+  height: 6px;
+  flex: none;
+  background: currentColor;
+}
+
+/* Checklist progress: `n/m` in the top row, a thin flat bar on the bottom edge. */
+.tile-progress-text {
+  font-variant-numeric: tabular-nums;
+}
+
+.tile-progress {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 1;
+  height: 3px;
+  background: color-mix(in srgb, currentColor 22%, transparent);
+}
+
+.tile-progress-bar {
+  display: block;
+  height: 100%;
+  width: calc(var(--progress, 0) * 100%);
+  background: currentColor;
+}

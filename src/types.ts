@@ -57,6 +57,8 @@ export interface Tip {
   created?: string;
   /** Words or phrases to highlight on this tip's tile and body. */
   highlight?: string[];
+  /** Pinned: on the board right after the next tip. Absent means false. */
+  pinned?: boolean;
 
   /** Markdown body. */
   body: string;
@@ -190,6 +192,11 @@ export interface Commands {
   set_size: (args: { id: string; size: string | null }) => BoardState;
   /** Set or clear (`null`) the manual board position. */
   set_order: (args: { id: string; order: number | null }) => BoardState;
+  /** Pin or unpin: a pinned tile sorts right after the next tip. */
+  set_pinned: (args: { id: string; pinned: boolean }) => BoardState;
+  /** Tick (`done`) or untick task-list item `n` (from 1) of the body. `base` is
+   *  the `sha` the view showed; only that one character of the file changes. */
+  check_item: (args: { id: string; base: string | null; n: number; done: boolean }) => BoardState;
   /** Resize the window to `height` logical px (clamped to the work area). */
   fit_window: (args: { height: number }) => void;
   /** Quick-capture line, see `core/capture.rs` for the syntax. */

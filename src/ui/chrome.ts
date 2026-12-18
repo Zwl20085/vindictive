@@ -10,6 +10,10 @@ export interface ChromeActions {
   onOpenFolder: () => void;
   onSettings: () => void;
   onToggleDone: () => void;
+  /** Open the search bar. */
+  onSearch: () => void;
+  /** Show the keyboard cheat sheet. */
+  onShortcuts: () => void;
   onDock: (dock: Dock) => void;
   onQuit: () => void;
 }
@@ -40,10 +44,12 @@ function buildMenu(options: ChromeOptions, x: number, y: number, returnFocus?: H
       { label: t('menuSync'), onSelect: actions.onSync },
       { label: t('openFolder'), onSelect: actions.onOpenFolder },
       { label: t('menuSettings'), onSelect: actions.onSettings },
+      { label: t('menuSearch'), onSelect: actions.onSearch },
       { label: t('menuShowDone'), checked: state?.settings.show_done, onSelect: actions.onToggleDone },
       { label: t('menuDockLeft'), checked: dock === 'left', onSelect: () => actions.onDock('left') },
       { label: t('menuDockRight'), checked: dock === 'right', onSelect: () => actions.onDock('right') },
       { label: t('menuFree'), checked: dock === 'free', onSelect: () => actions.onDock('free') },
+      { label: t('menuShortcuts'), onSelect: actions.onShortcuts },
       { label: t('menuQuit'), onSelect: actions.onQuit },
     ],
     returnFocus,
