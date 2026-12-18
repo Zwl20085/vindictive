@@ -19,18 +19,26 @@ additions.
 
 ### Added
 
-- App shell: a sidebar with the clock, weather and Clawd, a week strip with
-  per-day counts and a daily plan; icon tabs for Today, Upcoming, Inbox,
-  Pinned, Completed, Board, Calendar and Tags (keys `1`-`8`); Settings at the
-  right.
-- Today is home: a Next-up card with the first line of the notes and the next
-  checklist step, tickable in place; Overdue and Today sections with
-  "Reschedule to today" and a per-row "Tomorrow". Upcoming groups by day,
-  Completed by the day things were done; a list per day (sidebar) and per tag.
-- One task row everywhere: urgency/priority ring (Done with a short strike and
-  fade), title, steps, stage, aligned meta columns (reminder, repeat, place,
-  priority, relative due, tags collapsing to "+n"), a hover/focus action strip
-  and the same actions on right-click.
+- App shell: a sidebar with the view list (Today, Upcoming, Inbox, Pinned,
+  Completed, Board, Calendar and Tags, each with a live count; keys `1`-`8`),
+  the clock, weather and Clawd, and the week ledger; a top bar with a visible
+  search field (the command palette) and Settings. Below 900 px the sidebar
+  folds and compact icon tabs take over.
+- Week ledger: seven rows of weekday, date, one load tick per task due that
+  day in its urgency colour (done ones hollow, eight then "+n") and the open
+  count; today ink-inverted, the day being shown outlined, empty days quiet.
+  Each row opens that day's list and takes a dropped task.
+- Today is home: a day summary ("2 overdue · 3 today · 1 done") under the
+  date; the Next-up countdown, whose left block is the time left or late in
+  large numerals on the urgency colour, beside the task, its first line of
+  notes and the next checklist step, tickable in place; Overdue and Today
+  sections with "Reschedule to today" and a per-row "Tomorrow". Upcoming groups
+  by day, Completed by the day things were done; a list per day and per tag.
+- One task row everywhere: a square tickbox in the urgency colour (Done is a
+  short stepped stamp, then a strike and fade), title, checklist progress as
+  ticks, the stage as a small label chip, aligned meta columns (reminder,
+  repeat, place, priority, relative due, tags collapsing to "+n"), a hover
+  action strip and the same actions on right-click.
 - Detail panel on the right, edited in place and saved automatically: title,
   due popover (Today, Tomorrow, This weekend, Next week, No date, date and
   time), priority, stage, pin, tags, Markdown notes with a live checklist,
@@ -43,7 +51,7 @@ additions.
   it. Every move has an Undo toast. Columns scroll sideways in a narrow window
   and stack below 600 px.
 - Calendar: the month in Monday-first weeks with each task as a chip on its due
-  day, coloured by urgency or type, "+n more" on full days, today marked and
+  day with a 3 px edge in its urgency colour, "+n more" on full days, today marked and
   previous / next / Today controls. Click a day for its list, a chip for the
   panel; drop a task on a day to reschedule it (with Undo). Arrow keys move
   between days, PageUp / PageDown change month, Enter opens the day. Narrow
@@ -65,7 +73,7 @@ additions.
 - Board columns are the `stage` key: `stage: todo | doing | blocked` in the
   file (omitted means `todo`, written only otherwise; done keeps it so reopen
   returns there; a recurring task that rolls forward goes back to To do),
-  shown as a pill and picked from the row menu or the panel. CLI:
+  shown as a label chip and picked from the row menu or the panel. CLI:
   `vindictive-cli stage <id> <stage>` and `list --stage`; `list --json`
   exposes `stage`.
 - CLI: `vindictive-cli trash` lists the trash, `trash --empty` empties it and
@@ -87,10 +95,10 @@ additions.
   place, type) and a view default (Today adds today, a day view that day, a
   tag view its tag) that a typed date or repeat replaces; Enter keeps focus.
   "Added to Inbox" when the new task lands in another view.
-- Drag a row onto a day in the sidebar to reschedule it, keeping its time;
+- Drag a row onto a day in the week ledger to reschedule it, keeping its time;
   drag within Inbox or Pinned to reorder.
-- Stages: `stage: todo | doing | blocked` in the file, shown as a pill and
-  picked from the row menu or the panel.
+- Stages: `stage: todo | doing | blocked` in the file, shown as a label chip
+  and picked from the row menu or the panel.
 - Relative dates in English and Chinese: "Tomorrow 10:00", "in 3 days",
   "2 days ago", then the real date.
 - Designed empty, loading and error states, each with a next move, and a
@@ -98,10 +106,15 @@ additions.
 - Settings as a page that saves as you change it: theme, density (Compact
   36 px rows), language, window mode, capture hotkey, highlight words, clock
   and weather, startup, and a Data section (folder, rescan, editor, trash).
-- Design system: semantic colour tokens for a designed dark and light theme,
-  a 4 px spacing scale, three radii, one shadow, one easing, our own inline
-  SVG icon set, and a test that checks AA contrast of every text and urgency
-  colour on every surface in both themes.
+- Our own visual style, Graphite (docs/DESIGN.md): graphite and paper
+  neutrals, DIN-style display lettering (Bahnschrift, no web font), square
+  ticks and 1 px hairlines, radii of 2 / 4 / 6 px. Colour means time: the only
+  hues are the urgency ramp and success; priority, stage, type and tags are
+  ink, and selection is an ink inversion instead of an accent colour. A new
+  mark built from ticks, with a regenerated icon set. Semantic tokens for a
+  designed dark and light theme, a 4 px spacing scale, one shadow, one easing,
+  our own square-capped icon set, and a test that checks AA contrast of every
+  text and urgency colour on every surface in both themes.
 
 ### Changed
 

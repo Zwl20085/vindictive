@@ -3,8 +3,8 @@
 Vindictive is a desktop task app. It answers "what now?" for one person, keeps
 every task as a plain Markdown file in a folder they own, and gets out of the
 way. This document is the contract for the interface: the principles first,
-then the system that carries them out. Components use the tokens in
-`src/styles/tokens.css` and nothing else.
+then the visual system, **Graphite**, that carries them out. Components use the
+tokens in `src/styles/tokens.css` and nothing else.
 
 ## Interaction principles
 
@@ -17,36 +17,31 @@ then the system that carries them out. Components use the tokens in
 2. **A real app window by default.** A framed, resizable window with a taskbar
    button that opens in front and remembers where it was. The always-on-bottom
    desktop widget is an option in Settings; the peek hotkey only applies there.
-   Existing installs move to app mode once, are told once, and can switch back
-   in one click.
 3. **Edit in place, no forms, no Save.** Click a title to rename it, click the
    due chip for a date popover, use small pickers for priority, tags and type,
-   edit notes directly in the detail panel (rendered when not focused). Every
-   change saves itself (text after a short pause, pickers at once) through the
-   conflict-safe write; keys you did not touch stay byte-identical. Rare fields
-   live under "More". A new task comes from the capture bar; Enter adds it and
-   keeps focus.
+   edit notes directly in the detail panel. Every change saves itself through
+   the conflict-safe write; keys you did not touch stay byte-identical. Rare
+   fields live under "More". A new task comes from the capture bar; Enter adds
+   it and keeps focus.
 4. **Undo instead of "are you sure".** Done, delete, snooze, reschedule, stage
    and pin act at once and show a toast "… · Undo" for about six seconds; Ctrl+Z
    walks back the session's stack. Delete moves the file to `.trash/`. The only
    confirm dialog is emptying the trash.
-5. **The app answers "what now?".** Today is home, with the Next-up card on
-   top. Overdue tasks get one-click "Reschedule to today" (section) and
-   "Tomorrow" (row). Empty states suggest the next move with a button. Drag a
-   row onto a day in the sidebar to reschedule it.
+5. **The app answers "what now?".** Today is home: the day summary, then the
+   Next-up countdown, then Overdue with one-click "Reschedule to today" and
+   Today. Empty states suggest the next move with a button. Drag a row onto a
+   day in the week ledger to reschedule it.
 6. **Instant and calm.** Changes show immediately and roll back with a plain
    message if the write fails. Sync is invisible while healthy and becomes a
-   banner with a fix when it is not. Completing a task is a short strike and
-   fade. No toast for what the user can already see.
+   banner with a fix when it is not. Completing a task is a short stamp. No
+   toast for what the user can already see.
 7. **Discoverable first, fast second.** Every action has a visible control
    whose tooltip names its shortcut. Right-click offers the same actions as the
-   hover strip. `Ctrl+K` opens a command palette (tasks, views, actions). `?`
-   shows a sheet built from the same table the key handler reads, and the
-   palette names its keys from that table too.
-8. **Human time and words.** Dates read "Tomorrow 10:00", "in 3 days",
-   "2 days ago", and become a real date beyond a week, in English and Chinese.
-   Capture recognises its parts and shows them as removable chips; anything
-   ambiguous stays in the title.
+   hover strip. `Ctrl+K` opens a command palette. `?` shows a sheet built from
+   the same table the key handler reads.
+8. **Human time and words.** "Tomorrow 10:00", "in 3 days", "2 days ago", a
+   real date beyond a week, in English and Chinese. Capture shows what it
+   recognised as removable chips; anything ambiguous stays in the title.
 9. **One row, one set of gestures everywhere.** The same task row and the same
    click, drag, right-click and keys in every view.
 10. **First run feels like an app.** No setup questions; an empty app shows a
@@ -55,41 +50,64 @@ then the system that carries them out. Components use the tokens in
     and labels, AA contrast in both themes (enforced by a test), hit targets of
     at least 28 px, and `prefers-reduced-motion` respected.
 
+## Graphite: the idea
+
+Vindictive keeps score against your deadlines, so it looks like an instrument:
+graphite and paper neutrals, DIN-style lettering, square ticks and hairlines.
+Three rules give it its character.
+
+1. **Colour means time.** The only hues are the urgency ramp (overdue,
+   critical, soon, later), success, and Clawd. Everything else is ink on
+   graphite or paper. There is no brand accent: selection and the primary
+   button are an **ink inversion** (text-coloured fill, background-coloured
+   label). Priority, stage, type, tags and links are ink, told apart by glyph,
+   weight or underline, never by hue.
+2. **The tick is the unit.** A small square is the one motif, echoing Clawd's
+   pixels and the mark: square tickboxes, one tick per checklist item, one tick
+   per task in the week ledger, a tick inside the stage chip, square-capped
+   icons. No circles, no pills, no rings.
+3. **Crisp, flat, quiet.** Radii 2 / 4 / 6 px (control / row / panel), 1 px
+   hairlines, no shadow except on floating layers. Structure comes from
+   alignment and whitespace, not from cards.
+
+The largest thing on screen is how much time you have left.
+
 ## Layout
 
 ```
-+------------+--------------------------------------------------+
-| mark  name |   [today] [upcoming] [inbox] [pin] ...  [gear]   |  top nav, 56 px
-+------------+--------------------------------------------------+
-| clock      |  Heading (serif)                      | detail   |
-| weather    |  subtitle                             | panel    |
-| Clawd      |  [Next-up card]                       | (opens   |
-|            |  Your day  n tasks   search  filters  |  on the  |
-| week strip |  OVERDUE 2                Reschedule  |  right)  |
-|            |  o Row ................ meta  meta    |          |
-| daily plan |  TODAY 4                              |          |
-|  (drop     |  o Row ................ meta  meta    |          |
-|  targets)  |  [ + Capture anything ...      Add ]  |          |
-+------------+--------------------------------------------------+
++-------------+-------------------------------------------------+
+| V VINDICTIVE| [ Search or run a command  Ctrl+K ]       [gear]|  top bar, 56 px
++-------------+-------------------------------------------------+
+| ▣ Today  2 5|  Friday, December 18                 | detail   |
+|   Upcoming 6|  2 overdue · 3 today · 1 done        | panel    |
+|   Inbox    4|  NEXT UP                             | (opens   |
+|   ...       |  [ 17 h ][ title, note, meta,       ]|  on the  |
+|-------------|  [ LATE ][ next step  ■□□ 1/3       ]|  right)  |
+| 10:38   23° |  Tasks 5 tasks       search  filters |          |
+| Clawd       |  OVERDUE 2              Reschedule   |          |
+|-------------|  □ Row ........ ■□□  High  3 days ago|          |
+| WEEK 51 ‹ › |  TODAY 3                             |          |
+| M 14        |  □ Row ......  [■ IN PROGRESS]  meta |          |
+| T 15 ■     1|                                      |          |
+| F 18 ■■■   3|  [ + Add a task ...           Add ]  |          |
++-------------+-------------------------------------------------+
 ```
 
-- Sidebar 300 px: app mark, clock / date / weather / Clawd, the week strip
-  (seven days, per-day due count, today marked, prev / next week) and the daily
-  plan (each day with "n planned" or "open day"). Rows can be dropped on a day.
-- Top nav: icon tabs Today, Upcoming, Inbox, Pinned, Completed, Board,
-  Calendar, Tags, keys 1 to 8; Settings at the right. The active tab carries a
-  2 px accent underline.
+- **Sidebar** (300 px): the mark; the view list (icon, name, count in display
+  numerals; Today's overdue count on an overdue-hue square; the current view
+  ink-inverted); clock, date, weather and Clawd; the week ledger. Hairlines
+  separate the parts.
+- **Top bar**: a visible search field (opens the palette) and Settings. The
+  view title lives in the page, not the bar.
 - Only the list scrolls. The heading and the capture bar stay put; the sidebar
   scrolls on its own.
 - Detail opens as a right-hand panel (400 px), a full-width overlay below
   600 px.
 - Responsive: 900 px and up shows everything; 600 to 900 px folds the sidebar
-  behind a toggle; below 600 px the nav becomes compact icons and gutters
-  shrink to 12 px. Checked at 300, 620, 960 and 1400 px.
-
-The old mosaic of tiles is retired. `size`, `order` and `color` stay readable
-and are preserved on write; `order` drives manual order in lists; `size` has
-no interface any more.
+  behind a toggle and brings back the icon tabs (keys 1 to 8, the current one
+  ink-inverted); below 600 px the tabs go edge to edge and gutters shrink to
+  12 px. Checked at 300, 620, 960 and 1400 px, in both densities and in widget
+  mode.
 
 ## Tokens
 
@@ -97,157 +115,192 @@ no interface any more.
 
 | Token | Value | Use |
 | --- | --- | --- |
-| `--font` | Segoe UI Variable, system-ui, Microsoft YaHei UI, PingFang SC | all UI |
-| `--font-display` | Sitka Display, Georgia, Songti | view headings, Next-up title |
+| `--font` | Segoe UI Variable, system-ui, Microsoft YaHei UI, PingFang SC | body and controls |
+| `--font-display` | Bahnschrift, DIN Alternate, Segoe UI Variable Display, then the CJK sans | headings, the countdown, clock, dates, counts, micro-labels |
+| `--display-stretch` | 87.5 % | headings run semi-condensed (WebView2 snaps Bahnschrift to its named widths) |
+| `--font-mono` | Cascadia Mono, Consolas | kbd and code only |
 | `--fs-12 … --fs-32` | 12, 13, 15, 17, 22, 32 px | 15 is body, 12 the floor |
-| `--w-regular / medium / bold` | 400 / 600 / 700 | three weights only |
-| `--lh-body / heading` | 1.4 / 1.15 | |
+| `--fs-48` | 48 px | the Next-up countdown numerals only |
+| `--w-regular / medium / bold` | 400 / 600 / 700 | headings are 600 |
 
-Dates, times and counts use tabular numerals (`.num`).
+No serif anywhere, no web font: Bahnschrift ships with Windows, and every
+stack falls through to the system sans. Counts, dates and times use tabular
+numerals (`.num`, `.display`). A **micro-label** (`.eyebrow`) is 12 px display
+capitals with 0.08 em tracking in `--text-faint`: section heads, board columns,
+the ledger header, "NEXT UP", "NEXT STEP", calendar weekdays, the stage chip.
 
 ### Spacing and shape
 
-The 4 px scale only: `--sp-1 … --sp-7` = 4, 8, 12, 16, 24, 32, 48. Gutters are
-24 to 32 px on desktop, 12 to 16 px when narrow. Radii: `--r-control` 6 px
-(controls, chips), `--r-row` 10 px (rows, cards), `--r-panel` 14 px (panels,
-dialogs). Borders are 1 px. `--hit` is the 28 px minimum hit target. Rows are
-`--row-h` 44 px, 36 px with Settings > Density > Compact.
+The 4 px scale only: `--sp-1 … --sp-7` = 4, 8, 12, 16, 24, 32, 48. Radii:
+`--r-control` 2 px (controls, chips, ticks), `--r-row` 4 px (rows, cards,
+menus), `--r-panel` 6 px (panels, dialogs). Borders are 1 px. `--tick` is the
+8 px square (6 px inside rows and chips) with `--tick-gap` 3 px. `--hit` is
+the 28 px minimum hit target. Rows are `--row-h` 44 px, 36 px when compact.
 
 ### Colour
 
-Semantic tokens, two designed themes (dark default, light). Values are our own,
-derived from the earlier Vindictive themes.
+| Token | Dark "graphite" | Light "paper" | Role |
+| --- | --- | --- | --- |
+| `--bg` / `--surface` / `--surface-raised` | #121416 / #181b1e / #202428 | #f1f2f0 / #f8f8f6 / #ffffff | three surface levels by tone |
+| `--border` / `--border-strong` | #2a2f34 / #414850 | #dcdedb / #b9bdb8 | hairlines; strong for controls |
+| `--text` / `--text-muted` / `--text-faint` | #e8eaec / #aab1b8 / #8a929a | #16191b / #4c5357 / #60676b | ink: body, secondary, meta |
+| `--accent-fill` / `--on-accent` | #e8eaec / #121416 | #16191b / #ffffff | the ink inversion: selection, primary button, today |
+| `--accent-soft` | #262b30 | #e4e6e3 | hover and selected-row tone, drop targets |
+| `--urgency-overdue / critical / soon / later / none` | #f0766a / #f09a4f / #e2b84c / #7fa8d9 / faint | #b3261e / #a4470f / #7d5a00 / #2c5c94 / faint | the only hues: time |
+| `--on-urgency` | #121416 | #ffffff | numerals on the countdown fill |
+| `--success` | #6fbf7c | #2a6f38 | done |
+| `--danger`, `--warning` | the overdue / soon values | | errors, Delete, warnings |
+| `--shadow-pop` | | | the one shadow: menus, popovers, palette, toast, sheet |
 
-| Token | Role |
-| --- | --- |
-| `--bg`, `--surface`, `--surface-raised` | three surface levels by tone |
-| `--border`, `--border-strong` | 1 px lines; strong for controls |
-| `--text`, `--text-muted`, `--text-faint` | body, secondary, meta |
-| `--accent`, `--accent-fill`, `--on-accent`, `--accent-soft` | links, focus, the one filled button, selection tint |
-| `--danger`, `--warning`, `--success` | states |
-| `--urgency-overdue / critical / soon / later / none` | due-date colours |
-| `--kind-task / deadline / note / reading / event` | type colours |
-| `--shadow-pop` | the one shadow: popovers, menus, toasts |
+`--accent` is kept equal to `--text` for the contrast test, but no component
+uses it: each former accent use was decided as ink inversion, an ink outline,
+or muted ink. `--kind-*` are all `--text-muted`; type is shown by its icon.
 
-`src/lib/contrast.test.ts` parses `tokens.css` and checks every text and
-urgency colour against every surface in both themes for WCAG AA (4.5:1), the
-accent fill's label, and the focus ring at 3:1.
+Light is designed, not inverted: surfaces get lighter as they rise, and the
+hues are deeper so they stay readable on white.
 
-Light is designed, not inverted: surfaces get lighter as they rise (bg is the
-darkest), and the state colours are deeper so they stay readable on white.
+`src/lib/contrast.test.ts` parses `tokens.css` and checks, in both themes:
+every text colour and hue on every surface and on `--accent-soft` at AA
+(4.5:1); `--on-accent` on the ink fill and on its hover; `--on-urgency` on
+every urgency fill; the focus ring, urgency ticks and hollow ticks at 3:1.
 
-### Icons
+## Motifs
 
-`src/ui/icons.ts`: our own line drawings on a 20 x 20 grid, 1.5 px round
-stroke, shown at 16 or 20 px, always `aria-hidden` with the label on the
-control. No emoji, no unicode glyph icons, no icon dependency. Clawd, the
-pixel companion in the sidebar, is the one illustration.
+- **Ink inversion** is selection: the current view in the sidebar and the
+  narrow tabs, the palette's current option, the keyboard-focused menu item,
+  a checked segment (Theme, Density, board scope), a pressed property (Pin),
+  the primary button, today in the ledger and the calendar.
+- **Ink outline** is "the one being shown": the ledger day whose list is open,
+  the chosen window mode, a selected calendar chip, a focused field or the
+  capture bar.
+- **Ink edge**: a 3 px square bar on the left of the selected row or card, on
+  `--accent-soft`.
+- **The tick**: filled in its hue (or ink), hollow when done. Checklist
+  progress is one tick per item up to eight, then a 48 px segmented bar.
+- **The urgency edge**: a 3 px left border in the urgency hue (calendar chips).
+- **The stamp**: Done fills the square in three stepped frames while it
+  settles from 125 % to 100 %, then the title strikes through and the item
+  fades.
 
-### States
+## Icons
 
-Defined once in `tokens.css`:
+`src/ui/icons.ts`: our own line drawings on a 20 x 20 grid, 1.5 px stroke with
+square caps and mitred joins, shown at 16 or 20 px, always `aria-hidden` with
+the label on the control. No emoji, no icon dependency. The mark
+(`src/ui/brand.ts`, `app-icon.svg`) is a "V" built from ticks with one tick in
+the overdue hue. Clawd, the pixel companion, is the one illustration.
+
+## States
+
+Defined once in `src/styles/base.css`:
 
 - `.ctl`: rest (transparent), hover (`--surface-raised`), active (scale 0.97),
-  disabled (45 % opacity), selected / pressed (`--accent-soft` + `--accent`).
-- `:focus-visible`: a 2 px `--accent` ring with a 2 px offset, everywhere.
-- `.ctl-primary`: the single accent-filled button a view may show.
-- `.is-dragging` (50 % opacity) and `.is-drop-target` (dashed accent outline).
+  disabled (45 % opacity), selected / pressed (ink inversion).
+- `:focus-visible`: a 2 px `--text` ring with a 2 px offset, everywhere.
+- `.ctl-primary`: the one ink-filled button a view may show; `.ctl-outline`
+  the hairline secondary.
+- `.is-dragging` (50 % opacity) and `.is-drop-target` (dashed 2 px ink
+  outline, on `--accent-soft` where it is a day or a column).
 
-### Motion
+## Motion
 
 One easing (`--ease`), three lengths: 120 ms hover and press, 180 ms panels
-and popovers, 240 ms completion and list reflow. Nothing in the task interface
+and popovers, 240 ms the stamp and list reflow. Nothing in the task interface
 loops. `prefers-reduced-motion: reduce` turns animation and transition off.
 
 ## Components
 
-- **Task row** (`ui/row.ts`): check ring coloured by urgency then priority
-  (click = Done), title (one line, ellipsis, full text in the tooltip and
-  panel), checklist `n/m`, then right-aligned meta in fixed columns: priority,
-  relative due, reminder, place, tags (collapsing to "+n"). Hover or focus
-  shows the action strip: pin, snooze, date, delete. Right-click opens the same
-  actions as a menu. Enter opens the panel; drag onto a sidebar day
-  reschedules.
-- **Next-up card**: serif title, first line of the notes, meta chips, "next
-  step" (the first unticked checklist item, tickable in place) with `n/m
-  complete` and "More details".
-- **Capture bar** (`ui/capture-bar.ts`, `lib/capture-hint.ts`): fixed under
-  the list. `n` focuses it; the placeholder suggests plain words ("pay rent
-  friday 5pm #home"). Recognised parts show as chips that can be removed: a
-  date (relative, "Today 17:00"), a repeat in words ("Every weekday 09:30",
-  "每周一", `lib/repeat-words.ts`, its first occurrence in the tooltip), tag,
-  priority, place, type. A repeat with no typed date is one chip that takes
-  its time with it when removed; a typed date keeps its own chip. The view's
-  default (Today's date, a day, a tag) is a dashed chip, dropped when the line
-  sets its own date or repeat. Enter adds and keeps focus.
-- **Detail panel**: title, due chip with popover (Today, Tomorrow, This
-  weekend, Next week, No date, a date and a time), priority, tags, notes
-  (Markdown, rendered when not focused), live checklist, figures, links, paper
-  block, and "More" (repeat, reminders, links, figures, colour, type, place).
-  Autosaves.
-- **Board** (`ui/board-view.ts`, `ui/card.ts`, `lib/board.ts`): four columns,
-  To do, In progress, Blocked, Done, each a `--surface` panel (`--r-panel`)
-  with a title, a one-line subtitle and a count, scrolling on its own. Cards
-  are the row's parts stacked (`ui/task-item.ts` holds the ring and the
-  gestures both use): ring, title on up to two lines, one meta line
-  (priority, relative due, steps, type, extras), tags with "+n". Above the
-  columns: the All / Today / This week segmented control and the list header
-  (count, search, Filters). Dropping a card on another column is `set_stage`;
-  into Done is Done; out of Done is reopen into that column. Dropping on a card
-  of the same column orders it just before that card (global `order` keys, so
-  the lists agree). `H` / `L` (`Alt+←` / `Alt+→`) move the focused card a
-  column and focus follows; `Alt+↑` / `Alt+↓` move it within its column.
-  Columns are at least 240 px; the board scrolls sideways when four do not
-  fit and stacks them below 600 px. Empty columns say what belongs there.
-- **Calendar** (`ui/calendar-view.ts`, `lib/month.ts`): previous / Today /
-  next and the month name, then the month in Monday-first weeks (as the week
-  strip). Days outside the month sit on `--bg`; today's number is
-  `--accent-soft` with `--accent` text. A task is a chip on its due day: a dot
-  and time in its tone (urgency when overdue, critical or soon, else its
-  type), then the title; three lines per day, the last becoming "+n more".
-  Times drop out by container query when cells get narrow. Click a day for
-  its list, a chip for the panel; drop a task on a day to reschedule. The grid
-  is one tab stop with roving focus: arrows move by day and week, PageUp /
-  PageDown by month (`CALENDAR_KEYS` in `ui/shortcuts.ts`, also on the sheet),
-  Enter opens the day. Below 600 px an agenda of the month's busy days (task
-  rows under day headings) replaces the grid.
-- **Command palette** (`ui/palette.ts`, `ui/commands.ts`, `lib/palette.ts`):
-  `Ctrl+K` or the search button at the right of the top nav. One field over
-  grouped results: Actions (keys from the shortcut table), Views (the tabs
-  with their numbers, and Settings), Tasks (open, then done; at most eight).
-  Prefix beats word start beats substring beats scattered letters; the group
-  holding the best match comes first. Up / Down choose, Enter runs, Esc or a
-  click outside closes and focus returns.
-- **Toast**: one at a time, bottom centre, about six seconds, with Undo.
-- **Popovers and menus**: stay inside a 300 px window, close on Esc and outside
-  click, and return focus to their opener.
+- **Task row** (`ui/row.ts`, styles in `list.css` and `meta.css`): the
+  tickbox (border in the urgency hue when overdue or critical, full ink for
+  high priority, faint otherwise; click = Done), the title (one line,
+  ellipsis), the type icon, checklist ticks (with `n/m` for screen readers),
+  the stage chip, then right-aligned meta in fixed columns: reminder / repeat /
+  place icons, priority (flag + word, in ink), relative due (in its hue), tags
+  in muted ink collapsing to "+n". Under the pointer the meta steps aside for
+  the action strip: one hairline row of square buttons (Tomorrow when overdue,
+  pin, snooze, date, delete). Right-click opens the same actions as a menu.
+- **Day summary** (`ui/summary-line.ts`): "2 overdue · 3 today · 1 done" under
+  the Today heading, numerals in their hues, zero parts left out.
+- **Next-up countdown** (`ui/next-up.ts`): a flat hairline panel; the left
+  block is the time left or late in 48 px display numerals with its unit
+  ("17 h", "2 d", "11 w") and LEFT / LATE, filled with the urgency hue. Beside
+  it: the title in display type, the first line of notes, meta, and NEXT STEP
+  (the first unticked checklist item, tickable in place) with progress ticks
+  and "More details". Below 600 px the block becomes a strip across the top.
+- **Week ledger** (`ui/sidebar.ts`, `lib/ledger.ts`): "WEEK 51 · DEC 14–20"
+  with previous / this week / next, then seven 32 px rows split by hairlines:
+  the weekday letter in its own 12 px column, the date in display numerals,
+  one load tick per task due that day (urgency hue; done ones hollow; eight,
+  then "+n"), and the open count. Today's date block is ink-inverted; the day
+  being shown has an ink outline; a day with nothing due drops to faint ink and
+  shows no filler. Every row opens that day's list and accepts a dropped task.
+- **Capture bar** (`ui/capture-bar.ts`): fixed under the list, `N` focuses it,
+  an ink border while focused. Recognised parts show as hairline chips that
+  can be removed; the view's default (Today, a day, a tag) is a dashed chip.
+  Enter adds and keeps focus.
+- **Detail panel** (`detail.css`, `notes.css`): "TASK DETAILS" micro-label with
+  the tickbox, the title in display type, hairline property chips (due in its
+  hue, priority and stage in ink, Pin ink-inverted when pressed), tags, notes
+  (Markdown with square checklist boxes and underlined ink links), figures,
+  links, paper block and "More".
+- **Board** (`ui/board-view.ts`, `ui/card.ts`): four hairline columns; each
+  head is a micro-label, a faint subtitle and the count in display numerals
+  over a hairline. Cards are flat hairline boxes built from the row's parts
+  (tickbox, two-line title, one meta line with ticks, tags). Selected cards
+  carry the ink edge. Drag between columns or `H` / `L`; Alt+Up/Down within.
+- **Calendar** (`ui/calendar-view.ts`, `lib/month.ts`): the month name in
+  display type, weekdays as micro-labels, Monday-first weeks. A chip is ink
+  text on `--surface-raised` with a 3 px urgency edge (success when done) and
+  no dot; the time is muted. Today's number is the ledger's ink-inverted block.
+  Arrows, PageUp / PageDown and Enter move and open; below 600 px an agenda.
+- **Command palette** (`ui/palette.ts`): one field over grouped results with
+  micro-label group heads; the current option is ink-inverted.
+- **Menus and popovers**: hairline-strong border, `--r-row`, the one shadow;
+  hover is `--accent-soft`, the keyboard's item is ink-inverted.
+- **Toast**: one at a time, above the capture bar, with a hairline Undo button
+  that inverts on hover.
+- **Settings**: hairline cards of label / control rows; segments invert when
+  checked; switches are squares; the window-mode cards use a square marker and
+  an ink outline.
+- **Empty states and welcome**: a hairline square around the view's icon, a
+  display-type title, one sentence and one outline button.
+
+## Do and don't
+
+| Do | Don't |
+| --- | --- |
+| Use a hue only to say how much time is left (or that it is done) | Colour a tag, a type, a priority or a stage |
+| Show selection as ink inversion, "the one shown" as an ink outline | Add a blue (or any) brand accent |
+| Draw progress and load as ticks | Use rings, dots, pills or circular controls |
+| Separate with a hairline or whitespace | Nest cards in cards, or add shadows to in-flow elements |
+| Keep text for screen readers when a glyph carries the meaning (`n/m`) | Rely on a glyph alone |
+| Set numerals in the display face with tabular figures | Use a serif or a web font |
+| Keep radii at 2 / 4 / 6 px | Round things further, or mix radii in one component |
 
 ## Window background
 
 The Tauri window is transparent so the desktop widget can be see-through. In
-app mode (and before settings load) `html`, `body` and `#app` paint `--bg`;
-`html[data-mode='widget']` keeps the transparent page and mixes `--bg` with the
-opacity setting on `body`. Surfaces paint layer tokens instead of the base
-colours: `--layer-bg` (the sidebar: transparent in widget mode, so it shows
-body's tone), `--layer-surface` (detail, cards, board columns, the calendar
-grid, capture bar, banners, settings cards: `--surface` at the same opacity)
-and `--cover-bg` / `--cover-surface` for what lies over the scrolling list
-(the sticky list header, the sidebar drawer, the floating detail panel),
-which stay solid in both modes. In widget mode the sticky header is a
-bordered bar on `--cover-surface`. `backdrop-filter` is not used: it does not
-blur in the transparent WebView2 window. In app mode every layer token is its
-opaque base colour. `src/ui/window-mode.test.ts` pins all of it.
+app mode `html`, `body` and `#app` paint `--bg`; `html[data-mode='widget']`
+keeps the transparent page and mixes `--bg` with the opacity setting on
+`body`. Surfaces paint layer tokens: `--layer-bg` (the sidebar, transparent in
+widget mode), `--layer-surface` (detail, board columns, the calendar grid,
+capture bar, settings cards: `--surface` at the same opacity) and
+`--cover-bg` / `--cover-surface` for what lies over the scrolling list (the
+sticky list header, the drawer, the floating panel), which stay solid. In
+widget mode the sticky header is a bordered bar. `src/ui/window-mode.test.ts`
+pins all of it.
 
 ## UX checks (run on every view)
 
-One focal point; at most one accent-filled button visible; rings, titles and
-meta on shared vertical lines; meta columns aligned row to row; titles
-ellipsised in rows and two lines on cards; tags collapse to "+n"; designed
-empty, loading and error states; popovers inside a 300 px window; only the
-list scrolls; light theme designed, not inverted.
+One focal point; at most one ink-filled button; tickboxes, titles and meta on
+shared vertical lines; meta columns aligned row to row; nothing half covered by
+a hover layer; titles ellipsised in rows and two lines on cards; tags collapse
+to "+n"; designed empty, loading and error states; popovers inside a 300 px
+window; only the list scrolls; light theme designed, not inverted; nothing
+outside the tick / hairline / ink grammar.
 
 ## Bilingual
 
 Every string exists in English and Simplified Chinese (`src/lib/strings-*.ts`,
-parity tested). The font stack falls through to Microsoft YaHei UI / PingFang
+parity tested). The font stacks fall through to Microsoft YaHei UI / PingFang
 SC so Chinese titles never fall back to tofu.

@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/assets/app-today.png" alt="Vindictive's Today view: a sidebar with the clock, weather, week strip and daily plan; the Next-up card; overdue and today sections of task rows; the capture bar at the bottom" width="100%">
+  <img src="docs/assets/app-today.png" alt="Vindictive's Today view in the dark Graphite theme: a sidebar with the view list and counts, the clock, weather, Clawd and the week ledger of load ticks; the day summary; the Next-up countdown showing 17 h late in the overdue hue; overdue and today sections of task rows with square tickboxes and checklist ticks; the capture bar at the bottom" width="100%">
 </p>
 
 ---
@@ -37,26 +37,40 @@ not a browser tab you will close by accident.
 ## What it looks like
 
 <p align="center">
-  <img src="docs/assets/app-light.png" alt="The Upcoming view in the light theme with the detail panel open on the right: title, due, priority, stage, tags, notes, figures and links, all editable in place" width="100%">
+  <img src="docs/assets/app-light.png" alt="The Upcoming view in the light Paper theme with the detail panel open on the right: title, due, priority, stage, pin and tags as hairline chips, notes with a square-box checklist, all editable in place" width="100%">
 </p>
 
 <p align="center">
-  <img src="docs/assets/app-board.png" alt="The Board: To do, In progress, Blocked and Done columns of task cards with counts and subtitles, an All / Today / This week switch and search above them" width="49%">
-  <img src="docs/assets/app-calendar.png" alt="The Calendar in the light theme: December in Monday-first weeks with tasks as small coloured chips on their due days and today marked" width="49%">
+  <img src="docs/assets/app-board.png" alt="The Board in the dark theme: To do, In progress, Blocked and Done columns with micro-label heads and counts, flat hairline cards with square tickboxes and checklist ticks, an All / Today / This week switch and search above them" width="49%">
+  <img src="docs/assets/app-calendar.png" alt="The Calendar in the light theme: December in Monday-first weeks, each task an ink chip with a 3 px edge in its urgency hue, today's date ink-inverted" width="49%">
 </p>
 
-A normal app window: a sidebar with the clock, weather, Clawd, the week strip
-and a daily plan; icon tabs for Today, Upcoming, Inbox, Pinned, Completed,
-Board, Calendar and Tags; the list in the middle; the detail panel on the
-right. Dark and light themes are both designed (not inverted), with AA
-contrast checked by a test, and the whole interface is in English or 简体中文.
-docs/DESIGN.md has the principles and the design system.
+A normal app window in our own style, **Graphite**: graphite and paper
+neutrals, DIN-style lettering (Bahnschrift, which ships with Windows), square
+ticks and hairlines. **Colour means time**: the only hues are the urgency of a
+deadline (overdue, critical, soon, later) and done; everything else is ink, and
+selection is an ink inversion rather than a brand colour. The sidebar holds the
+views with their counts, the clock, weather and Clawd, and the week ledger; the
+list is in the middle and the detail panel on the right. Dark and light themes
+are both designed (not inverted), with AA contrast checked by a test, and the
+whole interface is in English or 简体中文. docs/DESIGN.md has the principles
+and the design system.
 
 ## Features
 
-- **Today is home.** A Next-up card shows what to do now, its first line of
-  notes and the next checklist step, tickable in place. Below it: Overdue and
-  Today, then Upcoming by day, Inbox (no date), Pinned and Completed.
+- **Today is home.** A day summary ("2 overdue · 3 today · 1 done") sits
+  under the date. The Next-up countdown leads with how much time is left, in
+  big numerals on the urgency colour ("3 h", "2 d", "17 h late"), then the
+  task, its first line of notes and the next checklist step, tickable in place.
+  Below it: Overdue and Today, then Upcoming by day, Inbox (no date), Pinned
+  and Completed.
+- **Navigation in the sidebar.** Today, Upcoming, Inbox, Pinned, Completed,
+  Board, Calendar and Tags as a labelled list with live counts (Today's overdue
+  count on a red square), keys `1`-`8`. Narrow windows fold the sidebar and
+  bring back compact icon tabs.
+- **The week ledger.** Seven rows under the clock: weekday, date, one tick per
+  task due that day in its urgency colour (done ones hollow) and the open
+  count. Click a day for its list; drop a task on a day to reschedule it.
 - **Edit in place, nothing to save.** Click a title to rename it, click the due
   chip for Today / Tomorrow / This weekend / Next week / No date or a date and
   time, pick priority, stage and tags, write notes right in the panel. Every
@@ -71,17 +85,18 @@ docs/DESIGN.md has the principles and the design system.
   week and search. Drag a card between columns (into Done completes it, out of
   Done reopens it) or press `H` / `L`; every move can be undone. The column is
   the `stage` key in the file.
-- **Calendar.** The month with each task on its due day, coloured by urgency
-  or type. Click a day for its list, drop a task on a day to reschedule it,
+- **Calendar.** The month with each task on its due day, its edge coloured
+  by urgency. Click a day for its list, drop a task on a day to reschedule it,
   move between days with the arrow keys. Narrow windows get an agenda.
 - **`Ctrl+K` for everything.** One field finds a task, jumps to a view or runs
   an action (new task, reschedule overdue to today, undo, theme, density,
   settings, shortcuts).
-- **One row, the same gestures everywhere.** Click the ring to complete (a short
-  strike and fade), hover for pin / snooze / date / delete, right-click for the
-  same actions plus stage, "Open in editor" and "Show in folder". Drag a row
-  onto a day in the sidebar to reschedule it; drag within Inbox or Pinned to
-  reorder.
+- **One row, the same gestures everywhere.** Click the square to complete (a
+  short stamp, then a strike and fade), see checklist progress as ticks and the
+  stage as a small label, hover for pin / snooze / date / delete, right-click
+  for the same actions plus stage, "Open in editor" and "Show in folder". Drag
+  a row onto a day in the week ledger to reschedule it; drag within Inbox or
+  Pinned to reorder.
 - **Capture that understands you.** Type it the way you would say it:
   `pay rent friday 5pm #home`, `call mom tomorrow at 9am`, `standup every
   weekday at 9:30`, `明天下午3点开会`, `每周一 例会`. The bar under the list
@@ -212,7 +227,7 @@ tags: [ecce, paper]
 | --- | ------ | ----- |
 | `title` | text | required |
 | `kind` | `task` `deadline` `note` `reading` `event` | default `task` |
-| `priority` | `low` `normal` `high` | ring colour and score |
+| `priority` | `low` `normal` `high` | flag, tickbox weight and score |
 | `status` | `open` `done` | written by the app |
 | `due` | `2026-10-15` or `2026-10-15 17:00` | bare date means 23:59 |
 | `remind` | list of `-30m` `-2h` `-1d` `-1w` or absolute times | relative to `due` |
