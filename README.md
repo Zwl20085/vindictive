@@ -142,7 +142,13 @@ and run it. Windows 10 21H2 or later with WebView2 (built into Windows 11).
 The installer is not code-signed yet, so Windows SmartScreen may say
 *Windows protected your PC*. Click **More info → Run anyway**.
 
-**Updating.** From 0.3.0 on, right-click the tray icon → **Check for
+On a Mac with Apple Silicon (macOS 11 or later), take the `.dmg` from the same
+release (from 0.8.1 on) and drag Vindictive to Applications. The Mac app is
+not signed or notarised, so macOS blocks the first launch; allow it under
+**System Settings → Privacy & Security**. It has no in-app updater yet:
+install a newer `.dmg` over it.
+
+**Updating (Windows).** From 0.3.0 on, right-click the tray icon → **Check for
 updates…**. Vindictive downloads the newest signed installer from Releases,
 installs it and restarts. Copies older than 0.3.0 need one manual install of
 the new `setup.exe`. From 0.4.0 on the app also checks quietly shortly after
@@ -152,7 +158,8 @@ off with **Check for updates in the background** in Settings).
 ### 2. Your tips folder (automatic)
 
 On first launch Vindictive picks a tips folder automatically:
-- If OneDrive is installed: `%OneDrive%\Vindictive`
+- If OneDrive is installed: `%OneDrive%\Vindictive` (on macOS, the OneDrive
+  folder under `~/Library/CloudStorage`, a personal account first)
 - Otherwise: `Documents\Vindictive`
 
 The folder is created if it doesn't exist. OneDrive keeps it in sync between
@@ -187,11 +194,12 @@ not supported yet (see Roadmap).
 
 Prerequisites:
 
-- [Rust stable](https://rustup.rs) (1.80 or later)
+- [Rust stable](https://rustup.rs) (1.94 or later, which Tauri 2.13's
+  plugins need)
 - [Microsoft C++ Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/)
   with the *Desktop development with C++* workload (the Rust MSVC toolchain
   needs its linker)
-- Node 20 or later (`.nvmrc` pins 20; Node 18 is end-of-life)
+- Node 20.19 or later (`.nvmrc` pins 20; Vite 8 needs 20.19+)
 - [WebView2 runtime](https://developer.microsoft.com/microsoft-edge/webview2/)
   (already present on Windows 11)
 

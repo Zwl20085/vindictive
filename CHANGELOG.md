@@ -9,6 +9,32 @@ conventional-commit history; the version a commit shipped in is the first
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-12-18
+
+### Added
+
+- macOS build for Apple Silicon (macOS 11 or later): each release now carries
+  a `.dmg` next to the Windows installers. The Mac app is unsigned, has no
+  in-app updater yet (`latest.json` stays the Windows update feed), and widget
+  mode has no see-through background. CI builds the `.app` on every push and
+  pull request.
+- On macOS, where OneDrive sets no environment variable, the default tips
+  folder is found under `~/Library/CloudStorage` (a personal `OneDrive-Personal`
+  account first), so it syncs with Windows PCs as before.
+
+### Changed
+
+- Dependencies: Tauri 2.13 (crates and the `@tauri-apps/*` npm packages
+  together; tauri-plugin-updater 2.14.1), Vite 8, TypeScript 7.1, roxmltree
+  0.21, base64 0.23 and log 0.4.35; CI uses actions/checkout 7 and
+  actions/setup-node 7.
+
+### Security
+
+- tauri-plugin-updater 2.14.1 moves to zip 9, which clears RUSTSEC-2026-0545
+  and RUSTSEC-2026-0548 (zip 4.x AES authentication and stream-reader entry
+  names) from `cargo audit`.
+
 ## [0.8.0] - 2026-12-18
 
 Vindictive becomes a task app. The interface is rebuilt around eleven
@@ -489,7 +515,8 @@ plugin version mismatch. 0.5.1 is the same code plus that fix.
 
 - First release: an always-on-top tile board synced with GitHub.
 
-[Unreleased]: https://github.com/Zwl20085/vindictive/compare/v0.8.0...HEAD
+[Unreleased]: https://github.com/Zwl20085/vindictive/compare/v0.8.1...HEAD
+[0.8.1]: https://github.com/Zwl20085/vindictive/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/Zwl20085/vindictive/compare/v0.6.1...v0.8.0
 [0.6.1]: https://github.com/Zwl20085/vindictive/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/Zwl20085/vindictive/compare/v0.5.3...v0.6.0
