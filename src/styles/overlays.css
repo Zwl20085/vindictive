@@ -1,0 +1,357 @@
+/* Floating layers: menus, popovers, the toast, the shortcut sheet, the figure viewer. The one shadow lives here. */
+.menu,
+.popover {
+  position: fixed;
+  z-index: 100;
+  max-width: calc(100vw - var(--sp-2));
+  max-height: calc(100vh - var(--sp-2));
+  overflow-y: auto;
+  padding: var(--sp-1);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-row);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-pop);
+  animation: pop-in var(--dur-panel) var(--ease);
+}
+
+@keyframes pop-in {
+  from {
+    opacity: 0;
+    transform: translateY(-4px);
+  }
+}
+
+.menu {
+  min-width: 200px;
+  margin: 0;
+  list-style: none;
+}
+
+.menu-item {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-height: 32px;
+  padding: 0 var(--sp-2);
+  border-radius: var(--r-control);
+  color: var(--text);
+  font-size: var(--fs-13);
+  cursor: pointer;
+  outline: none;
+}
+
+.menu-item:hover {
+  background: var(--accent-soft);
+}
+
+/* The keyboard's current item is the selection: ink-inverted. */
+.menu-item:focus-visible,
+.menu-item:focus-visible .menu-icon {
+  background: var(--accent-fill);
+  color: var(--on-accent);
+}
+
+.menu-item:focus-visible kbd {
+  border-color: var(--on-accent);
+  background: transparent;
+  color: var(--on-accent);
+}
+
+.menu-icon {
+  display: inline-flex;
+  width: 16px;
+  color: var(--text-muted);
+}
+
+.menu-item[aria-checked='true'] .menu-icon {
+  color: var(--text);
+}
+
+.menu-label {
+  flex: 1 1 auto;
+  white-space: nowrap;
+}
+
+.menu-danger,
+.menu-danger .menu-icon {
+  color: var(--danger);
+}
+
+.menu-sep {
+  height: 1px;
+  margin: var(--sp-1) var(--sp-2);
+  background: var(--border);
+}
+
+/* Due popover */
+.due-popover {
+  width: 260px;
+}
+
+.pop-choices {
+  display: flex;
+  flex-direction: column;
+}
+
+.pop-choice {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-height: 32px;
+  padding: 0 var(--sp-2);
+  border: 0;
+  border-radius: var(--r-control);
+  background: transparent;
+  color: var(--text);
+  font-size: var(--fs-13);
+  text-align: left;
+  cursor: pointer;
+}
+
+.pop-choice:hover {
+  background: var(--accent-soft);
+}
+
+.pop-choice:focus-visible {
+  outline-offset: -2px;
+}
+
+.pop-choice .icon {
+  color: var(--text-muted);
+}
+
+.pop-choice-label {
+  flex: 1 1 auto;
+}
+
+.pop-choice-hint {
+  color: var(--text-faint);
+  font-size: var(--fs-12);
+}
+
+.pop-fields {
+  display: grid;
+  grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr);
+  gap: var(--sp-2);
+  margin-top: var(--sp-1);
+  padding: var(--sp-2) var(--sp-2) var(--sp-1);
+  border-top: 1px solid var(--border);
+}
+
+.pop-field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  color: var(--text-faint);
+  font-size: var(--fs-12);
+}
+
+.tag-popover {
+  width: 240px;
+  padding: var(--sp-2);
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-2);
+}
+
+.tag-suggestions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1);
+}
+
+.tag-button {
+  padding: var(--sp-1) var(--sp-2);
+  border: 1px solid var(--border);
+  border-radius: var(--r-control);
+  background: transparent;
+  cursor: pointer;
+}
+
+.tag-button:hover {
+  background: var(--accent-soft);
+}
+
+/* Toast */
+.toast-region {
+  position: fixed;
+  left: 50%;
+  /* Above the capture bar, so the toast never hides what is being typed. */
+  bottom: 112px;
+  z-index: 110;
+  transform: translateX(-50%);
+  /* max-content: with left: 50% the shrink-to-fit width would be half the window, wrapping short text. */
+  width: max-content;
+  max-width: calc(100vw - var(--sp-5));
+}
+
+/* No capture bar (Settings): the toast sits at the bottom edge instead of over the page. */
+body:has(.capture[hidden]) .toast-region {
+  bottom: var(--sp-5);
+}
+
+.toast {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-2) var(--sp-2) var(--sp-4);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-row);
+  background: var(--surface-raised);
+  color: var(--text);
+  font-size: var(--fs-13);
+  box-shadow: var(--shadow-pop);
+  animation: pop-in var(--dur-panel) var(--ease);
+}
+
+.toast > .icon {
+  color: var(--success);
+}
+
+.toast-sep {
+  color: var(--text-faint);
+}
+
+.toast-action {
+  min-height: var(--hit);
+  padding: 0 var(--sp-2);
+  border-radius: var(--r-control);
+  border: 1px solid var(--border-strong);
+  background: transparent;
+  color: var(--text);
+  font-weight: var(--w-medium);
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.toast-action:hover {
+  border-color: var(--accent-fill);
+  background: var(--accent-fill);
+  color: var(--on-accent);
+}
+
+/* Shortcut sheet */
+.cheatsheet {
+  position: fixed;
+  inset: 0;
+  z-index: 120;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: var(--sp-4);
+  background: color-mix(in srgb, var(--scrim) 40%, transparent);
+  outline: none;
+}
+
+.cheatsheet-card {
+  width: min(480px, 100%);
+  max-height: 100%;
+  overflow-y: auto;
+  padding: var(--sp-5);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-panel);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-pop);
+}
+
+.cheatsheet-title {
+  margin-bottom: var(--sp-3);
+  font-family: var(--font-display);
+  font-stretch: var(--display-stretch);
+  font-size: var(--fs-22);
+  font-weight: var(--w-medium);
+  line-height: var(--lh-heading);
+}
+
+.cheatsheet-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-13);
+}
+
+.cheatsheet-table td {
+  padding: 6px 0;
+  border-top: 1px solid var(--border);
+  vertical-align: middle;
+}
+
+.cheatsheet-table tr:first-child td {
+  border-top: 0;
+}
+
+.cheatsheet-keys {
+  width: 36%;
+  white-space: nowrap;
+}
+
+.cheatsheet-keys kbd + kbd {
+  margin-left: var(--sp-1);
+}
+
+.cheatsheet-hint {
+  margin-top: var(--sp-3);
+  color: var(--text-faint);
+  font-size: var(--fs-12);
+}
+
+/* Figure viewer */
+.lightbox {
+  position: fixed;
+  inset: 0;
+  z-index: 130;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-3);
+  padding: var(--sp-5);
+  background: color-mix(in srgb, var(--scrim) 85%, transparent);
+  animation: pop-in var(--dur-panel) var(--ease);
+}
+
+.lightbox-closing {
+  opacity: 0;
+  transition: opacity var(--dur-panel) var(--ease);
+}
+
+.lightbox-img {
+  max-width: 100%;
+  max-height: calc(100% - 64px);
+  object-fit: contain;
+  border-radius: var(--r-control);
+  background: var(--surface);
+}
+
+.lightbox-bar {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  color: var(--text);
+}
+
+.lightbox-close {
+  min-height: var(--hit);
+  padding: 0 var(--sp-3);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-control);
+  background: var(--surface-raised);
+  cursor: pointer;
+}
+
+/* Inline confirmation (emptying the trash only) */
+.confirm {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  margin-top: var(--sp-3);
+  padding: var(--sp-4);
+  border: 1px solid var(--danger);
+  border-radius: var(--r-row);
+  background: var(--bg);
+}
+
+.confirm-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--sp-2);
+}

@@ -1,0 +1,147 @@
+/* The capture bar under the list, with live chips. */
+.capture[hidden] {
+  display: none;
+}
+
+/* One line with a single chip; with more, the chips move to a second line under the text. */
+.capture-bar {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto auto;
+  grid-template-areas: 'plus input chips add';
+  align-items: center;
+  gap: var(--sp-2) var(--sp-3);
+  padding: var(--sp-2) var(--sp-2) var(--sp-2) var(--sp-4);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-row);
+  background: var(--layer-surface);
+  transition: border-color var(--dur-fast) var(--ease);
+}
+
+.capture-bar:has(.chip:nth-child(2)) {
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas:
+    'plus input add'
+    '. chips chips';
+}
+
+.capture-bar:focus-within {
+  border-color: var(--text);
+}
+
+.capture-plus {
+  grid-area: plus;
+  display: inline-flex;
+  color: var(--text-faint);
+}
+
+.capture-input {
+  grid-area: input;
+  min-width: 0;
+  height: 36px;
+  border: 0;
+  background: transparent;
+  font-size: var(--fs-15);
+  outline: none;
+}
+
+.capture-input::placeholder {
+  color: var(--text-faint);
+}
+
+.capture-chips {
+  grid-area: chips;
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1);
+}
+
+.capture-chips:empty {
+  display: none;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  height: var(--hit);
+  padding: 0 2px 0 var(--sp-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-control);
+  background: var(--surface-raised);
+  color: var(--text);
+  font-size: var(--fs-13);
+  white-space: nowrap;
+}
+
+.chip > .icon {
+  color: var(--text-muted);
+}
+
+.chip[data-priority='high'] {
+  font-weight: var(--w-medium);
+}
+
+.chip-default {
+  border-style: dashed;
+  background: transparent;
+  color: var(--text-muted);
+}
+
+.chip-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-control);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  opacity: 0.7;
+}
+
+.chip-remove:hover {
+  opacity: 1;
+  background: var(--surface-raised);
+}
+
+.chip-remove .icon {
+  width: 12px;
+  height: 12px;
+}
+
+.capture-add {
+  grid-area: add;
+  height: 36px;
+}
+
+.capture-hint {
+  margin-top: var(--sp-2);
+  color: var(--text-faint);
+  font-size: var(--fs-12);
+  text-align: center;
+}
+
+@media (max-width: 599.98px) {
+  .capture-hint {
+    display: none;
+  }
+
+  .capture-bar {
+    padding-left: var(--sp-3);
+  }
+
+  .capture-plus {
+    display: none;
+  }
+
+  .capture-bar,
+  .capture-bar:has(.chip:nth-child(2)) {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      'input add'
+      'chips chips';
+  }
+}

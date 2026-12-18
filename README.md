@@ -1,11 +1,7 @@
-<p align="center">
-  <img src="docs/assets/hero.svg" alt="Vindictive: a dark always-on-top board of flat coloured tiles, one marked NEXT, with a Windows toast in the corner" width="100%">
-</p>
-
 <h1 align="center">Vindictive</h1>
 
 <p align="center">
-  <strong>An always-on-top tile board that tells you what to do next. Tips live in a local folder, synced via OneDrive.</strong>
+  <strong>A desktop task app that answers "what now?". Every task is a Markdown file in a folder you own, synced by OneDrive.</strong>
 </p>
 
 <p align="center">
@@ -16,97 +12,124 @@
   <img alt="Windows 11" src="https://img.shields.io/badge/Windows-11-00ABA9">
 </p>
 
+<p align="center">
+  <img src="docs/assets/app-today.png" alt="Vindictive's Today view in the dark Graphite theme: a sidebar with the view list and counts, the clock, weather, Clawd and the week ledger of load ticks; the day summary; the Next-up countdown showing 17 h late in the overdue hue; overdue and today sections of task rows with square tickboxes and checklist ticks; the capture bar at the bottom" width="100%">
+</p>
+
 ---
 
 ## Why
 
 **Deadlines hide in calendars.** A conference abstract due Thursday is one line
-among forty. Vindictive puts it on the monitor as a red tile with a countdown,
-above every other window, until you press Done.
+among forty. Vindictive opens on Today, puts the one thing to do next on top,
+and keeps overdue work in its own red section with a one-click "Reschedule to
+today".
 
 **Experiments do not wait for your to-do app.** When the thermal chamber is at
 temperature you have one hand free. `Ctrl+Shift+Space`, type a line, Enter.
-The tip is a Markdown file in your tips folder two seconds later. It syncs to
+The task is a Markdown file in your tasks folder two seconds later. It syncs to
 your other PCs through OneDrive.
 
-**Reading queues rot.** Paste an arXiv id or a DOI and the tile fills itself
+**Reading queues rot.** Paste an arXiv id or a DOI and the task fills itself
 with title, authors and year. The queue is a folder of files you can grep,
 not a browser tab you will close by accident.
 
 ## What it looks like
 
 <p align="center">
-  <img src="docs/assets/board.png" alt="The board: a dark 300 px strip of flat tiles, the NEXT tile in crimson at the top" width="300">
-  &nbsp;&nbsp;&nbsp;&nbsp;
-  <img src="docs/assets/detail.png" alt="A tile flipped open: red deadline header, tags, body text, figure, link, and Done / Snooze / Tomorrow actions" width="300">
+  <img src="docs/assets/app-light.png" alt="The Upcoming view in the light Paper theme with the detail panel open on the right: title, due, priority, stage, pin and tags as hairline chips, notes with a square-box checklist, all editable in place" width="100%">
 </p>
 
 <p align="center">
-  <img src="docs/assets/tile-anatomy.svg" alt="Annotated tile: NEXT edge, countdown, kind glyph, title, subtitle" width="720">
+  <img src="docs/assets/app-board.png" alt="The Board in the dark theme: To do, In progress, Blocked and Done columns with micro-label heads and counts, flat hairline cards with square tickboxes and checklist ticks, an All / Today / This week switch and search above them" width="49%">
+  <img src="docs/assets/app-calendar.png" alt="The Calendar in the light theme: December in Monday-first weeks, each task an ink chip with a 3 px edge in its urgency hue, today's date ink-inverted" width="49%">
 </p>
 
-The two screenshots above are the real board rendered with sample tips (left:
-the grid, right: a tile flipped open). The hero image at the top and the
-annotated tile are design renders. The board opens at half the work area width
-and full height, docked to a screen edge. Everything is flat: one solid colour per tile, zero radius,
-no shadows. Titles are set in a heavy serif (an Evangelion title-card nod);
-everything else is plain Metro. Tiles and type scale with the window, a clock /
-date / weather panel sits on top, and the whole UI is in English or 简体中文.
-
-| Kind / state | Colour |
-| ------------ | ------ |
-| task | EVA-01 purple `#4A3B6B` |
-| event | deep teal `#2C5F58` |
-| note | slate `#3A4356` |
-| reading | burnt orange `#8C4A22` |
-| deadline, more than 7 days | green `#3F6B3A` |
-| deadline, within 7 days | amber `#A87B1F` |
-| deadline, within 48 hours | EVA-02 red `#9E2F2A` |
-| overdue | crimson `#6E1B2B` |
+A normal app window in our own style, **Graphite**: graphite and paper
+neutrals, DIN-style lettering (Bahnschrift, which ships with Windows), square
+ticks and hairlines. **Colour means time**: the only hues are the urgency of a
+deadline (overdue, critical, soon, later) and done; everything else is ink, and
+selection is an ink inversion rather than a brand colour. The sidebar holds the
+views with their counts, the clock, weather and Clawd, and the week ledger; the
+list is in the middle and the detail panel on the right. Dark and light themes
+are both designed (not inverted), with AA contrast checked by a test, and the
+whole interface is in English or 简体中文. docs/DESIGN.md has the principles
+and the design system.
 
 ## Features
 
-- **Half the desktop.** A frameless board of Windows 8 style live tiles that
-  opens at half the work area width, full height, docked to a screen edge.
-  By default it sits beneath every window like a desktop widget (**Always on
-  bottom**), at 50 % background opacity, and starts with Windows. Drag it by
-  its 20 px strip, dock it left or right, or tick **Always on top** in
-  Settings to keep it above every window instead.
-- **One thing is next.** Exactly one tile gets the orange edge and the `NEXT`
-  chip. The choice is a fixed, explainable score, not a feed.
-- **Deadline countdown.** `3w`, `5d`, `2d 4h`, `45m`, `overdue 2h`. Colour
-  escalates green → amber → red → crimson as the date closes in. Countdowns,
-  dates and every label are also available in Chinese.
-- **Native toasts.** Windows notifications fire at the remind times you wrote
-  in the file, once, and when a new tip shows up in the tips folder from
+- **Today is home.** A day summary ("2 overdue · 3 today · 1 done") sits
+  under the date. The Next-up countdown leads with how much time is left, in
+  big numerals on the urgency colour ("3 h", "2 d", "17 h late"), then the
+  task, its first line of notes and the next checklist step, tickable in place.
+  Below it: Overdue and Today, then Upcoming by day, Inbox (no date), Pinned
+  and Completed.
+- **Navigation in the sidebar.** Today, Upcoming, Inbox, Pinned, Completed,
+  Board, Calendar and Tags as a labelled list with live counts (Today's overdue
+  count on a red square), keys `1`-`8`. Narrow windows fold the sidebar and
+  bring back compact icon tabs.
+- **The week ledger.** Seven rows under the clock: weekday, date, one tick per
+  task due that day in its urgency colour (done ones hollow) and the open
+  count. Click a day for its list; drop a task on a day to reschedule it.
+- **Edit in place, nothing to save.** Click a title to rename it, click the due
+  chip for Today / Tomorrow / This weekend / Next week / No date or a date and
+  time, pick priority, stage and tags, write notes right in the panel. Every
+  change saves itself through the same conflict-safe write as before; keys you
+  did not touch stay byte-identical. Rare fields (repeat, reminders, links,
+  figures, colour, type, place) live under **More**.
+- **Undo instead of "are you sure".** Done, delete, snooze, reschedule, stage
+  and pin happen at once with an **Undo** toast; `Ctrl+Z` walks back the
+  session. Delete moves the file to `.trash/` in your tasks folder, restorable
+  from Settings > Data for 30 days.
+- **Board.** To do, In progress, Blocked and Done, with All / Today / This
+  week and search. Drag a card between columns (into Done completes it, out of
+  Done reopens it) or press `H` / `L`; every move can be undone. The column is
+  the `stage` key in the file.
+- **Calendar.** The month with each task on its due day, its edge coloured
+  by urgency. Click a day for its list, drop a task on a day to reschedule it,
+  move between days with the arrow keys. Narrow windows get an agenda.
+- **`Ctrl+K` for everything.** One field finds a task, jumps to a view or runs
+  an action (new task, reschedule overdue to today, undo, theme, density,
+  settings, shortcuts).
+- **One row, the same gestures everywhere.** Click the square to complete (a
+  short stamp, then a strike and fade), see checklist progress as ticks and the
+  stage as a small label, hover for pin / snooze / date / delete, right-click
+  for the same actions plus stage, "Open in editor" and "Show in folder". Drag
+  a row onto a day in the week ledger to reschedule it; drag within Inbox or
+  Pinned to reorder.
+- **Capture that understands you.** Type it the way you would say it:
+  `pay rent friday 5pm #home`, `call mom tomorrow at 9am`, `standup every
+  weekday at 9:30`, `明天下午3点开会`, `每周一 例会`. The bar under the list
+  (`N` focuses it) shows what it recognised as removable chips (date, repeat
+  in words such as "Every weekday 09:30", tag, priority, place, type); words
+  it is unsure of stay in the title. The markers still work (`#tag`, `!high`
+  / `p1`, `@tomorrow 10:00`, `^"Lab 302"`, `>note`). Enter adds and keeps
+  focus. The global hotkey `Ctrl+Shift+Space` opens the same capture from any
+  app.
+- **Human dates.** "Tomorrow 10:00", "in 3 days", "2 days ago", and the real
+  date beyond a week, in both languages.
+- **Keyboard first, discoverable first.** Every control's tooltip names its
+  key: `1`-`8` views, `/` search, `Ctrl+K` palette, `C` done, `P` pin, `D`
+  date, `S` snooze, `E` rename, `Delete`, `H` / `L` change column, arrows,
+  `Esc`; `?` shows the sheet.
+- **A real app window.** Taskbar button, opens in front, remembers its size.
+  The old always-on-bottom board lives on as **Desktop widget** mode in
+  Settings, with its peek hotkey and see-through background (every surface
+  follows the opacity; the sticky list header stays solid so rows never read
+  through it).
+- **Native toasts** at the remind times you wrote, and when a task arrives from
   another PC.
-- **Local Markdown files.** Each tip is a `.md` file with YAML frontmatter in
-  your tips folder. Edit it in Obsidian, VS Code, or any editor; the app
-  rescans every few seconds and updates the board.
-- **Edit in place.** **Edit** opens a form right on the board: title, kind,
-  priority, due date and time, location, tags and the Markdown notes.
-  `Ctrl+Enter` saves, `Esc` cancels. Everything else in the file (reminders,
-  links, figures, colour, unknown keys) is kept as written. **Open in editor**
-  is still one click away.
-- **Quick capture.** Global hotkey `Ctrl+Shift+Space` opens a one-line bar:
-  `Check coil temp after run 3 #lab !high @tomorrow 09:30 ^"Lab 302"`.
-- **Peek.** The board lives under your windows by default; `Ctrl+Alt+Shift+Space`
-  (or a left click on the tray icon) lifts it to the front, and pressing it
-  again or clicking elsewhere drops it back to the desktop.
-- **Clawd.** A small pixel-art companion paces between the clock and the
-  weather and keeps an eye on the board: he cheers when you complete a tip,
-  sweats while something is overdue, sits back contentedly when nothing is
-  left, and sleeps at night.
-- **arXiv and DOI auto-fill.** `arxiv: '2401.12345'` (quoted) or `doi: 10.1109/...` in a
-  tip fetches title, authors, year and venue into the file.
-- **Recurring tips.** `repeat: weekly on mon at 10:00`. Pressing Done rolls the
-  tip forward instead of closing it.
-- **Tray icon, autostart, dark and light themes.** Only one copy runs: launching
-  it again just brings the board to the front.
-- **Update notice.** Once a day the app looks for a new release and says so
-  with a toast. It never installs on its own; that stays one click in the tray.
-- **Private by default.** Tips never leave your PC except via your own OneDrive
-  (or any sync tool you choose). No tokens, no GitHub account needed.
+- **Local Markdown files.** Each task is a `.md` file with YAML frontmatter.
+  Edit it in Obsidian, VS Code or any editor; the app rescans every few seconds.
+- **Clawd.** A small pixel-art companion in the sidebar cheers when you finish
+  something, sweats while something is overdue and sleeps at night.
+- **arXiv and DOI auto-fill**, **recurring tasks** (`repeat: weekly on mon at
+  10:00`; Done rolls them forward), **tray icon and autostart**, a daily
+  **update notice** that never installs on its own.
+- **Private by default.** Tasks never leave your PC except via your own
+  OneDrive (or any sync tool you choose). No accounts.
+- **A command line for scripts and AI agents.** `vindictive-cli` works on the
+  same folder; see docs/CLI.md.
 
 ## Quick start
 
@@ -203,55 +226,61 @@ tags: [ecce, paper]
 | Key | Values | Notes |
 | --- | ------ | ----- |
 | `title` | text | required |
-| `kind` | `task` `deadline` `note` `reading` `event` `agent` | default `task` |
-| `priority` | `low` `normal` `high` | tile size and score |
+| `kind` | `task` `deadline` `note` `reading` `event` | default `task` |
+| `priority` | `low` `normal` `high` | flag, tickbox weight and score |
 | `status` | `open` `done` | written by the app |
 | `due` | `2026-10-15` or `2026-10-15 17:00` | bare date means 23:59 |
 | `remind` | list of `-30m` `-2h` `-1d` `-1w` or absolute times | relative to `due` |
-| `location` | text | shown on the tile and in detail |
+| `location` | text | shown on the row and in detail |
 | `links`, `images`, `tags` | lists | images relative to the tips folder |
 | `repeat` | recurrence rule, see below | Done rolls `due` forward |
 | `color` | hex `#RGB` or `#RRGGBB` | overrides the kind colour |
 | `arxiv`, `doi` | id | fills the `paper` block |
-| `size` | `sm` `md` `wide` | overrides the automatic tile size |
-| `order` | number | manual board position, written by drag and drop |
+| `size` | `sm` `md` `wide` | kept from the old tile board; read and preserved, no longer has a UI |
+| `order` | number | manual order in Inbox and Pinned, written by drag and drop |
+| `pinned` | `true` | listed under Pinned; written by Pin, removed by Unpin |
+| `stage` | `todo` `doing` `blocked` | board column; omitted means `todo`, written only otherwise |
 | `paper`, `snoozed_until`, `done_at`, `created` | | written by the app |
 
 Full reference: [docs/TIP-FORMAT.md](docs/TIP-FORMAT.md).
 
-### Agent tips
+### Command line (for scripts and AI agents)
 
-A tip with `kind: agent` is a task for an AI agent: write what you want as
-the prompt (the title is optional and taken from the prompt; in the new-tip
-form the kind *Agent* shows just a Prompt field, other fields folded away;
-`>agent <text>` in quick capture makes the text the prompt), and a separate runner ([Claude Graph](https://github.com/Zwl20085/claude-graph))
-runs it and writes the outcome back into the file. The tile shows 🕓 waiting,
-⚙ running, ⭐ finished, ❓ a question for you, or ⚠ failed; answer a question
-by typing in the body. The board only reads the `agent` frontmatter map and
-keeps it through every edit. The contract between the two apps is
-[docs/AGENT-PROTOCOL.md](docs/AGENT-PROTOCOL.md); the board's side is in
-[docs/TIP-FORMAT.md](docs/TIP-FORMAT.md#agent-tips).
+The installer also puts `vindictive-cli.exe` next to the app. It works on the
+same tips folder, and an open board picks up its changes on the next scan:
 
-### Question tips
+```sh
+vindictive-cli list --json                  # board order, next tip marked
+vindictive-cli add "Email Ada #lab @tomorrow 10:00" --body -   # body from stdin
+vindictive-cli check 2026-10-01-camera-ready 2                  # tick item 2
+vindictive-cli done 2026-10-01-camera-ready
+```
 
-A Claude session that needs your decision writes a normal tip into the
-`questions/` subfolder of the tips folder: one heading per question,
-task-list options (`- [ ]`) and an `Answer:` line. The board shows those
-tiles with a ❓ badge, and the strip menu's **Questions only** filters the
-board to them. Answer by editing the text (in the Edit form or your editor:
-`- [ ]` to `- [x]`, or type after `Answer:`; the checkboxes on screen cannot
-be clicked) and press Done; the file stays in `questions/`. Details: [docs/TIP-FORMAT.md](docs/TIP-FORMAT.md#question-tips).
+Every command takes `--json` and then prints one line,
+`{"ok":true,"data":…}` or `{"ok":false,"error":{"code","message"}}`. The
+exit code is 0 for success, 1 for a failure and 2 for a usage error. An
+unknown id is an error that lists candidates; the CLI never guesses. Full
+reference, including a short recipe for agents: [docs/CLI.md](docs/CLI.md).
 
 ### Quick-capture syntax
 
 | Token | Meaning |
 | ----- | ------- |
 | `#tag` | add a tag, repeatable |
-| `!high` `!low` | priority |
+| `!high` `!low`, `p1` `p2` `p3`, `!!` | priority |
 | `@today` `@tomorrow` `@nextweek` `@2026-10-15` | due date, 23:59 unless `HH:MM` follows |
 | `^location` | location, quote for spaces: `^"Lab 302"` |
-| `>task` `>deadline` `>note` `>reading` `>event` `>agent` | kind |
+| `>task` `>deadline` `>note` `>reading` `>event` | kind |
 | arXiv id, arXiv URL, DOI | becomes a reading tip and fetches metadata |
+
+Plain words work beside the markers, in English and Chinese: `today`,
+`tomorrow`, `tonight`, weekdays, `next friday`, `this weekend`, `in 3 days`,
+`dec 24`, `5pm`, `17:00`, `at 9:30`; `今天`, `明天`, `下周五`, `12月24日`,
+`下午3点`; and repeats, `every weekday at 9:30`, `every monday`, `every month
+on the 15th`, `每天早上8点`, `每周一`, `每月15号`. A phrase that could be read
+two ways stays in the title; quote a word or put `\` before it to keep it as
+written. The full rules are in
+[docs/TIP-FORMAT.md](docs/TIP-FORMAT.md#plain-words).
 
 ### Recurrence grammar
 
@@ -290,17 +319,19 @@ impossible to ignore.
 vindictive/
 ├── src/                 web frontend, vanilla TypeScript + Vite
 │   ├── types.ts         IPC contract shared with the backend
-│   └── ...              tiles, detail view, settings, capture bar
+│   └── ...              app shell, list views, task row, detail panel, settings, capture bar
 ├── src-tauri/src/
 │   ├── core/            pure domain logic, no I/O, unit-tested
 │   │   ├── tip.rs       Tip model, frontmatter round trip
 │   │   ├── recur.rs     recurrence grammar
 │   │   ├── nextup.rs    scoring
 │   │   ├── deadline.rs  urgency levels
-│   │   └── capture.rs   quick-capture parser
+│   │   ├── capture.rs   quick-capture parser (plainword/: en + zh dates, times, repeats)
+│   │   └── checklist.rs task-list items: count, tick one in place
 │   ├── sync/            folder watcher, arXiv, Crossref, Open-Meteo
+│   ├── cli/             vindictive-cli: commands on the tips folder
 │   └── app/             Tauri state, commands, scheduler, tray, windows
-├── docs/                DESIGN.md, TIP-FORMAT.md, SETUP.md
+├── docs/                DESIGN.md, TIP-FORMAT.md, CLI.md, SETUP.md
 └── examples/tips/       starter tips for your tips folder
 ```
 
@@ -312,7 +343,7 @@ disagree.
 
 - [ ] Linux and macOS builds (Tauri makes this mostly a CI matrix change)
 - [ ] GitHub Issues as an alternative backend
-- [ ] Obsidian plugin that mirrors the tile board in a side pane
+- [ ] Obsidian plugin that mirrors the task list in a side pane
 - [ ] Calendar `.ics` export of deadlines and events
 - [ ] Per-monitor docking and multi-board profiles
 

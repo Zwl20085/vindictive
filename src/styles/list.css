@@ -1,0 +1,299 @@
+/* Lists: the list header, sections and the task row. Tickbox and meta pieces: meta.css. */
+
+/* ---- List header ---- */
+.list-header {
+  position: sticky;
+  top: 0;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-3);
+  padding: var(--sp-2) 0;
+  border-bottom: 1px solid var(--border);
+  background: var(--cover-bg);
+}
+
+/* Widget mode: a bordered bar on the nearly solid surface cover, its text on the rows' tickbox line. */
+:root[data-mode='widget'] .list-header {
+  padding-inline: var(--sp-3);
+  border: 1px solid var(--border);
+  border-radius: var(--r-row);
+  background: var(--cover-surface);
+}
+
+.list-title {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+
+.list-label {
+  font-size: var(--fs-17);
+  font-weight: var(--w-medium);
+}
+
+.list-count {
+  color: var(--text-faint);
+  font-size: var(--fs-13);
+  white-space: nowrap;
+}
+
+.list-tools {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+  min-width: 0;
+}
+
+.search {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-width: 0;
+  padding: 0 var(--sp-2);
+  border-radius: var(--r-control);
+  color: var(--text-faint);
+}
+
+.search:focus-within {
+  background: var(--surface);
+  outline: 2px solid var(--text);
+  outline-offset: 0;
+}
+
+.search-input {
+  width: 160px;
+  min-width: 0;
+  height: var(--hit);
+  border: 0;
+  background: transparent;
+  font-size: var(--fs-13);
+  outline: none;
+}
+
+.search-input::placeholder {
+  color: var(--text-faint);
+}
+
+/* ---- Sections and rows ---- */
+.list {
+  container: list / inline-size;
+}
+
+.section-head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  padding: var(--sp-4) var(--sp-3) var(--sp-1);
+}
+
+.section-label {
+  color: var(--text-muted);
+  font-family: var(--font-display);
+  font-size: var(--fs-12);
+  font-weight: var(--w-medium);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.section-count {
+  color: var(--text-faint);
+  font-family: var(--font-display);
+  font-size: var(--fs-12);
+  font-variant-numeric: tabular-nums;
+}
+
+.section-head[data-tone='overdue'] .section-label,
+.section-head[data-tone='overdue'] .section-count {
+  color: var(--urgency-overdue);
+}
+
+.section-action {
+  margin-left: auto;
+}
+
+.rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.row {
+  position: relative;
+  display: grid;
+  grid-template-columns: var(--hit) minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--sp-3);
+  min-height: var(--row-h);
+  padding: 0 var(--sp-3) 0 var(--sp-2);
+  border-radius: var(--r-row);
+  cursor: pointer;
+  transition:
+    background-color var(--dur-fast) var(--ease),
+    opacity var(--dur-complete) var(--ease);
+}
+
+/* Hairline between rows, inset so it never meets the rounded hover shape. */
+.row::after {
+  content: '';
+  position: absolute;
+  left: var(--sp-3);
+  right: var(--sp-3);
+  bottom: 0;
+  height: 1px;
+  background: var(--border);
+}
+
+.row:hover,
+.row:focus-within {
+  background: var(--surface);
+}
+
+.row:focus-visible {
+  outline-offset: -2px;
+}
+
+/* Selected: a raised tone and a square ink edge on the left (the tick grammar's bar). */
+.row.is-selected {
+  background: var(--accent-soft);
+}
+
+.row.is-selected::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: var(--sp-2);
+  bottom: var(--sp-2);
+  width: 3px;
+  background: var(--text);
+}
+
+.row-main {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+
+.row-title {
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-decoration: line-through transparent;
+  transition: text-decoration-color var(--dur-complete) var(--ease);
+}
+
+.row.is-done .row-title {
+  color: var(--text-muted);
+  text-decoration-color: var(--text-faint);
+}
+
+.row.is-completing {
+  opacity: 0.35;
+}
+
+.row.is-completing .row-title {
+  text-decoration-color: var(--text-muted);
+}
+
+.is-completing .row-title,
+.is-completing .card-title,
+.is-completing .nextup-title {
+  transition-duration: var(--dur-fast);
+  transition-delay: var(--dur-complete);
+}
+
+.row-meta {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+}
+
+.cell {
+  display: flex;
+  align-items: center;
+  min-width: 0;
+}
+
+.cell-extras {
+  width: 64px;
+  justify-content: flex-end;
+}
+
+.cell-prio {
+  width: 64px;
+}
+
+.cell-due {
+  width: 112px;
+}
+
+.cell-tags {
+  width: 120px;
+}
+
+/* Hover actions: one hairline strip of square buttons, laid over the meta it replaces. */
+.row-strip {
+  position: absolute;
+  top: 50%;
+  right: var(--sp-2);
+  display: none;
+  align-items: center;
+  gap: 0;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-control);
+  background: var(--surface-raised);
+  transform: translateY(-50%);
+}
+
+.row-strip > .ctl {
+  border-radius: 0;
+}
+
+.row-strip > .ctl + .ctl {
+  border-left: 1px solid var(--border);
+}
+
+.row:hover .row-strip,
+.row:focus-within .row-strip {
+  display: flex;
+}
+
+/* Under the pointer the meta steps aside (still in the accessibility tree) so nothing reads
+   half-covered; a keyboard-focused row keeps its meta, the strip lies over its right end. */
+.row:hover .row-meta {
+  opacity: 0;
+}
+
+.strip-text {
+  color: var(--text);
+  font-weight: var(--w-medium);
+}
+
+@container list (max-width: 720px) {
+  .cell-extras,
+  .cell-tags {
+    display: none;
+  }
+}
+
+@container list (max-width: 460px) {
+  .row-main .steps,
+  .cell-prio {
+    display: none;
+  }
+
+  .cell-due {
+    width: auto;
+    max-width: 96px;
+  }
+
+  .row-main .kind,
+  .row-main .stage-chip {
+    display: none;
+  }
+}

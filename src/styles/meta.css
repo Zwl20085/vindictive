@@ -1,0 +1,282 @@
+/* The tickbox and the small meta pieces shared by rows, cards, Next up and the panel.
+   Colour means time: hues only for urgency (and success); priority, stage, kind and tags are ink. */
+
+/* ---- Tickbox: a square whose border carries the urgency; Done stamps it full ---- */
+.tickbox {
+  --tone: var(--text-faint);
+  position: relative;
+  flex: 0 0 auto;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: var(--hit);
+  height: var(--hit);
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-control);
+  background: transparent;
+  color: transparent;
+  cursor: pointer;
+}
+
+.tickbox::before {
+  content: '';
+  position: absolute;
+  width: 18px;
+  height: 18px;
+  border: 2px solid var(--tone);
+  border-radius: var(--r-control);
+  transition: background-color var(--dur-fast) var(--ease);
+}
+
+.tickbox .icon {
+  position: relative;
+  width: 12px;
+  height: 12px;
+}
+
+.tickbox:hover {
+  color: var(--tone);
+}
+
+.tickbox[data-tone='overdue'] {
+  --tone: var(--urgency-overdue);
+}
+
+.tickbox[data-tone='critical'] {
+  --tone: var(--urgency-critical);
+}
+
+/* High priority is told in ink weight, not a hue: the full-strength border. */
+.tickbox[data-tone='high'] {
+  --tone: var(--text);
+}
+
+.tickbox[data-tone='done'],
+.tickbox[aria-checked='true'] {
+  --tone: var(--success);
+  color: var(--bg);
+}
+
+.tickbox[aria-checked='true']::before {
+  background: var(--success);
+}
+
+.tickbox-lg {
+  width: 36px;
+  height: 36px;
+}
+
+.tickbox-lg::before {
+  width: 26px;
+  height: 26px;
+}
+
+.tickbox-lg .icon {
+  width: 16px;
+  height: 16px;
+}
+
+/* Completing is a stamp: the square fills in a short stepped snap, then the title strikes through. */
+.is-completing .tickbox {
+  --tone: var(--success);
+  color: var(--bg);
+}
+
+.is-completing .tickbox::before {
+  animation: stamp var(--dur-complete) steps(3, end) both;
+}
+
+@keyframes stamp {
+  from {
+    background: transparent;
+    transform: scale(1.25);
+  }
+  to {
+    background: var(--success);
+    transform: scale(1);
+  }
+}
+
+/* ---- Native checkboxes (checklist items) in the same square grammar ---- */
+.check,
+.markdown li > input[type='checkbox'] {
+  appearance: none;
+  flex: 0 0 auto;
+  display: inline-grid;
+  place-content: center;
+  width: 16px;
+  height: 16px;
+  margin: 0;
+  border: 1.5px solid var(--text-faint);
+  border-radius: var(--r-control);
+  background: transparent;
+  cursor: pointer;
+}
+
+.check::after,
+.markdown li > input[type='checkbox']::after {
+  content: '';
+  width: 8px;
+  height: 8px;
+  background: var(--text);
+  transform: scale(0);
+  transition: transform var(--dur-fast) steps(2, end);
+}
+
+.check:checked::after,
+.markdown li > input[type='checkbox']:checked::after {
+  transform: scale(1);
+}
+
+.check:hover {
+  border-color: var(--text-muted);
+}
+
+/* ---- Small meta pieces ---- */
+.due {
+  color: var(--text-muted);
+  font-size: var(--fs-13);
+  white-space: nowrap;
+}
+
+.due[data-urgency='overdue'] {
+  color: var(--urgency-overdue);
+}
+
+.due[data-urgency='critical'] {
+  color: var(--urgency-critical);
+}
+
+.due[data-urgency='soon'] {
+  color: var(--urgency-soon);
+}
+
+.due[data-urgency='later'] {
+  color: var(--urgency-later);
+}
+
+/* Priority is ink: high at full strength, low faint. The flag glyph says what it is. */
+.prio {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  color: var(--text-muted);
+  font-size: var(--fs-13);
+  white-space: nowrap;
+}
+
+.prio[data-priority='high'] {
+  color: var(--text);
+  font-weight: var(--w-medium);
+}
+
+.prio[data-priority='low'] {
+  color: var(--text-faint);
+}
+
+/* Checklist progress: ticks in the row; the n/m text is for screen readers. */
+.steps {
+  display: inline-flex;
+  align-items: center;
+  --tick: 6px;
+}
+
+.steps .tick.is-filled {
+  --tone: var(--text-muted);
+}
+
+.steps[data-complete='true'] .tick.is-filled {
+  --tone: var(--success);
+}
+
+.progress-ticks {
+  display: inline-flex;
+  gap: 2px;
+}
+
+.progress-bar {
+  display: inline-block;
+  width: 48px;
+  height: var(--tick);
+  border: 1px solid var(--text-faint);
+}
+
+.progress-bar-fill {
+  display: block;
+  height: 100%;
+  width: calc(var(--ratio, 0) * 100%);
+  background: var(--text-muted);
+}
+
+/* Stage: a micro-label chip with its tick (filled = in progress, hollow = blocked). */
+.stage-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  height: 18px;
+  padding: 0 6px 0 5px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-control);
+  color: var(--text-muted);
+  font-family: var(--font-display);
+  font-size: var(--fs-12);
+  font-weight: var(--w-medium);
+  letter-spacing: 0.06em;
+  line-height: 1;
+  text-transform: uppercase;
+  white-space: nowrap;
+  --tick: 6px;
+}
+
+.stage-chip .tick.is-filled {
+  --tone: var(--text-muted);
+}
+
+.tags {
+  display: inline-flex;
+  gap: var(--sp-2);
+  min-width: 0;
+  overflow: hidden;
+}
+
+.tag {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--text-muted);
+  font-size: var(--fs-13);
+}
+
+.tag-more {
+  flex: 0 0 auto;
+  color: var(--text-faint);
+}
+
+.extras {
+  display: inline-flex;
+  gap: var(--sp-2);
+  color: var(--text-faint);
+}
+
+.extra-pin {
+  color: var(--text-muted);
+}
+
+.kind {
+  display: inline-flex;
+  color: var(--text-faint);
+}
+
+.pinned-mark {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  color: var(--text-muted);
+  font-size: var(--fs-13);
+}
+
+.block-label {
+  margin-bottom: var(--sp-2);
+}

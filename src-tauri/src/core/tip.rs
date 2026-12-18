@@ -5,9 +5,7 @@ use std::collections::BTreeMap;
 use chrono::NaiveDateTime;
 use serde::{Deserialize, Serialize};
 
-use super::agent::{self, Agent, AgentState};
 use super::frontmatter::{join, split, FrontmatterError};
-use super::question::{id_for_path, is_question_path};
 use super::timeparse::{format_dt, is_offset, parse_due, parse_remind};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Default)]
@@ -19,8 +17,6 @@ pub enum Kind {
     Note,
     Reading,
     Event,
-    /// A task for an AI agent, see `docs/AGENT-PROTOCOL.md`.
-    Agent,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Default)]
@@ -41,14 +37,17 @@ pub enum Status {
 }
 
 // The enums are written lowercase but read case-insensitively (`kind: Task`),
-// and an empty value (`kind:`) means the default.
+// and an empty value (`kind:`) means the default. An alias after `;` is read
+// but never written and not offered in errors: `kind: agent` comes from the
+// agent tips of 0.6.x, which were removed; such a file loads as a task, and
+// its `agent:` map is kept like any other unknown key.
 lenient::enum_deserialize!(Kind {
     "task" => Task,
     "deadline" => Deadline,
     "note" => Note,
     "reading" => Reading,
-    "event" => Event,
-    "agent" => Agent,
+    "event" => Event;
+    "agent" => Task,
 });
 lenient::enum_deserialize!(Priority {
     "low" => Low,
@@ -59,6 +58,37 @@ lenient::enum_deserialize!(Status {
     "open" => Open,
     "done" => Done,
 });
+lenient::enum_deserialize!(Stage {
+    "todo" => Todo,
+    "doing" => Doing,
+    "blocked" => Blocked,
+});
+
+/// Board column of an open tip. Written to the file only when it is not
+/// `todo`, so files that never used it round-trip byte for byte. Done keeps
+/// it, so a reopened tip goes back to the column it came from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum Stage {
+    #[default]
+    Todo,
+    Doing,
+    Blocked,
+}
+
+impl Stage {
+    pub fn is_todo(&self) -> bool {
+        *self == Stage::Todo
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Stage::Todo => "todo",
+            Stage::Doing => "doing",
+            Stage::Blocked => "blocked",
+        }
+    }
+}
 
 /// Forgiving readers for hand-written YAML: a number or boolean where text is
 /// expected is taken as its text (`title: 2024`), and a single value where a
@@ -117,6 +147,24 @@ mod lenient {
         format!("{yymm}.{seq:0<width$}")
     }
 
+    /// `true` / `false` (any case, or as text); empty means false.
+    pub fn flag<'de, D: Deserializer<'de>>(d: D) -> Result<bool, D::Error> {
+        let value = Value::deserialize(d)?;
+        if let Value::Bool(b) = value {
+            return Ok(b);
+        }
+        match scalar_text::<D::Error>(value)?
+            .map(|t| t.trim().to_lowercase())
+            .as_deref()
+        {
+            None | Some("" | "false") => Ok(false),
+            Some("true") => Ok(true),
+            Some(other) => Err(D::Error::custom(format!(
+                "expected true or false, found {other:?}"
+            ))),
+        }
+    }
+
     pub fn string_list<'de, D: Deserializer<'de>>(d: D) -> Result<Vec<String>, D::Error> {
         list_text(Value::deserialize(d)?)
     }
@@ -136,7 +184,7 @@ mod lenient {
     }
 
     macro_rules! enum_deserialize {
-        ($ty:ident { $($name:literal => $variant:ident),+ $(,)? }) => {
+        ($ty:ident { $($name:literal => $variant:ident),+ $(; $($alias:literal => $target:ident),+)? $(,)? }) => {
             impl<'de> Deserialize<'de> for $ty {
                 fn deserialize<D: serde::Deserializer<'de>>(d: D) -> Result<Self, D::Error> {
                     use serde::de::Error;
@@ -147,6 +195,7 @@ mod lenient {
                     match text.trim().to_lowercase().as_str() {
                         "" => Ok($ty::default()),
                         $($name => Ok($ty::$variant),)+
+                        $($($alias => Ok($ty::$target),)+)?
                         _ => Err(D::Error::unknown_variant(&text, &[$($name),+])),
                     }
                 }
@@ -240,6 +289,16 @@ pub struct FrontMatter {
     /// Manual board position (set by drag and drop); absent means by score.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub order: Option<f64>,
+    /// Pinned: on the board right after the next tip. Written only when true.
+    #[serde(
+        default,
+        deserialize_with = "lenient::flag",
+        skip_serializing_if = "std::ops::Not::not"
+    )]
+    pub pinned: bool,
+    /// Board column; absent means `todo`. Written only when not `todo`.
+    #[serde(default, skip_serializing_if = "Stage::is_todo")]
+    pub stage: Stage,
     #[serde(
         default,
         deserialize_with = "lenient::arxiv",
@@ -280,14 +339,6 @@ pub struct FrontMatter {
         skip_serializing_if = "Vec::is_empty"
     )]
     pub highlight: Vec<String>,
-    /// Agent run state, written only by the runner (`docs/AGENT-PROTOCOL.md`).
-    /// The board never changes it; any value, even a malformed one, is kept.
-    #[serde(
-        default,
-        deserialize_with = "agent::deserialize_present",
-        skip_serializing_if = "Option::is_none"
-    )]
-    pub agent: Option<Agent>,
     /// Any keys we do not understand are preserved verbatim.
     #[serde(flatten)]
     pub extra: BTreeMap<String, serde_yaml::Value>,
@@ -298,8 +349,7 @@ pub struct FrontMatter {
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(into = "TipJson", from = "TipJson")]
 pub struct Tip {
-    /// Stable identifier: the file name without `.md`; for a question tip
-    /// (`questions/<name>.md`) `questions/<name>`, see `core::question`.
+    /// Stable identifier: the file name without `.md`.
     pub id: String,
     /// Path relative to the tips folder, e.g. `2026-10-01-camera-ready.md`.
     pub path: String,
@@ -322,13 +372,10 @@ pub struct Tip {
     /// not parse. Derived, never written to the file.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub warnings: Vec<String>,
-    /// Derived agent display state (protocol section 5); never written to the file.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub agent_state: Option<AgentState>,
 }
 
 /// Top-level JSON keys of a `Tip` besides the frontmatter ones.
-const TIP_KEYS: [&str; 11] = [
+const TIP_KEYS: [&str; 9] = [
     "id",
     "path",
     "sha",
@@ -337,8 +384,6 @@ const TIP_KEYS: [&str; 11] = [
     "remind_at",
     "snoozed_until_at",
     "warnings",
-    "agent_state",
-    "agent_yaml",
     "shadowed",
 ];
 
@@ -346,16 +391,16 @@ const TIP_KEYS: [&str; 11] = [
 /// flattened into it, so an unknown frontmatter key named like a tip field
 /// (`id: 20240101` from Obsidian, say) would emit that key twice. Such keys
 /// travel in `shadowed` instead and are put back on the way in.
-///
-/// The `agent` map does not travel as JSON (it may hold keys JSON cannot,
-/// like `1:` or `~:`, or `.nan`): `agent` is only the read-only view the UI
-/// shows, and `agent_yaml` is the value as YAML text, read back on the way in.
 #[derive(Serialize, Deserialize)]
 struct TipJson {
     id: String,
     path: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     sha: Option<String>,
+    /// Always present in JSON, unlike in the file, where `todo` is omitted.
+    /// Taken out of the flattened frontmatter so the key appears once.
+    #[serde(default)]
+    stage: Stage,
     #[serde(flatten)]
     front: FrontMatter,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -369,16 +414,6 @@ struct TipJson {
     snoozed_until_at: Option<NaiveDateTime>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     warnings: Vec<String>,
-    /// Output only: recomputed from the frontmatter and body on the way in.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    agent_state: Option<AgentState>,
-    /// The `agent` view for the UI (`Agent::json_view`). Ignored on the way
-    /// in, except in a cache written before `agent_yaml` existed.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    agent: Option<serde_json::Value>,
-    /// The `agent` value as YAML text; empty if it could not be written.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    agent_yaml: Option<String>,
 }
 
 impl From<Tip> for TipJson {
@@ -388,13 +423,12 @@ impl From<Tip> for TipJson {
             .into_iter()
             .partition(|(k, _)| TIP_KEYS.contains(&k.as_str()));
         front.extra = extra;
-        let agent = front.agent.take();
-        let view = agent.as_ref().and_then(Agent::json_view);
-        let agent_yaml = agent.map(|a| a.to_yaml().unwrap_or_default());
+        let stage = std::mem::take(&mut front.stage);
         TipJson {
             id: tip.id,
             path: tip.path,
             sha: tip.sha,
+            stage,
             front,
             shadowed,
             body: tip.body,
@@ -402,9 +436,6 @@ impl From<Tip> for TipJson {
             remind_at: tip.remind_at,
             snoozed_until_at: tip.snoozed_until_at,
             warnings: tip.warnings,
-            agent_state: tip.agent_state,
-            agent: view,
-            agent_yaml,
         }
     }
 }
@@ -413,22 +444,17 @@ impl From<TipJson> for Tip {
     fn from(json: TipJson) -> Self {
         let mut front = json.front;
         front.extra.extend(json.shadowed);
-        let (agent, exact) = agent_from_json(json.agent_yaml.as_deref(), json.agent);
-        front.agent = agent;
-        let agent_state = agent_state_of(&front, &json.body, &json.path);
+        front.stage = json.stage;
         Tip {
             id: json.id,
             path: json.path,
-            // A copy that may differ from the file is not written back: with
-            // no stamp, the next scan reads the file again first.
-            sha: json.sha.filter(|_| exact),
+            sha: json.sha,
             front,
             body: json.body,
             due_at: json.due_at,
             remind_at: json.remind_at,
             snoozed_until_at: json.snoozed_until_at,
             warnings: json.warnings,
-            agent_state,
         }
     }
 }
@@ -464,7 +490,7 @@ impl Tip {
     }
 
     pub fn from_parts(path: &str, sha: Option<String>, front: FrontMatter, body: String) -> Tip {
-        let id = id_for_path(path);
+        let id = id_from_path(path);
         let mut warnings = Vec::new();
         let mut resolve = |key: &str, raw: Option<&str>| {
             let parsed = raw.and_then(parse_due);
@@ -493,7 +519,6 @@ impl Tip {
                 warnings.push(format!("repeat: cannot parse {rule:?}"));
             }
         }
-        let agent_state = agent_state_of(&front, &body, path);
         Tip {
             id,
             path: path.to_string(),
@@ -504,7 +529,6 @@ impl Tip {
             remind_at,
             snoozed_until_at,
             warnings,
-            agent_state,
         }
     }
 
@@ -517,12 +541,6 @@ impl Tip {
     /// Return a copy with a new frontmatter. Derived timestamps are recomputed.
     pub fn with_front(&self, front: FrontMatter) -> Tip {
         Tip::from_parts(&self.path, self.sha.clone(), front, self.body.clone())
-    }
-
-    /// A question tip: its file is in the `questions/` subfolder. Derived
-    /// from the path, never stored.
-    pub fn is_question(&self) -> bool {
-        is_question_path(&self.path)
     }
 
     pub fn is_open(&self) -> bool {
@@ -555,6 +573,8 @@ impl Tip {
             .and_then(|rule| super::recur::next_occurrence(rule, after));
         match rolled {
             Some(next_due) => {
+                // The next occurrence starts over in the first column.
+                front.stage = Stage::Todo;
                 let shift = self.due_at.map(|d| next_due - d);
                 front.due = Some(format_dt(next_due));
                 front.remind = self
@@ -587,41 +607,11 @@ impl Tip {
         front.paper = Some(paper);
         self.with_front(front)
     }
-
-    /// The tip with fetched paper metadata, as `enrich` saves it: a plain
-    /// task becomes a reading tip; every other kind is kept.
-    pub fn enriched(&self, paper: Paper) -> Tip {
-        let mut front = self.front.clone();
-        front.paper = Some(paper);
-        if front.kind == Kind::Task {
-            front.kind = Kind::Reading;
-        }
-        self.with_front(front)
-    }
 }
 
-/// The `agent` value of a JSON tip, and whether it is exactly the file's:
-/// from `agent_yaml` when present; else, in a cache written before it
-/// existed, from the JSON map (key order and non-string keys may be lost).
-fn agent_from_json(yaml: Option<&str>, old: Option<serde_json::Value>) -> (Option<Agent>, bool) {
-    match (yaml, old) {
-        (Some(text), _) if !text.trim().is_empty() => match Agent::from_yaml(text) {
-            Ok(agent) => (Some(agent), true),
-            Err(_) => (None, false),
-        },
-        (Some(_), _) => (None, false),
-        (None, Some(json)) => (serde_yaml::to_value(json).ok().map(Agent::new), false),
-        (None, None) => (None, true),
-    }
-}
-
-/// The agent badge state. A question tip never has one, whatever its kind:
-/// the runner only scans the top level of the tips folder.
-fn agent_state_of(front: &FrontMatter, body: &str, path: &str) -> Option<AgentState> {
-    if is_question_path(path) {
-        return None;
-    }
-    agent::display_state(front.kind == Kind::Agent, front.agent.as_ref(), body)
+pub fn id_from_path(path: &str) -> String {
+    let name = path.rsplit('/').next().unwrap_or(path);
+    name.strip_suffix(".md").unwrap_or(name).to_string()
 }
 
 const MAX_SLUG_BYTES: usize = 48;
@@ -656,7 +646,6 @@ pub fn slugify(title: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::core::frontmatter::split;
 
     fn dt(s: &str) -> NaiveDateTime {
         NaiveDateTime::parse_from_str(s, "%Y-%m-%d %H:%M").unwrap()
@@ -832,489 +821,6 @@ body
         assert_eq!(tip.display_title(), "A Great Paper");
     }
 
-    const AGENT_BLOCK: &str = "agent:
-  v: 1
-  state: question
-  hash: sha256:262828d169635feb78f04a5a63dde71f681a21c534598a9b19556af76446b9ac
-  host: DESKTOP-ABC
-  run: 20261109-073100-ab12
-  at: 2026-11-09T07:31:00
-  results: agent/survey-hairpin-ac-loss-papers/
-  zz_future:
-    nested:
-    - 1
-    - 2
-  zz_note: keep me
-";
-    const AGENT_BODY: &str = "Prompt
-
-<!-- agent:begin 2026-11-09T07:31:00 question -->
-## ❓ Questions
-1. Which year range?
-<!-- agent:end -->
-
-2020 onwards
-";
-
-    fn agent_file(agent_yaml: &str) -> String {
-        format!(
-            "---
-title: Survey
-kind: agent
-status: open
-due: 2026-11-20
-{agent_yaml}---
-
-{AGENT_BODY}"
-        )
-    }
-
-    /// The full Edit form as the frontend fills it for `tip`: every field
-    /// shows the file's value. There is no `agent` field.
-    fn form_of(tip: &Tip) -> super::super::edit::TipEdit {
-        let f = &tip.front;
-        super::super::edit::TipEdit {
-            title: f.title.clone(),
-            kind: f.kind,
-            priority: f.priority,
-            due: f.due.clone(),
-            location: f.location.clone(),
-            tags: f.tags.clone(),
-            remind: f.remind.clone(),
-            repeat: f.repeat.clone(),
-            links: f.links.clone(),
-            images: f.images.clone(),
-            color: f.color.clone(),
-            size: f.size.clone(),
-            highlight: f.highlight.clone(),
-            body: tip.body.clone(),
-        }
-    }
-
-    /// Every way the board rewrites an existing tip, as the commands build
-    /// them (none of them touches the body):
-    /// `update_tip` (the full Edit form, saved unchanged and with every field
-    /// changed), `mark_done` (plain and recurring), `reopen`, `snooze`,
-    /// `set_color`, `set_size`, `set_order` and `enrich_tip`.
-    fn board_writes(tip: &Tip) -> Vec<(&'static str, Tip)> {
-        use super::super::edit::{apply, TipEdit};
-        let now = dt("2026-11-09 08:00");
-        let all_changed = TipEdit {
-            title: "Survey, renamed".into(),
-            kind: Kind::Agent,
-            priority: Priority::High,
-            due: Some("2026-11-21 17:00".into()),
-            location: Some("Lab 302".into()),
-            tags: vec!["lit".into()],
-            remind: vec!["-1d".into()],
-            repeat: Some("weekly on mon".into()),
-            links: vec!["https://example.org".into()],
-            images: vec!["figures/plot.png".into()],
-            color: Some("#4A3B6B".into()),
-            size: Some("wide".into()),
-            highlight: vec!["hairpin".into()],
-            ..form_of(tip)
-        };
-        let with = |f: fn(&mut FrontMatter)| {
-            let mut front = tip.front.clone();
-            f(&mut front);
-            tip.with_front(front)
-        };
-        let recurring = with(|f| f.repeat = Some("weekly on mon".into()));
-        let paper = Paper {
-            title: "A paper".into(),
-            ..Default::default()
-        };
-        vec![
-            ("update_tip unchanged", apply(tip, form_of(tip)).unwrap()),
-            ("update_tip all fields", apply(tip, all_changed).unwrap()),
-            ("mark_done", tip.complete(now)),
-            ("mark_done recurring", recurring.complete(now)),
-            ("reopen", tip.complete(now).reopen()),
-            ("snooze", tip.snooze_until(now)),
-            ("set_color", with(|f| f.color = Some("#4A3B6B".into()))),
-            ("set_size", with(|f| f.size = Some("wide".into()))),
-            ("set_order", with(|f| f.order = Some(1.5))),
-            ("enrich_tip", tip.enriched(paper)),
-        ]
-    }
-
-    /// `AGENT_BLOCK` as the runner leaves it after a finished run: state
-    /// `done` and the hash of the current body, so the board shows ⭐.
-    fn done_block() -> String {
-        AGENT_BLOCK
-            .replace("state: question", "state: done")
-            .replace(
-                "sha256:262828d169635feb78f04a5a63dde71f681a21c534598a9b19556af76446b9ac",
-                &agent::body_hash(AGENT_BODY),
-            )
-    }
-
-    #[test]
-    fn board_writes_keep_a_finished_agent_tip_finished() {
-        let block = done_block();
-        let tip = Tip::parse("survey.md", Some("s1".into()), &agent_file(&block)).unwrap();
-        assert_eq!(tip.agent_state, Some(AgentState::Done));
-        for (name, written) in board_writes(&tip) {
-            let text = written.to_markdown().unwrap();
-            assert_eq!(agent_lines(&text), block, "{name}:\n{text}");
-            let again = Tip::parse("survey.md", None, &text).unwrap();
-            assert_eq!(again.body, tip.body, "{name}");
-            // Marking it Done retires the task but does not change what
-            // the badge says about the last run.
-            assert_eq!(written.agent_state, Some(AgentState::Done), "{name}");
-            assert_eq!(again.agent_state, Some(AgentState::Done), "{name}");
-        }
-    }
-
-    #[test]
-    fn a_body_edit_requeues_the_agent_tip_and_keeps_the_map() {
-        use super::super::edit::{apply, TipEdit};
-        let block = done_block();
-        let tip = Tip::parse("survey.md", Some("s1".into()), &agent_file(&block)).unwrap();
-        let answer = TipEdit {
-            body: format!("{AGENT_BODY}\nAlso 2019, please.\n"),
-            ..form_of(&tip)
-        };
-        let edited = apply(&tip, answer).unwrap();
-        assert_eq!(edited.agent_state, Some(AgentState::Queued));
-        let text = edited.to_markdown().unwrap();
-        assert_eq!(agent_lines(&text), block, "{text}");
-        let again = Tip::parse("survey.md", None, &text).unwrap();
-        assert_eq!(again.front.agent, tip.front.agent);
-        assert_eq!(again.agent_state, Some(AgentState::Queued));
-        // Whitespace-only changes do not count as an edit (protocol section 4).
-        let spaced = TipEdit {
-            body: format!("\n{}  \r\n\n", AGENT_BODY.trim_end()),
-            ..form_of(&tip)
-        };
-        assert_eq!(
-            apply(&tip, spaced).unwrap().agent_state,
-            Some(AgentState::Done)
-        );
-    }
-
-    #[test]
-    fn changing_the_kind_away_from_agent_keeps_the_map() {
-        use super::super::edit::{apply, TipEdit};
-        let block = done_block();
-        let tip = Tip::parse("survey.md", Some("s1".into()), &agent_file(&block)).unwrap();
-        let task = apply(
-            &tip,
-            TipEdit {
-                kind: Kind::Task,
-                ..form_of(&tip)
-            },
-        )
-        .unwrap();
-        // Not an agent tip any more: no display state, but the map stays
-        // exactly as the runner wrote it (the board never removes it).
-        assert_eq!(task.front.kind, Kind::Task);
-        assert_eq!(task.agent_state, None);
-        let text = task.to_markdown().unwrap();
-        assert_eq!(agent_lines(&text), block, "{text}");
-        // Switching back brings the old state back, since nothing was lost.
-        let back = apply(
-            &task,
-            TipEdit {
-                kind: Kind::Agent,
-                ..form_of(&task)
-            },
-        )
-        .unwrap();
-        assert_eq!(back.front.agent, tip.front.agent);
-        assert_eq!(back.agent_state, Some(AgentState::Done));
-    }
-
-    fn agent_lines(markdown: &str) -> String {
-        let mut out = String::new();
-        let mut inside = false;
-        for line in markdown.lines() {
-            if line == "---" && inside {
-                break;
-            }
-            if line.starts_with("agent:") {
-                inside = true;
-            } else if inside && !line.starts_with(' ') && !line.starts_with('-') {
-                break;
-            }
-            if inside {
-                out.push_str(line);
-                out.push('\n');
-            }
-        }
-        out
-    }
-
-    #[test]
-    fn agent_map_survives_every_board_write_byte_for_byte() {
-        let tip = Tip::parse("survey.md", Some("s1".into()), &agent_file(AGENT_BLOCK)).unwrap();
-        assert_eq!(tip.front.kind, Kind::Agent);
-        assert!(tip
-            .front
-            .agent
-            .as_ref()
-            .is_some_and(|a| a.value().is_mapping()));
-        assert_eq!(tip.agent_state, Some(AgentState::Question));
-        for (name, written) in board_writes(&tip) {
-            let text = written.to_markdown().unwrap();
-            assert_eq!(
-                agent_lines(&text),
-                AGENT_BLOCK,
-                "{name}:
-{text}"
-            );
-            let again = Tip::parse("survey.md", None, &text).unwrap();
-            assert_eq!(again.front.agent, tip.front.agent, "{name}");
-            assert_eq!(again.body, tip.body, "{name}");
-        }
-    }
-
-    #[test]
-    fn malformed_agent_values_stay_readable_and_are_kept() {
-        for agent_yaml in [
-            "agent: [not, a, map]
-",
-            "agent: just text
-",
-            "agent: null
-",
-            "agent:
-  v: one
-  state: done
-  host: 42
-",
-            "agent:
-  v: 1
-  state: {weird: yes}
-",
-        ] {
-            let text = agent_file(agent_yaml);
-            let tip = Tip::parse("survey.md", None, &text).unwrap();
-            let original: serde_yaml::Value =
-                serde_yaml::from_str(split(&text).unwrap().0).unwrap();
-            assert!(tip.front.agent.is_some(), "{agent_yaml}");
-            assert_eq!(tip.agent_state, Some(AgentState::Queued), "{agent_yaml}");
-            for (name, written) in board_writes(&tip) {
-                let out = written.to_markdown().unwrap();
-                let value: serde_yaml::Value =
-                    serde_yaml::from_str(split(&out).unwrap().0).unwrap();
-                assert_eq!(
-                    value["agent"], original["agent"],
-                    "{name} {agent_yaml}:
-{out}"
-                );
-            }
-        }
-    }
-
-    /// The lenient frontmatter rules and the lenient `agent` map agree: a
-    /// hand-written file with loose values elsewhere, a mixed-case kind and a
-    /// malformed map still loads, with warnings only for what the board
-    /// itself resolves (here a bad `due`), never for the runner's map.
-    #[test]
-    fn lenient_frontmatter_and_a_malformed_agent_map_load_together() {
-        let text = "---\ntitle: 2024\nkind: ' Agent '\npriority: HIGH\ndue: someday\ntags: lab\nagent: [not, a, map]\n---\nPrompt\n";
-        let tip = Tip::parse("x.md", None, text).unwrap();
-        assert_eq!(tip.front.title, "2024");
-        assert_eq!(tip.front.kind, Kind::Agent);
-        assert_eq!(tip.front.tags, vec!["lab"]);
-        assert_eq!(tip.agent_state, Some(AgentState::Queued));
-        assert_eq!(tip.warnings, vec![r#"due: cannot parse "someday""#]);
-        let out = tip.to_markdown().unwrap();
-        assert!(out.contains("kind: agent\n"), "{out}");
-        assert!(out.contains("agent:\n- not\n- a\n- map\n"), "{out}");
-    }
-
-    /// The `agent` value of a written file, straight from its YAML.
-    fn agent_value(markdown: &str) -> serde_yaml::Value {
-        let front: serde_yaml::Value = serde_yaml::from_str(split(markdown).unwrap().0).unwrap();
-        front
-            .as_mapping()
-            .and_then(|m| m.get("agent"))
-            .cloned()
-            .expect("the file has an agent key")
-    }
-
-    /// Every mapping key in `value`, depth first, in document order, with
-    /// its path; equal `Value`s can still differ here, since mapping
-    /// equality ignores order.
-    fn key_order(value: &serde_yaml::Value) -> Vec<String> {
-        fn walk(value: &serde_yaml::Value, path: &str, out: &mut Vec<String>) {
-            match value {
-                serde_yaml::Value::Mapping(map) => {
-                    for (k, v) in map {
-                        let key = format!("{path}/{}", serde_yaml::to_string(k).unwrap().trim());
-                        out.push(key.clone());
-                        walk(v, &key, out);
-                    }
-                }
-                serde_yaml::Value::Sequence(items) => {
-                    for (i, v) in items.iter().enumerate() {
-                        walk(v, &format!("{path}[{i}]"), out);
-                    }
-                }
-                serde_yaml::Value::Tagged(t) => walk(&t.value, path, out),
-                _ => {}
-            }
-        }
-        let mut out = Vec::new();
-        walk(value, "", &mut out);
-        out
-    }
-
-    /// A well-typed map in no canonical order, with nulls and empty values.
-    const UNORDERED_AGENT: &str = "agent:
-  results:
-  state: done
-  v: 1
-  zeta: last-but-written-first
-  host: null
-  run: ~
-  hash: sha256:x
-  alpha:
-    zulu: 1
-    beta: [b, a]
-    alpha: {y: 2, x: 1}
-  at: 2026-11-09T07:31:00
-";
-
-    #[test]
-    fn agent_values_keep_order_and_nulls_through_every_board_write() {
-        let text = agent_file(UNORDERED_AGENT);
-        let original = agent_value(&text);
-        let order = key_order(&original);
-        assert_eq!(
-            order[..4],
-            ["/results", "/state", "/v", "/zeta"],
-            "the fixture is unordered"
-        );
-        let tip = Tip::parse("survey.md", Some("s1".into()), &text).unwrap();
-        for (name, written) in board_writes(&tip) {
-            let out = written.to_markdown().unwrap();
-            let value = agent_value(&out);
-            assert_eq!(value, original, "{name}:\n{out}");
-            assert_eq!(key_order(&value), order, "{name}:\n{out}");
-        }
-    }
-
-    /// Keys and values JSON cannot hold: an integer key, a null key, a
-    /// sequence key, `.inf` and `.nan`.
-    const JSON_HOSTILE_AGENT: &str = "agent:
-  v: 1
-  state: done
-  1: integer key
-  ~: null key
-  ? [a, b]
-  : sequence key
-  big: .inf
-  odd: .nan
-  nested: {2: two, ~: none}
-";
-
-    #[test]
-    fn agent_values_survive_the_json_cache_and_a_later_write() {
-        let text = agent_file(JSON_HOSTILE_AGENT);
-        let original = agent_value(&text);
-        let tip = Tip::parse("survey.md", Some("s1".into()), &text).unwrap();
-        // What `save_cache` and the board emit do: never fails.
-        let json = serde_json::to_string(&vec![tip.clone()]).expect("the board serialises");
-        // What `load_cache` does, then a board write from the cached copy.
-        let cached: Vec<Tip> = serde_json::from_str(&json).unwrap();
-        assert_eq!(cached[0], tip);
-        for (name, written) in board_writes(&cached[0]) {
-            let out = written.to_markdown().unwrap();
-            let value = agent_value(&out);
-            assert_eq!(value, original, "{name}:\n{out}");
-            assert_eq!(key_order(&value), key_order(&original), "{name}:\n{out}");
-        }
-    }
-
-    #[test]
-    fn old_cache_entries_still_load() {
-        // 0.5.3: no agent data at all.
-        let plain = serde_json::json!({
-            "id": "p", "path": "p.md", "sha": "s1", "title": "Plain",
-            "kind": "task", "priority": "normal", "status": "open",
-            "body": "x", "remind_at": [],
-        });
-        let tip: Tip = serde_json::from_value(plain).unwrap();
-        assert_eq!(tip.sha.as_deref(), Some("s1"));
-        assert!(tip.front.agent.is_none());
-        // The pre-release agent build: the whole map as a JSON object. It
-        // loads, and its stamp is dropped so the file is read again before
-        // anything writes it (the JSON copy may have lost key order).
-        let old = serde_json::json!({
-            "id": "a", "path": "a.md", "sha": "s2", "title": "Agent",
-            "kind": "agent", "priority": "normal", "status": "open",
-            "agent": { "v": 1, "state": "done", "hash": "sha256:x", "zz": "keep" },
-            "agent_state": "done", "body": "x", "remind_at": [],
-        });
-        let tip: Tip = serde_json::from_value(old).unwrap();
-        assert_eq!(tip.front.kind, Kind::Agent);
-        assert!(tip.front.agent.is_some());
-        assert_eq!(tip.agent_state, Some(AgentState::Queued));
-        assert_eq!(tip.sha, None);
-    }
-
-    #[test]
-    fn agent_fields_travel_through_json() {
-        let tip = Tip::parse("survey.md", Some("s1".into()), &agent_file(AGENT_BLOCK)).unwrap();
-        let json = serde_json::to_value(&tip).unwrap();
-        assert_eq!(json["kind"], "agent");
-        assert_eq!(json["agent_state"], "question");
-        assert_eq!(json["agent"]["v"], 1);
-        assert_eq!(json["agent"]["host"], "DESKTOP-ABC");
-        assert_eq!(
-            json["agent"]["results"],
-            "agent/survey-hairpin-ac-loss-papers/"
-        );
-        // The UI gets the view only; the whole map travels as YAML text.
-        assert!(json["agent"].get("zz_future").is_none());
-        let yaml = json["agent_yaml"].as_str().unwrap();
-        assert!(
-            yaml.contains("zz_future:") && yaml.contains("zz_note: keep me"),
-            "{yaml}"
-        );
-        let back: Tip = serde_json::from_value(json).unwrap();
-        assert_eq!(back, tip);
-        assert_eq!(back.sha.as_deref(), Some("s1"));
-        // A stale `agent_state` in the JSON is ignored: it is always derived.
-        let mut stale = serde_json::to_value(&tip).unwrap();
-        stale["agent_state"] = "done".into();
-        let back: Tip = serde_json::from_value(stale).unwrap();
-        assert_eq!(back.agent_state, Some(AgentState::Question));
-        // Non-agent tips carry none of the fields.
-        let plain = serde_json::to_value(Tip::parse("p.md", None, SAMPLE).unwrap()).unwrap();
-        assert!(plain.get("agent").is_none() && plain.get("agent_state").is_none());
-        assert!(plain.get("agent_yaml").is_none());
-        // A cached `agent_yaml` that does not parse: no map, and no stamp,
-        // so the file is read again before anything writes it.
-        let mut broken = serde_json::to_value(&tip).unwrap();
-        broken["agent_yaml"] = "v: [unclosed".into();
-        let back: Tip = serde_json::from_value(broken).unwrap();
-        assert!(back.front.agent.is_none());
-        assert_eq!(back.sha, None);
-    }
-
-    #[test]
-    fn a_frontmatter_key_named_agent_state_is_shadowed_not_lost() {
-        let text = "---
-title: T
-kind: agent
-agent_state: done
----
-body
-";
-        let tip = Tip::parse("t.md", None, text).unwrap();
-        assert_eq!(tip.agent_state, Some(AgentState::Queued));
-        let json = serde_json::to_value(&tip).unwrap();
-        assert_eq!(json["agent_state"], "queued");
-        assert_eq!(json["shadowed"]["agent_state"], "done");
-        let back: Tip = serde_json::from_value(json).unwrap();
-        assert!(back.to_markdown().unwrap().contains("agent_state: done"));
-    }
-
     #[test]
     fn slugify_examples() {
         assert_eq!(
@@ -1451,42 +957,251 @@ highlight: 2024
         assert!(!serde_json::to_string(&clean).unwrap().contains("warnings"));
     }
 
-    #[test]
-    fn question_tips_are_identified_by_their_folder() {
-        let main = Tip::parse("survey.md", None, SAMPLE).unwrap();
-        let question = Tip::parse("questions/survey.md", None, SAMPLE).unwrap();
-        assert_eq!(main.id, "survey");
-        assert_eq!(question.id, "questions/survey");
-        assert!(!main.is_question());
-        assert!(question.is_question());
-        // Derived from the path only: nothing is written into the file.
-        let md = question.to_markdown().unwrap();
-        assert!(!md.contains("question"), "{md}");
-        // No new JSON key either, so caches stay what older boards expect.
-        let json = serde_json::to_value(&question).unwrap();
-        assert_eq!(json["id"], "questions/survey");
-        assert_eq!(json["path"], "questions/survey.md");
-        assert!(json.get("question").is_none(), "{json}");
+    /// A tip as the 0.6.x board wrote it for an agent tip: canonical key
+    /// order, `kind: agent`, and the runner's `agent` map (with a nested
+    /// sub-key the board never knew) as the only key past `highlight`.
+    const LEGACY_AGENT: &str = "---
+title: Survey hairpin AC loss papers
+kind: agent
+priority: high
+status: open
+due: 2026-11-20
+tags:
+- lit
+color: '#4A3B6B'
+agent:
+  v: 1
+  state: question
+  hash: sha256:262828d169635feb78f04a5a63dde71f681a21c534598a9b19556af76446b9ac
+  host: DESKTOP-ABC
+  results: agent/survey-hairpin-ac-loss-papers/
+  zz_future:
+    nested:
+    - 1
+    - 2
+  zz_note: keep me
+---
+
+Prompt
+
+<!-- agent:begin 2026-11-09T07:31:00 question -->
+## Questions
+1. Which year range?
+<!-- agent:end -->
+";
+
+    fn unchanged_form(tip: &Tip) -> super::super::edit::TipEdit {
+        super::super::edit::TipEdit::from_tip(tip)
     }
 
     #[test]
-    fn a_question_tip_is_never_an_agent_task() {
-        let text = agent_file(AGENT_BLOCK);
-        let main = Tip::parse("survey.md", Some("s1".into()), &text).unwrap();
-        assert_eq!(main.agent_state, Some(AgentState::Question));
-        let question = Tip::parse("questions/survey.md", Some("s1".into()), &text).unwrap();
-        assert_eq!(question.front.kind, Kind::Agent, "the file keeps its kind");
-        assert!(question.front.agent.is_some(), "and its agent map");
-        assert_eq!(question.agent_state, None);
-        // Through the cache, and through every board write, it stays so.
-        let json = serde_json::to_string(&question).unwrap();
-        assert!(!json.contains("agent_state"), "{json}");
-        let cached: Tip = serde_json::from_str(&json).unwrap();
-        assert_eq!(cached, question);
-        for (name, written) in board_writes(&question) {
-            assert_eq!(written.agent_state, None, "{name}");
-            assert_eq!(written.path, "questions/survey.md", "{name}");
-            assert_eq!(written.id, "questions/survey", "{name}");
+    fn legacy_agent_tips_load_as_plain_tasks() {
+        let tip = Tip::parse("survey.md", Some("s".into()), LEGACY_AGENT).unwrap();
+        assert_eq!(tip.front.kind, Kind::Task);
+        assert!(tip.warnings.is_empty(), "{:?}", tip.warnings);
+        assert!(tip.front.extra["agent"].is_mapping());
+        assert_eq!(tip.front.extra.len(), 1, "{:?}", tip.front.extra);
+        // Case and spaces are forgiven as for every kind; `agent` is never
+        // offered as a kind in the error for an unknown one.
+        let t = Tip::parse("x.md", None, "---\ntitle: t\nkind: ' Agent '\n---\n").unwrap();
+        assert_eq!(t.front.kind, Kind::Task);
+        let err = Tip::parse("x.md", None, "---\ntitle: t\nkind: chore\n---\n").unwrap_err();
+        assert!(!err.to_string().contains("agent"), "{err}");
+        // Written back as a task, nothing else changed.
+        let md = tip.to_markdown().unwrap();
+        assert_eq!(md, LEGACY_AGENT.replace("kind: agent", "kind: task"));
+    }
+
+    #[test]
+    fn legacy_agent_map_survives_every_board_write_verbatim() {
+        use super::super::edit::apply;
+        let tip = Tip::parse("survey.md", Some("s".into()), LEGACY_AGENT).unwrap();
+        let canonical = LEGACY_AGENT.replace("kind: agent", "kind: task");
+        let agent_block = &LEGACY_AGENT
+            [LEGACY_AGENT.find("agent:\n").unwrap()..LEGACY_AGENT.find("---\n\n").unwrap()];
+        let now = dt("2026-11-09 08:00");
+        let done = tip.complete(now);
+        let done_md = done.to_markdown().unwrap();
+        assert!(done_md.contains("status: done\n"), "{done_md}");
+        assert!(done_md.contains(agent_block), "{done_md}");
+        // Done then reopen, and the unchanged Edit form: byte-identical.
+        let writes = [
+            ("reopen", done.reopen()),
+            ("edit", apply(&tip, unchanged_form(&tip)).unwrap()),
+            ("json", {
+                let json = serde_json::to_string(&tip).unwrap();
+                serde_json::from_str::<Tip>(&json).unwrap()
+            }),
+        ];
+        for (what, written) in writes {
+            assert_eq!(written.to_markdown().unwrap(), canonical, "{what}");
         }
+        // Writes that change other keys keep the map as it was.
+        let others = [
+            ("snooze", tip.snooze_until(dt("2026-11-10 09:00"))),
+            ("paper", tip.with_paper(Paper::default())),
+            (
+                "edit",
+                apply(
+                    &tip,
+                    super::super::edit::TipEdit {
+                        title: "Renamed".into(),
+                        kind: Kind::Note,
+                        body: "New body\n".into(),
+                        ..unchanged_form(&tip)
+                    },
+                )
+                .unwrap(),
+            ),
+        ];
+        for (what, written) in others {
+            let md = written.to_markdown().unwrap();
+            assert!(md.contains(agent_block), "{what}: {md}");
+        }
+    }
+
+    #[test]
+    fn plain_tips_round_trip_byte_identically_through_done_reopen_and_edit() {
+        use super::super::edit::apply;
+        // As the board writes a tip, with an unknown key of the user's.
+        let text = "---
+title: Submit camera-ready
+kind: deadline
+priority: high
+status: open
+due: 2026-10-15
+remind:
+- -1d
+location: Lab 302
+tags:
+- ecce
+created: 2026-10-01 09:00
+custom_key: keep me
+nested:
+  a: 1
+  b:
+  - x
+---
+
+Body **text**.
+";
+        let tip = Tip::parse("camera.md", Some("s".into()), text).unwrap();
+        assert_eq!(tip.to_markdown().unwrap(), text);
+        let reopened = tip.complete(dt("2026-10-01 10:00")).reopen();
+        assert_eq!(reopened.to_markdown().unwrap(), text);
+        let edited = apply(&tip, unchanged_form(&tip)).unwrap();
+        assert_eq!(edited.to_markdown().unwrap(), text);
+    }
+
+    #[test]
+    fn pinned_is_read_leniently_and_written_only_when_true() {
+        let read =
+            |v: &str| Tip::parse("p.md", None, &format!("---\ntitle: P\npinned: {v}\n---\n"));
+        for (v, want) in [
+            ("true", true),
+            ("True", true),
+            ("'true'", true),
+            ("false", false),
+            ("", false),
+        ] {
+            assert_eq!(read(v).unwrap().front.pinned, want, "{v}");
+        }
+        assert!(
+            read("maybe").is_err(),
+            "a typo is an error, never a silent unpin"
+        );
+        let pinned = read("true").unwrap();
+        assert!(pinned.to_markdown().unwrap().contains("\npinned: true\n"));
+        let unpinned = pinned.with_front(FrontMatter {
+            pinned: false,
+            ..pinned.front.clone()
+        });
+        assert!(!unpinned.to_markdown().unwrap().contains("pinned"));
+        let json = serde_json::to_value(&pinned).unwrap();
+        assert_eq!(json["pinned"], true);
+        assert!(serde_json::to_value(&unpinned)
+            .unwrap()
+            .get("pinned")
+            .is_none());
+    }
+
+    #[test]
+    fn stage_round_trips_and_is_written_only_when_not_todo() {
+        let read = |v: &str| Tip::parse("s.md", None, &format!("---\ntitle: S\nstage: {v}\n---\n"));
+        for (v, want) in [
+            ("doing", Stage::Doing),
+            ("Blocked", Stage::Blocked),
+            ("' TODO '", Stage::Todo),
+            ("todo", Stage::Todo),
+            ("", Stage::Todo),
+        ] {
+            assert_eq!(read(v).unwrap().front.stage, want, "{v}");
+        }
+        // The IPC argument of `set_stage` is the same lenient reader.
+        assert_eq!(
+            serde_json::from_str::<Stage>("\"blocked\"").unwrap(),
+            Stage::Blocked
+        );
+        assert!(serde_json::from_str::<Stage>("\"later\"").is_err());
+        let err = read("done").unwrap_err().to_string();
+        assert!(err.contains("todo") && err.contains("blocked"), "{err}");
+        // Written lowercase when not todo; a todo stage writes no key.
+        let doing = read("Doing").unwrap();
+        let md = doing.to_markdown().unwrap();
+        assert!(md.contains("\nstage: doing\n"), "{md}");
+        assert_eq!(Tip::parse("s.md", None, &md).unwrap().front, doing.front);
+        assert!(!read("todo")
+            .unwrap()
+            .to_markdown()
+            .unwrap()
+            .contains("stage"));
+        // JSON always carries it, exactly once, and reads it back.
+        let json = serde_json::to_string(&doing).unwrap();
+        assert_eq!(json.matches("\"stage\"").count(), 1, "{json}");
+        let value: serde_json::Value = serde_json::from_str(&json).unwrap();
+        assert_eq!(value["stage"], "doing");
+        assert_eq!(serde_json::from_str::<Tip>(&json).unwrap(), doing);
+        let plain = Tip::parse("x.md", None, SAMPLE).unwrap();
+        assert_eq!(serde_json::to_value(&plain).unwrap()["stage"], "todo");
+        // A cache written before stages existed loads as todo.
+        let mut old = serde_json::to_value(&plain).unwrap();
+        old.as_object_mut().unwrap().remove("stage");
+        assert_eq!(
+            serde_json::from_value::<Tip>(old).unwrap().front.stage,
+            Stage::Todo
+        );
+    }
+
+    #[test]
+    fn files_without_stage_round_trip_byte_identically() {
+        let text = "---\ntitle: Plain\nkind: task\npriority: normal\nstatus: open\ntags:\n- a\nzz: keep\n---\n\nBody\n";
+        let tip = Tip::parse("p.md", Some("s".into()), text).unwrap();
+        assert_eq!(tip.front.stage, Stage::Todo);
+        assert_eq!(tip.to_markdown().unwrap(), text);
+        let json = serde_json::to_string(&tip).unwrap();
+        let back: Tip = serde_json::from_str(&json).unwrap();
+        assert_eq!(back.to_markdown().unwrap(), text);
+        let reopened = tip.complete(dt("2026-10-01 10:00")).reopen();
+        assert_eq!(reopened.to_markdown().unwrap(), text);
+    }
+
+    #[test]
+    fn done_keeps_the_stage_and_a_recurring_roll_returns_to_todo() {
+        let blocked =
+            "---\ntitle: B\nkind: task\npriority: normal\nstatus: open\nstage: blocked\n---\n";
+        let tip = Tip::parse("b.md", None, blocked).unwrap();
+        let done = tip.complete(dt("2026-10-01 10:00"));
+        assert_eq!(done.front.status, Status::Done);
+        assert_eq!(done.front.stage, Stage::Blocked, "kept for reopen");
+        let reopened = done.reopen();
+        assert_eq!(reopened.front.stage, Stage::Blocked);
+        assert_eq!(reopened.to_markdown().unwrap(), blocked);
+        let recurring = "---\ntitle: R\ndue: 2026-10-05 10:00\nrepeat: weekly on mon at 10:00\nstage: doing\n---\n";
+        let rolled = Tip::parse("r.md", None, recurring)
+            .unwrap()
+            .complete(dt("2026-10-05 11:00"));
+        assert_eq!(rolled.front.status, Status::Open);
+        assert_eq!(rolled.front.stage, Stage::Todo);
+        assert!(!rolled.to_markdown().unwrap().contains("stage"));
     }
 }

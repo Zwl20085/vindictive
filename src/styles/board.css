@@ -1,206 +1,238 @@
-.stage {
-  position: relative;
-  flex: 1 1 auto;
-  min-height: 0;
-  perspective: 1400px;
-}
+/* Board: four columns of task cards (docs/DESIGN.md, Board). Tokens only. */
 
-.face {
-  position: absolute;
-  inset: 0;
-  overflow-y: auto;
-  overflow-x: hidden;
-  backface-visibility: hidden;
-  transition: transform var(--flip-ms) var(--ease-out);
-  background: var(--bg-a);
-}
-
-.face::-webkit-scrollbar {
-  width: 4px;
-}
-
-.face::-webkit-scrollbar-thumb {
-  background: var(--fg-muted);
-}
-
-.face::-webkit-scrollbar-track {
-  background: transparent;
-}
-
-.face-front {
-  transform: rotateY(0deg);
-}
-
-.face-back {
-  transform: rotateY(180deg);
-}
-
-/* Only the face that is showing takes input. The flipped-away face is
-   invisible but would otherwise still swallow wheel events, so the board
-   could not scroll. */
-.stage:not(.open) .face-back {
-  pointer-events: none;
-}
-
-.stage.open .face-front {
-  transform: rotateY(-180deg);
-  pointer-events: none;
-}
-
-.stage.open .face-back {
-  transform: rotateY(0deg);
-}
-
-/* Tiles fill the window: unit = (width - padding - gaps) / columns, never below 64 px. */
-.board {
-  --unit: max(64px, calc((100vw - 2 * var(--pad) - (var(--cols, 4) - 1) * var(--gap)) / var(--cols, 4)));
-  display: grid;
-  grid-template-columns: repeat(var(--cols, 4), var(--unit));
-  grid-auto-rows: var(--unit);
-  grid-auto-flow: dense;
-  gap: var(--gap);
-  padding: var(--pad);
-  justify-content: start;
-}
-
-.board-empty {
-  grid-column: 1 / -1;
-  display: grid;
-  gap: var(--pad);
-  justify-items: start;
-  margin: 0;
-  padding: var(--pad);
-  color: var(--fg-muted);
-  font-weight: 300;
-  font-size: clamp(13px, 4.4vw, 17px);
-}
-
-.board-empty p {
-  margin: 0;
-}
-
-/* Inline "new tip" bar above the grid. */
-.addbar {
+/* The board scrolls inside its columns; the main column itself does not. */
+.view-scroll[data-view='board'] {
   display: flex;
   flex-direction: column;
-  gap: 2px;
-  margin: var(--pad) var(--pad) 0;
-  padding: 6px 8px;
-  background: var(--surface-a);
-  animation: menu-in 160ms var(--ease-out);
-}
-
-.addbar-row {
-  display: flex;
-  align-items: center;
-  gap: 4px;
-}
-
-.addbar-input {
-  flex: 1 1 auto;
-  min-width: 0;
-  border: 0;
-  border-bottom: 2px solid transparent;
-  background: transparent;
-  color: var(--fg);
-  font-family: var(--font-title);
-  font-weight: var(--weight-title);
-  font-size: clamp(15px, 5vw, 22px);
-  padding: 2px 0;
-}
-
-.addbar-input:focus-visible {
-  outline: none;
-  border-bottom-color: var(--edge);
-}
-
-.addbar-input::placeholder {
-  color: var(--fg-muted);
-  font-family: var(--font);
-  font-weight: 300;
-}
-
-.addbar-hint {
-  margin: 0;
-  font-size: clamp(10px, 3.4vw, 13px);
-  color: var(--fg-muted);
-  white-space: nowrap;
   overflow: hidden;
-  text-overflow: ellipsis;
+  padding-bottom: var(--sp-3);
 }
 
-.addbar-hint[data-state='error'] {
-  color: var(--error);
-}
-
-/* Figure viewer, above everything. */
-.lightbox {
-  position: fixed;
-  inset: 0;
-  z-index: 200;
-  display: flex;
-  flex-direction: column;
-  background: var(--overlay);
-  animation: lightbox-in 200ms var(--ease-out);
-}
-
-.lightbox-closing {
-  animation: lightbox-out 160ms ease-in forwards;
-}
-
-.lightbox-img {
-  flex: 1 1 auto;
-  min-height: 0;
-  width: 100%;
-  object-fit: contain;
-  padding: var(--pad);
-  cursor: zoom-out;
-}
-
-.lightbox-bar {
-  flex: 0 0 auto;
+.board-toolbar {
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 2px 4px 2px var(--pad);
+  gap: var(--sp-4);
+  flex: 0 0 auto;
+  min-width: 0;
+}
+
+.board-toolbar .list-header {
+  flex: 1 1 auto;
+  position: static;
+  border-bottom: 0;
+}
+
+.segmented {
+  display: inline-flex;
+  flex: 0 0 auto;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-control);
   background: var(--surface);
 }
 
-.lightbox-caption {
+.segment {
+  min-height: calc(var(--hit) - 4px);
+  padding: 0 var(--sp-3);
+}
+
+.board {
+  display: flex;
   flex: 1 1 auto;
+  gap: var(--sp-3);
+  min-height: 0;
+  margin-top: var(--sp-3);
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding-bottom: var(--sp-1);
+}
+
+.board-col {
+  display: flex;
+  flex: 1 0 240px;
+  flex-direction: column;
+  min-width: 240px;
+  min-height: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--r-panel);
+  background: var(--layer-surface);
+}
+
+/* Column head: micro-label and count in display numerals, the line under it a hairline. */
+.col-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  margin: 0 var(--sp-2) var(--sp-2);
+  padding: var(--sp-3) var(--sp-2) var(--sp-2);
+  border-bottom: 1px solid var(--border);
+}
+
+.col-text {
   min-width: 0;
-  font-family: var(--font-mono);
-  font-size: 10px;
-  color: var(--fg-muted);
-  white-space: nowrap;
-  overflow: hidden;
-  text-overflow: ellipsis;
 }
 
-@keyframes lightbox-in {
-  from {
-    opacity: 0;
-    transform: scale(0.96);
-  }
-  to {
-    opacity: 1;
-    transform: scale(1);
-  }
+.col-title {
+  color: var(--text);
+  font-family: var(--font-display);
+  font-size: var(--fs-12);
+  font-weight: var(--w-medium);
+  letter-spacing: 0.08em;
+  line-height: 18px;
+  text-transform: uppercase;
 }
 
-@keyframes lightbox-out {
-  to {
-    opacity: 0;
-  }
+.col-sub {
+  color: var(--text-faint);
+  font-size: var(--fs-12);
 }
 
-/* "More…" opens the full form; quieter than Enter's quick create. */
-.addbar-more {
+.col-count {
   flex: 0 0 auto;
-  color: var(--fg-muted);
+  min-width: 24px;
+  color: var(--text-muted);
+  font-family: var(--font-display);
+  font-size: var(--fs-17);
+  font-weight: var(--w-medium);
+  line-height: 18px;
+  text-align: right;
 }
 
-.addbar-more:hover,
-.addbar-more:focus-visible {
-  color: var(--fg);
+.col-cards {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--sp-2);
+  min-height: 0;
+  margin: 0;
+  padding: 0 var(--sp-2) var(--sp-2);
+  overflow-y: auto;
+  list-style: none;
+}
+
+.col-empty {
+  padding: var(--sp-4) var(--sp-3);
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--r-row);
+  color: var(--text-faint);
+  font-size: var(--fs-13);
+  text-align: center;
+}
+
+.board-col.is-drop-target {
+  outline-offset: -2px;
+  background: var(--accent-soft);
+}
+
+.board-hint {
+  flex: 0 0 auto;
+  margin-top: var(--sp-2);
+  color: var(--text-faint);
+  font-size: var(--fs-12);
+}
+
+/* ---- The card ---- */
+.task-card {
+  display: grid;
+  grid-template-columns: var(--hit) minmax(0, 1fr);
+  align-items: start;
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3) var(--sp-3) var(--sp-2);
+  border: 1px solid var(--border);
+  border-radius: var(--r-row);
+  background: var(--layer-bg);
+  cursor: pointer;
+  transition:
+    border-color var(--dur-fast) var(--ease),
+    opacity var(--dur-complete) var(--ease);
+}
+
+.task-card:hover {
+  border-color: var(--border-strong);
+}
+
+/* Selected: the row's grammar, a raised tone and a square ink edge on the left. */
+.task-card.is-selected {
+  border-color: var(--border-strong);
+  background: var(--accent-soft);
+  box-shadow: inset 3px 0 0 var(--text);
+}
+
+.card-main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  min-width: 0;
+  padding-top: var(--sp-1);
+}
+
+.card-title {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow-wrap: anywhere;
+  text-decoration: line-through transparent;
+  transition: text-decoration-color var(--dur-complete) var(--ease);
+}
+
+.card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-1) var(--sp-3);
+  color: var(--text-muted);
+  font-size: var(--fs-13);
+}
+
+.card-tags {
+  font-size: var(--fs-13);
+}
+
+.task-card.is-done .card-title {
+  color: var(--text-muted);
+  text-decoration-color: var(--text-faint);
+}
+
+.task-card.is-completing {
+  opacity: 0.35;
+}
+
+.task-card.is-completing .card-title {
+  text-decoration-color: var(--text-muted);
+}
+
+/* Narrow: one column under the other; the page scrolls instead of the columns. */
+@media (max-width: 599.98px) {
+  .view-scroll[data-view='board'] {
+    display: block;
+    overflow-y: auto;
+  }
+
+  .board-toolbar {
+    flex-wrap: wrap;
+    gap: var(--sp-2);
+  }
+
+  .board {
+    flex-direction: column;
+    overflow: visible;
+  }
+
+  .board-col {
+    flex: 0 0 auto;
+    min-width: 0;
+  }
+
+  .col-cards {
+    overflow: visible;
+  }
+}
+
+/* The board names its columns; the toolbar keeps only the count beside the search. */
+.board-toolbar .list-label {
+  display: none;
 }

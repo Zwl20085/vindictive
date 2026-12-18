@@ -34,7 +34,8 @@ pub fn action_for(fired: &Shortcut, settings: &Settings) -> Option<HotkeyAction>
 
 /// The global-shortcut plugin's handler (key down only).
 pub fn on_shortcut(app: &AppHandle, fired: &Shortcut) {
-    let settings = AppState::from_app(app).settings();
+    // In app mode the peek hotkey is not registered, nor acted on.
+    let settings = AppState::from_app(app).settings().for_windows();
     let result = match action_for(fired, &settings) {
         Some(HotkeyAction::Capture) => windows::show_capture(app),
         Some(HotkeyAction::Peek) => peek::toggle(app, &settings),

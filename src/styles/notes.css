@@ -1,0 +1,146 @@
+/* Rendered notes (markdown), links and figures in the detail panel. */
+.markdown {
+  font-size: var(--fs-15);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.markdown > :first-child {
+  margin-top: 0;
+}
+
+.markdown > :last-child {
+  margin-bottom: 0;
+}
+
+.markdown h1,
+.markdown h2,
+.markdown h3 {
+  margin: var(--sp-4) 0 var(--sp-2);
+  font-size: var(--fs-15);
+  font-weight: var(--w-bold);
+}
+
+.markdown p,
+.markdown ul,
+.markdown ol {
+  margin: var(--sp-2) 0;
+}
+
+.markdown ul,
+.markdown ol {
+  padding-left: var(--sp-5);
+}
+
+.markdown li:has(> input[type='checkbox']) {
+  list-style: none;
+  margin-left: calc(var(--sp-5) * -1);
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-2);
+}
+
+.markdown li > input[type='checkbox'] {
+  margin-top: 4px;
+}
+
+.markdown a {
+  color: var(--text);
+  text-decoration-color: var(--text-faint);
+  text-underline-offset: 3px;
+}
+
+.markdown code {
+  padding: 0 var(--sp-1);
+  border-radius: var(--r-control);
+  background: var(--surface-raised);
+  font-family: var(--font-mono);
+  font-size: var(--fs-13);
+}
+
+.markdown pre {
+  padding: var(--sp-3);
+  border-radius: var(--r-control);
+  background: var(--bg);
+  overflow-x: auto;
+}
+
+.markdown img,
+.markdown svg {
+  max-width: 100%;
+  height: auto;
+  border-radius: var(--r-control);
+  cursor: zoom-in;
+}
+
+.markdown mark,
+mark {
+  background: var(--accent-soft);
+  color: inherit;
+  box-shadow: inset 0 -2px 0 var(--text-faint);
+}
+
+.link {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
+  max-width: 100%;
+  min-height: var(--hit);
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text);
+  font-size: var(--fs-13);
+  text-align: left;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+
+.link:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.links,
+.figures {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.figures {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(112px, 1fr));
+  gap: var(--sp-2);
+}
+
+.figure {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  width: 100%;
+  padding: var(--sp-1);
+  border: 1px solid var(--border);
+  border-radius: var(--r-control);
+  background: var(--bg);
+  color: var(--text-muted);
+  cursor: zoom-in;
+}
+
+.figure-img {
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  object-fit: contain;
+}
+
+.figure-caption {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-12);
+}
+
+.figure-error {
+  border-color: var(--danger);
+}

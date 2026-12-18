@@ -1,18 +1,13 @@
+/**
+ * Sample tasks for the browser mock: enough that every view has content
+ * (overdue, today, several upcoming days, no date, pinned, done on different
+ * days, checklists, long and Chinese titles, many tags, each stage).
+ * `?empty=1` on the dev URL starts with none (first-run and empty states).
+ */
 import type { Settings, Tip } from '../types';
-import { DAY_MS, HOUR_MS, toNaive } from '../lib/time';
+import { toFrontmatterTime } from '../lib/time';
 
-const MONDAY = 1;
-
-function nextMonday(now: Date, hour: number): Date {
-  const daysAhead = ((MONDAY - now.getDay() + 7) % 7) || 7;
-  return new Date(now.getFullYear(), now.getMonth(), now.getDate() + daysAhead, hour, 0, 0);
-}
-
-function at(now: Date, offsetMs: number): string {
-  return toNaive(new Date(now.getTime() + offsetMs));
-}
-
-/** `?lang=zh&theme=light&panel=0` on the dev URL pick the mock's settings, for screenshots. */
+/** `?lang=zh&theme=light&density=compact&notice=1&empty=1` pick the mock's settings, for screenshots. */
 const query = typeof location !== 'undefined' ? new URLSearchParams(location.search) : new URLSearchParams();
 
 export const SAMPLE_SETTINGS: Settings = {
@@ -24,183 +19,69 @@ export const SAMPLE_SETTINGS: Settings = {
   always_on_bottom: false,
   autostart: false,
   notify_new_tips: true,
-  theme: (['dark', 'light', 'nerv', 'cobalt', 'paper'] as const).find((x) => x === query.get('theme')) ?? 'dark',
+  theme: query.get('theme') === 'light' ? 'light' : 'dark',
   columns: 4,
-  show_done: false,
   language: query.get('lang') === 'zh' ? 'zh' : 'en',
   weather_location: query.get('weather') ?? 'Tokyo',
   show_panel: query.get('panel') !== '0',
   editor_command: 'code',
-  fit_height: true,
-  window_opacity: Number(query.get('opacity') ?? 100),
+  fit_height: false,
+  window_opacity: 100,
   auto_update_check: true,
   highlight_words: ['Reviewer 2', 'ORCID'],
+  window_mode: 'app',
+  window_notice: query.get('notice') === '1',
+  density: query.get('density') === 'compact' ? 'compact' : 'comfortable',
 };
+
+const pad2 = (n: number): string => String(n).padStart(2, '0');
+
+/** Day `offset` from today, at `time` (`HH:MM`) or as a bare date (end of day). */
+function due(now: Date, offset: number, time?: string): Pick<Tip, 'due' | 'due_at'> {
+  const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() + offset);
+  const date = `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
+  return time ? { due: `${date} ${time}`, due_at: `${date}T${time}:00` } : { due: date, due_at: `${date}T23:59:00` };
+}
+
+function doneAt(now: Date, daysAgo: number, hour: number): string {
+  return toFrontmatterTime(new Date(now.getFullYear(), now.getMonth(), now.getDate() - daysAgo, hour, 15));
+}
+
+function task(id: string, title: string, rest: Partial<Tip> = {}): Tip {
+  return { id, path: `${id}.md`, title, kind: 'task', priority: 'normal', status: 'open', stage: 'todo', remind_at: [], body: '', ...rest };
+}
+
+function openTasks(now: Date): Tip[] {
+  return [
+    task('reply-reviewer-2', 'Reply to Reviewer 2 about the thermal model', { priority: 'high', ...due(now, -1, '17:00'), tags: ['tie', 'revision'], body: 'Be polite. Attach the updated Fig. 4.\n\n- [x] Re-run the 12 kHz case\n- [ ] Update Fig. 4\n- [ ] Draft the reply' }),
+    task('venue-catering', 'Confirm catering with the workshop venue', { ...due(now, -3), tags: ['workshop'], location: 'Main hall' }),
+    task('iemdc-abstract', 'Submit the IEMDC 2027 abstract', { kind: 'deadline', priority: 'high', ...due(now, 0, '18:00'), remind: ['-2h'], remind_at: [], pinned: true, stage: 'doing', tags: ['iemdc', 'paper'], highlight: ['EDAS', '250 words'], links: ['https://www.iemdc.org/'], body: 'Submit through the **EDAS** portal.\n\n## Checklist\n\n- [x] 250 words\n- [x] Pick the session\n- [ ] Compare with the 12-slot baseline\n- [ ] Ask co-authors for ORCID' }),
+    task('dyno-coolant', 'Check dyno coolant level before the 8 kW run', { priority: 'high', ...due(now, 0, '14:30'), location: 'Lab 302, bench 4', tags: ['lab'], body: 'Top up with the 50/50 glycol mix. Log the level in the bench notebook.' }),
+    task('group-meeting', 'Group meeting', { kind: 'event', ...due(now, 0, '16:00'), repeat: 'weekly on mon at 16:00', location: 'Room 4.12', tags: ['group'], body: 'Bring the loss-map slides.' }),
+    task('tie-revision', 'Upload TIE revision and response letter', { kind: 'deadline', ...due(now, 1, '10:00'), stage: 'blocked', tags: ['tie', 'revision'], highlight: ['12 kHz'], images: ['figures/coil-thermal.png', 'figures/ac-loss-sweep.svg'], links: ['https://mc.manuscriptcentral.com/tie'], body: 'Waiting for the co-author sign-off. Reviewer 2 wants the thermal model validated at 12 kHz.' }),
+    task('thermocouples', 'Order 10 type-K thermocouples', { priority: 'low', ...due(now, 2), links: ['https://www.omega.com/'], tags: ['lab', 'purchase'], body: '1 mm sheath, 2 m leads.' }),
+    task('winding-derivation', '推导六层扁线绕组的绕组系数', { kind: 'note', ...due(now, 3), tags: ['theory', '理论'], body: '- [ ] 重新推导 q = 2 的槽星形图\n- [ ] 与有限元结果交叉验证' }),
+    task('monthly-update', 'Send the monthly project update to the sponsor', { ...due(now, 5, '09:30'), repeat: 'monthly on 1', tags: ['sponsor'] }),
+    task('thesis-chapter', 'Rewrite chapter 3 of the thesis so the loss model, the thermal network and the test bench results read as one argument instead of three separate studies', { kind: 'deadline', ...due(now, 9), stage: 'doing', tags: ['thesis', 'writing', 'loss-model', 'thermal', 'bench'] }),
+    task('visa-renewal', '续签签证材料准备', { kind: 'deadline', priority: 'high', ...due(now, 20), tags: ['admin'], body: '- [ ] 在读证明\n- [ ] 银行流水\n- [ ] 照片' }),
+    task('hairpin-paper', 'Read the hairpin AC-loss paper', { kind: 'reading', arxiv: '2401.12345', paper: { title: 'AC Loss Modelling of Hairpin Windings at High Switching Frequency', authors: ['A. Example', 'B. Author'], year: 2024, venue: 'arXiv', url: 'https://arxiv.org/abs/2401.12345' }, tags: ['reading'], body: 'Check whether their proximity-effect factor matches ours in section IV.' }),
+    task('lab-induction', 'Book the lab safety induction for the new student', { pinned: true, tags: ['lab', 'admin'] }),
+    task('scope-probes', 'Find the spare oscilloscope probes', { priority: 'low' }),
+    task('ideas-rotor', '转子冷却的新思路', { kind: 'note', tags: ['ideas'], body: '空心轴 + 油冷？先查文献。' }),
+  ];
+}
+
+function doneTasks(now: Date): Tip[] {
+  return [
+    task('calibrate-scope', 'Calibrate the oscilloscope probes', { status: 'done', done_at: doneAt(now, 0, 9), body: 'Done with the 1 kHz reference.' }),
+    task('poster-print', 'Print the conference poster', { status: 'done', done_at: doneAt(now, 1, 15), tags: ['iemdc'] }),
+    task('budget-sheet', '提交第三季度经费表', { status: 'done', stage: 'doing', done_at: doneAt(now, 3, 11), tags: ['admin'] }),
+    task('mesh-study', 'Mesh convergence study for the slot model', { status: 'done', done_at: doneAt(now, 10, 18), tags: ['fem'] }),
+  ];
+}
 
 /** Realistic researcher sample data for browser development. */
 export function sampleTips(now: Date): Tip[] {
-  const meeting = nextMonday(now, 10);
-  return [
-    {
-      id: '2026-10-iemdc-abstract',
-      path: 'tips/2026-10-iemdc-abstract.md',
-      title: 'IEMDC 2027 abstract',
-      kind: 'deadline',
-      priority: 'high',
-      status: 'open',
-      due: at(now, 5 * DAY_MS),
-      due_at: at(now, 5 * DAY_MS),
-      remind: ['-1d'],
-      remind_at: [at(now, 4 * DAY_MS)],
-      links: ['https://www.iemdc.org/'],
-      tags: ['iemdc', 'paper'],
-      highlight: ['EDAS', '250 words'],
-      body: '## Abstract checklist\n\n- [x] 250 words\n- [ ] Compare with the 12-slot baseline\n- [ ] Ask co-authors for ORCID\n\nSubmit through the **EDAS** portal.',
-    },
-    {
-      id: '2026-10-tie-revision',
-      path: 'tips/2026-10-tie-revision.md',
-      title: 'Upload TIE revision + response letter',
-      kind: 'deadline',
-      priority: 'normal',
-      status: 'open',
-      due_at: at(now, 30 * HOUR_MS),
-      remind_at: [at(now, 6 * HOUR_MS)],
-      links: ['https://mc.manuscriptcentral.com/tie'],
-      tags: ['tie', 'revision'],
-      highlight: ['12 kHz'],
-      body: 'Reviewer 2 wants the thermal model validated at 12 kHz.\n\n![thermal](figures/coil-thermal.png)',
-      images: ['figures/coil-thermal.png', 'figures/ac-loss-sweep.svg'],
-    },
-    {
-      id: 'group-meeting',
-      path: 'tips/group-meeting.md',
-      title: 'Group meeting',
-      kind: 'event',
-      priority: 'normal',
-      status: 'open',
-      due_at: toNaive(meeting),
-      remind_at: [toNaive(new Date(meeting.getTime() - 30 * 60_000))],
-      repeat: 'weekly on mon at 10:00',
-      location: 'Room 4.12',
-      tags: ['group'],
-      body: 'Bring the loss-map slides.',
-    },
-    {
-      id: 'read-2401-12345',
-      path: 'tips/read-2401-12345.md',
-      title: 'Read hairpin AC-loss paper',
-      kind: 'reading',
-      priority: 'normal',
-      status: 'open',
-      arxiv: '2401.12345',
-      paper: {
-        title: 'AC Loss Modelling of Hairpin Windings at High Switching Frequency',
-        authors: ['A. Example', 'B. Author', 'C. Person'],
-        year: 2024,
-        venue: 'arXiv',
-        url: 'https://arxiv.org/abs/2401.12345',
-      },
-      remind_at: [],
-      tags: ['reading'],
-      body: 'Check whether their proximity-effect factor matches ours in section IV.',
-    },
-    {
-      id: 'lab-dyno-coolant',
-      path: 'tips/lab-dyno-coolant.md',
-      title: 'Check dyno coolant level before the 8 kW run',
-      kind: 'task',
-      priority: 'high',
-      status: 'open',
-      location: 'Lab 302, bench 4',
-      remind_at: [at(now, 2 * HOUR_MS)],
-      tags: ['lab'],
-      body: 'Top up with the 50/50 glycol mix. Log the level in the bench notebook.',
-    },
-    {
-      id: 'note-winding-factor',
-      path: 'tips/note-winding-factor.md',
-      title: '六层扁线绕组的绕组系数推导',
-      kind: 'note',
-      priority: 'low',
-      status: 'open',
-      remind_at: [],
-      tags: ['theory', '理论'],
-      images: ['figures/slot-star.svg'],
-      body:
-        '- [ ] 重新推导 q = 2 的槽星形图\n- [ ] 与有限元结果交叉验证\n\n' +
-        '<svg xmlns="http://www.w3.org/2000/svg" width="200" height="120" viewBox="0 0 200 120" role="img" aria-label="star of slots">' +
-        '<g stroke="#8A857D" fill="none"><circle cx="100" cy="60" r="48"/>' +
-        '<path d="M100 60 L100 12 M100 60 L141.6 36 M100 60 L141.6 84 M100 60 L100 108 M100 60 L58.4 84 M100 60 L58.4 36" stroke="#E0762B"/></g>' +
-        '<text x="104" y="10" font-size="9" fill="#E6E1D8">A+</text></svg>',
-    },
-    {
-      id: 'order-thermocouples',
-      path: 'tips/order-thermocouples.md',
-      title: 'Order 10× type-K thermocouples',
-      kind: 'task',
-      priority: 'low',
-      status: 'open',
-      remind_at: [],
-      links: ['https://www.omega.com/'],
-      body: '1 mm sheath, 2 m leads.',
-    },
-    {
-      id: 'reply-reviewer-2',
-      path: 'tips/reply-reviewer-2.md',
-      title: 'Reply to Reviewer 2 e-mail',
-      kind: 'task',
-      priority: 'high',
-      status: 'open',
-      due_at: at(now, -DAY_MS),
-      remind_at: [],
-      body: 'Be polite. Attach the updated Fig. 4.',
-    },
-    {
-      // Hash of the body below, so it shows as finished (docs/AGENT-PROTOCOL.md).
-      id: 'agent-survey-hairpin',
-      path: 'tips/agent-survey-hairpin.md',
-      title: 'Survey hairpin AC loss papers',
-      kind: 'agent',
-      priority: 'normal',
-      status: 'open',
-      remind_at: [],
-      agent: {
-        v: 1,
-        state: 'done',
-        hash: 'sha256:0d2a2d7c06ce0e40a41eee2eb1b24516dce18debf5f982f7a6c5acb59cc1acf8',
-        host: 'DESKTOP-ABC',
-        run: '20261109-193100-ab12',
-        at: '2026-11-09T19:31:00',
-        results: 'agent/survey-hairpin-ac-loss-papers/',
-        zz_future: 'kept',
-      },
-      agent_state: 'done',
-      body:
-        'Find three recent papers on hairpin AC loss.\n\n<!-- agent:begin 2026-11-09T19:31:00 done -->\n## ⭐ Result · 2026-11-09 19:31\nFound 14 papers; the summary table is in `survey.md`.\n<!-- agent:end -->\n',
-    },
-    {
-      // A question tip: lives in `questions/`, so its id carries the folder.
-      id: 'questions/2026-11-10-fe-mesh-choices',
-      path: 'questions/2026-11-10-fe-mesh-choices.md',
-      title: 'FE model: two mesh choices to confirm',
-      kind: 'note',
-      priority: 'normal',
-      status: 'open',
-      remind_at: [],
-      body:
-        '## 1. Air-gap mesh layers\n\n- [ ] 3 layers (faster)\n- [ ] 5 layers (smoother torque)\n\nAnswer:\n\n## 2. Skin-depth elements in the hairpins\n\n- [ ] 2 per skin depth\n- [ ] 3 per skin depth\n\nAnswer:\n',
-    },
-    {
-      id: 'done-calibrate-scope',
-      path: 'tips/done-calibrate-scope.md',
-      title: 'Calibrate the oscilloscope probes',
-      kind: 'task',
-      priority: 'normal',
-      status: 'done',
-      done_at: at(now, -2 * DAY_MS),
-      remind_at: [],
-      body: 'Done with the 1 kHz reference.',
-    },
-  ];
+  if (query.get('empty') === '1') return [];
+  return [...openTasks(now), ...doneTasks(now)];
 }

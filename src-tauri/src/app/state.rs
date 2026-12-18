@@ -14,11 +14,10 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, Runtime};
 
 use super::board::{Board, SyncPlan};
-use super::notify::{self, Toast};
 use super::settings::Settings;
 use super::storage::Storage;
+use super::undo::{self, UndoKind, UndoStack};
 use crate::core::nextup::{next_up, ordered};
-use crate::core::question::is_question_path;
 use crate::core::tip::Tip;
 use crate::sync::folder::{conflict_summary, FileEntry, FolderError, FolderStore};
 use crate::sync::weather::Weather;
@@ -71,16 +70,10 @@ pub struct Inner {
     /// removal is applied only if the next scan is empty too, so a folder
     /// that briefly vanishes (OneDrive unmounting) does not wipe the board.
     pub pending_wipe: bool,
-    /// The same for `questions/`, which can empty on its own.
-    pub pending_wipe_questions: bool,
     /// OneDrive conflict copies in the last listing, as one line.
     pub conflicts: Option<String>,
-    /// Why `questions/` could not be read on the last scan, if it could not.
-    /// Its tips stay on the board meanwhile.
-    pub questions_error: Option<String>,
-    /// A scan has completed since start; the first one announces no agent
-    /// news (the cache may be old).
-    pub scanned: bool,
+    /// Changes this session can take back, newest last.
+    pub undo: UndoStack,
 }
 
 pub struct AppState {
@@ -103,6 +96,8 @@ pub struct BoardState {
     pub sync_error: Option<String>,
     pub settings: Settings,
     pub now: NaiveDateTime,
+    /// True when `undo` has something to take back.
+    pub can_undo: bool,
 }
 
 /// Local wall-clock time, truncated to whole seconds so it serialises as
@@ -169,6 +164,7 @@ impl AppState {
                 sync_error: i.sync_error.clone(),
                 settings: i.settings.clone(),
                 now,
+                can_undo: !i.undo.is_empty(),
             }
         })
     }
@@ -260,13 +256,10 @@ impl AppState {
     }
 
     fn sync_once<R: Runtime>(&self, app: &AppHandle<R>) -> Result<Vec<String>, String> {
-        let result = self.sync_scan();
+        let result = self.sync_inner();
         let error = match &result {
             Err(e) => Some(e.clone()),
-            Ok(_) => self.with(|i| {
-                let notes = join_notes(i.conflicts.as_deref(), i.questions_error.as_deref());
-                sync_summary(&i.broken, notes.as_deref())
-            }),
+            Ok(_) => self.with(|i| sync_summary(&i.broken, i.conflicts.as_deref())),
         };
         let error_changed = self.with(|i| {
             let changed = i.sync_error != error;
@@ -277,30 +270,14 @@ impl AppState {
         if let (Some(e), true) = (&error, error_changed) {
             log::warn!("sync: {e}");
         }
-        if matches!(&result, Ok((true, _, _))) || error_changed {
+        if matches!(&result, Ok((true, _))) || error_changed {
             self.emit(app);
         }
-        // Shown here rather than by the scheduler so that a sync started by
-        // a command or the tray does not swallow the news.
-        if let Ok((_, _, toasts)) = &result {
-            if !toasts.is_empty() && self.settings().notify_new_tips {
-                toasts
-                    .iter()
-                    .for_each(|t| notify::show(app, &t.title, &t.body));
-            }
-        }
-        result.map(|(_, new_ids, _)| new_ids)
+        result.map(|(_, new_ids)| new_ids)
     }
 
     /// `(board changed, ids of new tips)`.
-    #[cfg(test)]
     fn sync_inner(&self) -> Result<(bool, Vec<String>), String> {
-        self.sync_scan()
-            .map(|(changed, new_ids, _)| (changed, new_ids))
-    }
-
-    /// `(board changed, ids of new tips, agent tips that turned ⭐ or ❓)`.
-    fn sync_scan(&self) -> Result<(bool, Vec<String>, Vec<Toast>), String> {
         let store = self.store()?;
         // Board first, listing second: a tip created in between is then in
         // the listing (and read), never mistaken for a deleted one. Only the
@@ -312,40 +289,26 @@ impl AppState {
                 .map(|t| (t.path.clone(), t.sha.clone()))
                 .collect()
         });
-        let scan = store.scan().map_err(|e| e.to_string())?;
-        let listing = scan.files;
-        if let Some(e) = &scan.questions_error {
-            log::warn!("questions folder not read this time: {e}");
-        }
-        let questions_unread = scan.questions_error.is_some();
+        let listing = store.list().map_err(|e| e.to_string())?;
         // The copies stay on the board as tips; the summary only flags them.
         let conflicts = conflict_summary(&listing);
-        self.with(|i| {
-            i.conflicts = conflicts;
-            i.questions_error = scan.questions_error;
-        });
-        // An area (the main folder, `questions/`) that lists empty while the
-        // board has tips there is applied only when two scans in a row
-        // agree, so a folder that briefly vanishes (OneDrive unmounting, a
-        // sync in progress) does not wipe its tips. Each area on its own: the
-        // other one may well still list files.
-        let (hold_main, hold_questions) = self.with(|i| {
-            let main = hold_vanished(area_vanished(&seen, &listing, false), &mut i.pending_wipe);
-            let questions = !questions_unread && area_vanished(&seen, &listing, true);
-            (
-                main,
-                hold_vanished(questions, &mut i.pending_wipe_questions),
-            )
-        });
-        if hold_main || hold_questions {
-            log::warn!(
-                "{} is empty but the board has tips there; waiting for the next scan",
-                if hold_main {
-                    "the tips folder"
-                } else {
-                    "questions/"
-                }
-            );
+        self.with(|i| i.conflicts = conflicts);
+        if listing.is_empty() && !seen.is_empty() {
+            // Apply an empty folder only when two scans in a row agree.
+            let confirmed = self.with(|i| {
+                let confirmed = i.pending_wipe;
+                i.pending_wipe = !confirmed;
+                confirmed
+            });
+            if !confirmed {
+                log::warn!(
+                    "tips folder is empty but the board has {} tips; waiting for the next scan",
+                    seen.len()
+                );
+                return Ok((false, Vec::new()));
+            }
+        } else {
+            self.with(|i| i.pending_wipe = false);
         }
         let stamps: HashMap<&str, &str> = listing
             .iter()
@@ -367,18 +330,8 @@ impl AppState {
         });
         let mut plan = plan(&seen, &listing);
         plan.to_fetch.retain(|path| !skipped.contains(path));
-        plan.removed = still_removed(plan.removed, questions_unread);
-        plan.removed.retain(|path| {
-            let held = if is_question_path(path) {
-                hold_questions
-            } else {
-                hold_main
-            };
-            !held
-        });
         if plan.to_fetch.is_empty() && plan.removed.is_empty() {
-            self.with(|i| i.scanned = true);
-            return Ok((false, Vec::new(), Vec::new()));
+            return Ok((false, Vec::new()));
         }
         // First tip per path wins, as `Iterator::find` did before.
         let seen: HashMap<&str, &Option<String>> = seen
@@ -409,7 +362,7 @@ impl AppState {
             };
             self.with(|i| i.broken.insert(path.clone(), broken));
         }
-        let (changed, new_ids, toasts, tips) = self.with(|i| {
+        let (changed, new_ids, tips) = self.with(|i| {
             // Apply against the *current* board, skipping any tip a command
             // wrote while the files above were read: that write is newer.
             let current = &i.board;
@@ -428,11 +381,6 @@ impl AppState {
                 .cloned()
                 .collect();
             let had_tips = !current.tips.is_empty();
-            let toasts = if i.scanned {
-                notify::agent_toasts(&current.tips, &fetched)
-            } else {
-                Vec::new()
-            };
             let (next, new_ids) = current.apply(fetched, &removed);
             let changed = next != *current;
             if changed {
@@ -452,15 +400,14 @@ impl AppState {
             } else {
                 Vec::new()
             };
-            i.scanned = true;
-            (changed, new_ids, toasts, tips)
+            (changed, new_ids, tips)
         });
         if changed {
             if let Err(e) = self.storage.save_cache(&tips) {
                 log::warn!("cache not saved: {e}");
             }
         }
-        Ok((changed, new_ids, toasts))
+        Ok((changed, new_ids))
     }
 
     /// Write a tip to its file and update the board with the new stamp.
@@ -484,6 +431,42 @@ impl AppState {
         text: &str,
         message: &str,
     ) -> Result<Tip, String> {
+        self.write_tip(app, tip, text, message, None).await
+    }
+
+    /// `save_tip` for a user's change: the file's previous text is recorded
+    /// so `undo` can put it back.
+    pub async fn save_tip_undoable<R: Runtime>(
+        &self,
+        app: &AppHandle<R>,
+        tip: Tip,
+        kind: UndoKind,
+        message: &str,
+    ) -> Result<Tip, String> {
+        let text = tip.to_markdown().map_err(|e| e.to_string())?;
+        self.write_tip(app, tip, &text, message, Some(kind)).await
+    }
+
+    /// `save_tip_text` for a user's change, recorded for `undo`.
+    pub async fn save_tip_text_undoable<R: Runtime>(
+        &self,
+        app: &AppHandle<R>,
+        tip: Tip,
+        text: &str,
+        kind: UndoKind,
+        message: &str,
+    ) -> Result<Tip, String> {
+        self.write_tip(app, tip, text, message, Some(kind)).await
+    }
+
+    async fn write_tip<R: Runtime>(
+        &self,
+        app: &AppHandle<R>,
+        tip: Tip,
+        text: &str,
+        message: &str,
+        undo_kind: Option<UndoKind>,
+    ) -> Result<Tip, String> {
         let store = self.store()?;
         if let Some(reason) = self.with(|i| i.broken.get(&tip.path).map(|b| b.reason.clone())) {
             return Err(format!(
@@ -493,21 +476,28 @@ impl AppState {
         }
         log::info!("vindictive: {message} {}", tip.id);
         let written = {
-            let (path, text, base) = (tip.path.clone(), text.to_string(), tip.sha.clone());
+            let (text, target) = (text.to_string(), tip.clone());
             tauri::async_runtime::spawn_blocking(move || {
-                store
-                    .write_text(&path, &text, base.as_deref())
-                    .map_err(|e| e.to_string())
+                match undo_kind {
+                    Some(kind) => undo::write_recorded(&store, &target, &text, kind),
+                    None => store
+                        .write_text(&target.path, &text, target.sha.as_deref())
+                        .map(|stamp| (stamp, None)),
+                }
+                .map_err(|e| e.to_string())
             })
             .await
             .map_err(|e| format!("write failed: {e}"))?
         };
         match written {
-            Ok(stamp) => {
+            Ok((stamp, entry)) => {
                 let saved = Tip {
                     sha: Some(stamp),
                     ..tip
                 };
+                if let Some(entry) = entry {
+                    self.with(|i| i.undo.push(entry));
+                }
                 let upserted = saved.clone();
                 self.update_board(move |board| board.upsert(upserted));
                 self.emit(app);
@@ -592,46 +582,6 @@ fn plan(seen: &[(String, Option<String>)], files: &[FileEntry]) -> SyncPlan {
 /// arrival: too many to toast one by one.
 fn is_bulk(new: usize, total: usize) -> bool {
     new > MAX_ANNOUNCED_NEW_TIPS || (new >= BULK_MIN_NEW_TIPS && new * 2 > total)
-}
-
-/// The board has tips in one area (`questions/` when `questions`, else the
-/// main folder) and the listing has none there.
-fn area_vanished(
-    seen: &[(String, Option<String>)],
-    listing: &[FileEntry],
-    questions: bool,
-) -> bool {
-    let in_area = |path: &str| is_question_path(path) == questions;
-    seen.iter().any(|(p, _)| in_area(p)) && !listing.iter().any(|f| in_area(&f.path))
-}
-
-/// Whether to hold off removing a vanished area this scan: the first scan
-/// that sees it empty holds (and remembers), the second applies. An area
-/// that lists again forgets.
-fn hold_vanished(vanished: bool, pending: &mut bool) -> bool {
-    let hold = vanished && !*pending;
-    *pending = hold;
-    hold
-}
-
-/// Paths gone from the listing that really are gone: while `questions/`
-/// could not be read, its tips are missing from the listing but not deleted.
-fn still_removed(removed: Vec<String>, questions_unread: bool) -> Vec<String> {
-    if !questions_unread {
-        return removed;
-    }
-    removed
-        .into_iter()
-        .filter(|path| !is_question_path(path))
-        .collect()
-}
-
-/// Two optional notes for the sync dot as one line.
-fn join_notes(first: Option<&str>, second: Option<&str>) -> Option<String> {
-    match (first, second) {
-        (Some(a), Some(b)) => Some(format!("{a}; {b}")),
-        (a, b) => a.or(b).map(str::to_string),
-    }
 }
 
 /// Broken files and conflict copies together, for the sync dot.
@@ -816,71 +766,6 @@ title: Fixed now
         assert_eq!(state.sync_inner().unwrap(), (false, vec![]));
     }
 
-    fn agent_file(state: &str, body: &str) -> String {
-        let hash = crate::core::agent::body_hash(body);
-        format!(
-            "---
-title: Survey
-kind: agent
-agent:
-  v: 1
-  state: {state}
-  hash: {hash}
----
-{body}"
-        )
-    }
-
-    #[test]
-    fn agent_news_from_other_writers_toasts_after_the_first_scan() {
-        let folder = tempfile::tempdir().unwrap();
-        let data = tempfile::tempdir().unwrap();
-        let state = state_in(folder.path(), data.path());
-        let store = FolderStore::open(folder.path()).unwrap();
-        // The board starts from a cache in which the tip was still running.
-        let cached = Tip::parse(
-            "survey.md",
-            Some("old".into()),
-            &agent_file(
-                "running", "P
-",
-            ),
-        );
-        state.with(|i| i.board = Board::new(vec![cached.unwrap()]));
-        store
-            .write_text(
-                "survey.md",
-                &agent_file(
-                    "done", "P
-",
-                ),
-                None,
-            )
-            .unwrap();
-        let (changed, _, toasts) = state.sync_scan().unwrap();
-        assert!(changed);
-        assert!(
-            toasts.is_empty(),
-            "the first scan after start announces nothing"
-        );
-
-        // The runner answers with a question (another writer: new stamp).
-        let stamp = state.board().get("survey").unwrap().sha.clone();
-        let asked = agent_file(
-            "question", "P
-
-more
-",
-        );
-        store
-            .write_text("survey.md", &asked, stamp.as_deref())
-            .unwrap();
-        let (_, _, toasts) = state.sync_scan().unwrap();
-        assert_eq!(toasts.len(), 1);
-        assert_eq!(toasts[0].title, "❓ Agent has a question");
-        assert_eq!(state.sync_scan().unwrap(), (false, vec![], vec![]));
-    }
-
     fn write_tip(folder: &Path, name: &str, title: &str) {
         std::fs::write(folder.join(name), format!("---\ntitle: {title}\n---\n")).unwrap();
     }
@@ -916,59 +801,65 @@ more
     }
 
     #[test]
-    fn an_area_that_empties_waits_for_a_second_scan_while_the_other_has_files() {
+    fn trashed_tips_are_never_scanned_and_the_wipe_guard_holds() {
         let folder = tempfile::tempdir().unwrap();
         let data = tempfile::tempdir().unwrap();
         let state = state_in(folder.path(), data.path());
-        let questions = folder.path().join("questions");
-        std::fs::create_dir(&questions).unwrap();
         write_tip(folder.path(), "a.md", "A");
         write_tip(folder.path(), "b.md", "B");
-        write_tip(&questions, "q.md", "Q");
         state.sync_inner().unwrap();
-        assert_eq!(state.with(|i| i.board.tips.len()), 3);
-
-        // The main folder blinks out while `questions/` still lists: the main
-        // tips stay for one scan, and come back without being announced.
-        std::fs::remove_file(folder.path().join("a.md")).unwrap();
-        std::fs::remove_file(folder.path().join("b.md")).unwrap();
+        let store = FolderStore::open(folder.path()).unwrap();
+        let at = now();
+        // Deleted from the app: the file goes to the trash and the tip off
+        // the board at once.
+        let stamp = state.tip("a").unwrap().sha.unwrap();
+        store.trash("a.md", &stamp, at).unwrap();
+        state.update_board(|b| b.remove("a"));
+        assert_eq!(state.sync_inner().unwrap(), (false, vec![]));
+        assert!(state.tip("a").is_none(), "the trashed copy is not read");
+        // Deleting the last tip leaves an empty listing and an empty board,
+        // so there is nothing for the two-scan guard to hold back.
+        let stamp = state.tip("b").unwrap().sha.unwrap();
+        store.trash("b.md", &stamp, at).unwrap();
+        state.update_board(|b| b.remove("b"));
+        assert_eq!(state.sync_inner().unwrap(), (false, vec![]));
+        assert!(!state.with(|i| i.pending_wipe));
+        assert!(state.with(|i| i.board.tips.is_empty()));
+        // Deleted elsewhere (the CLI) while the board still shows it: the
+        // trash folder does not count as content, and the guard still asks
+        // for a second empty scan.
+        store.restore("b.md").unwrap();
         state.sync_inner().unwrap();
-        assert_eq!(state.with(|i| i.board.tips.len()), 3, "main tips kept");
-        write_tip(folder.path(), "a.md", "A");
-        write_tip(folder.path(), "b.md", "B");
-        let (_, new_ids) = state.sync_inner().unwrap();
-        assert!(new_ids.is_empty(), "{new_ids:?}");
-        // Empty on two scans in a row: really gone, questions untouched.
-        std::fs::remove_file(folder.path().join("a.md")).unwrap();
-        std::fs::remove_file(folder.path().join("b.md")).unwrap();
-        state.sync_inner().unwrap();
-        assert!(state.tip("a").is_some());
-        state.sync_inner().unwrap();
-        assert!(state.tip("a").is_none() && state.tip("b").is_none());
-        assert!(state.tip("questions/q").is_some());
-
-        // The same for `questions/` emptying while the main folder has files.
-        write_tip(folder.path(), "a.md", "A");
-        state.sync_inner().unwrap();
-        std::fs::remove_file(questions.join("q.md")).unwrap();
-        state.sync_inner().unwrap();
-        assert!(state.tip("questions/q").is_some(), "kept for one scan");
-        state.sync_inner().unwrap();
-        assert!(state.tip("questions/q").is_none());
-        assert!(state.tip("a").is_some());
+        let stamp = state.tip("b").unwrap().sha.unwrap();
+        store.trash("b.md", &stamp, at).unwrap();
+        assert_eq!(state.sync_inner().unwrap(), (false, vec![]));
+        assert!(state.with(|i| i.pending_wipe));
+        assert!(state.sync_inner().unwrap().0);
+        assert!(state.with(|i| i.board.tips.is_empty()));
     }
 
     #[test]
-    fn deleting_one_tip_of_several_in_an_area_needs_no_second_scan() {
-        let folder = tempfile::tempdir().unwrap();
+    fn board_state_says_whether_undo_has_something() {
+        use super::super::undo::{UndoAction, UndoEntry};
         let data = tempfile::tempdir().unwrap();
-        let state = state_in(folder.path(), data.path());
-        write_tip(folder.path(), "a.md", "A");
-        write_tip(folder.path(), "b.md", "B");
-        state.sync_inner().unwrap();
-        std::fs::remove_file(folder.path().join("a.md")).unwrap();
-        assert!(state.sync_inner().unwrap().0);
-        assert!(state.tip("a").is_none());
+        let state = AppState::load(Storage::new(data.path().to_path_buf()));
+        let json = serde_json::to_value(state.snapshot()).unwrap();
+        assert_eq!(json["can_undo"], false);
+        state.with(|i| {
+            i.undo.push(UndoEntry {
+                kind: UndoKind::Delete,
+                action: UndoAction::Restore {
+                    trash_name: "a.md".into(),
+                    path: "a.md".into(),
+                    base: "1-1".into(),
+                },
+            })
+        });
+        assert!(state.snapshot().can_undo);
+        assert_eq!(
+            serde_json::to_value(state.snapshot()).unwrap()["can_undo"],
+            true
+        );
     }
 
     #[test]
@@ -1042,36 +933,6 @@ more
     }
 
     #[test]
-    fn agent_maps_json_cannot_hold_survive_the_cache_and_a_restart() {
-        let folder = tempfile::tempdir().unwrap();
-        let data = tempfile::tempdir().unwrap();
-        let state = state_in(folder.path(), data.path());
-        let text = "---\ntitle: S\nkind: agent\nagent:\n  state: done\n  1: int key\n  ~: null key\n  big: .inf\n  v: 1\n---\nP\n";
-        let tip = Tip::parse("s.md", Some("1".into()), text).unwrap();
-        // Saving the cache (and the board emit) goes through JSON: no error.
-        state.update_board(|b| b.upsert(tip.clone()));
-        assert!(state
-            .storage()
-            .save_cache(std::slice::from_ref(&tip))
-            .is_ok());
-        // A restart loads the board from the cache, stamp kept.
-        let restarted = AppState::load(Storage::new(data.path().to_path_buf()));
-        let cached = restarted.tip("s").unwrap();
-        assert_eq!(cached.sha.as_deref(), Some("1"));
-        let written = cached.complete(now()).to_markdown().unwrap();
-        assert_eq!(
-            Tip::parse("s.md", None, &written).unwrap().front.agent,
-            tip.front.agent
-        );
-        assert!(
-            written.contains(
-                "agent:\n  state: done\n  1: int key\n  null: null key\n  big: .inf\n  v: 1\n"
-            ),
-            "{written}"
-        );
-    }
-
-    #[test]
     fn upsert_and_lookup_without_copying_the_board() {
         let folder = tempfile::tempdir().unwrap();
         let data = tempfile::tempdir().unwrap();
@@ -1116,112 +977,6 @@ more
             Some("cannot load b.md: bad; c")
         );
         assert_eq!(sync_summary(&HashMap::new(), None), None);
-    }
-
-    #[test]
-    fn question_tips_load_beside_main_tips_of_the_same_name() {
-        let folder = tempfile::tempdir().unwrap();
-        let data = tempfile::tempdir().unwrap();
-        let state = state_in(folder.path(), data.path());
-        write_tip(folder.path(), "a.md", "Main A");
-        // No `questions/` yet: a normal board, no error, nothing created.
-        let (changed, _) = state.sync_inner().unwrap();
-        assert!(changed);
-        assert!(state
-            .with(|i| sync_summary(&i.broken, i.conflicts.as_deref()))
-            .is_none());
-        assert!(!folder.path().join("questions").exists());
-
-        let questions = folder.path().join("questions");
-        std::fs::create_dir(&questions).unwrap();
-        write_tip(&questions, "a.md", "Which mesh?");
-        let (changed, new_ids) = state.sync_inner().unwrap();
-        assert!(changed);
-        assert_eq!(new_ids, vec!["questions/a".to_string()]);
-        let main = state.tip("a").unwrap();
-        let question = state.tip("questions/a").unwrap();
-        assert_eq!(
-            (main.front.title.as_str(), main.path.as_str()),
-            ("Main A", "a.md")
-        );
-        assert_eq!(question.front.title, "Which mesh?");
-        assert_eq!(question.path, "questions/a.md");
-        assert!(question.is_question() && !main.is_question());
-
-        // An answer saved from the board goes back into `questions/` and
-        // leaves the main tip alone, on disk and on the board.
-        let answered = question.complete(now());
-        let text = answered.to_markdown().unwrap();
-        let store = FolderStore::open(folder.path()).unwrap();
-        let stamp = store
-            .write_text(&answered.path, &text, question.sha.as_deref())
-            .unwrap();
-        state.update_board(|b| {
-            b.upsert(Tip {
-                sha: Some(stamp),
-                ..answered.clone()
-            })
-        });
-        assert_eq!(state.with(|i| i.board.tips.len()), 2);
-        assert_eq!(state.tip("a").unwrap(), main);
-        assert!(std::fs::read_to_string(questions.join("a.md"))
-            .unwrap()
-            .contains("status: done"));
-        assert!(!std::fs::read_to_string(folder.path().join("a.md"))
-            .unwrap()
-            .contains("status: done"));
-        assert_eq!(state.sync_inner().unwrap(), (false, vec![]));
-
-        // The cache keeps both apart across a restart.
-        let restarted = AppState::load(Storage::new(data.path().to_path_buf()));
-        assert_eq!(restarted.tip("questions/a").unwrap().path, "questions/a.md");
-        assert_eq!(restarted.tip("a").unwrap().path, "a.md");
-
-        // Removing the question removes only it (the last one in its
-        // folder, so after the second scan that agrees).
-        std::fs::remove_file(questions.join("a.md")).unwrap();
-        state.sync_inner().unwrap();
-        assert!(state.sync_inner().unwrap().0);
-        assert!(state.tip("questions/a").is_none());
-        assert!(state.tip("a").is_some());
-    }
-
-    #[test]
-    fn unreadable_questions_keep_their_tips_and_show_in_the_sync_dot() {
-        let removed = vec!["a.md".to_string(), "questions/q.md".to_string()];
-        assert_eq!(still_removed(removed.clone(), false), removed);
-        assert_eq!(still_removed(removed, true), vec!["a.md".to_string()]);
-        assert_eq!(
-            join_notes(Some("copy"), Some("cannot list questions")).as_deref(),
-            Some("copy; cannot list questions")
-        );
-        assert_eq!(join_notes(None, Some("q")).as_deref(), Some("q"));
-        assert_eq!(join_notes(None, None), None);
-    }
-
-    #[test]
-    fn question_tips_raise_no_agent_toasts() {
-        let folder = tempfile::tempdir().unwrap();
-        let data = tempfile::tempdir().unwrap();
-        let state = state_in(folder.path(), data.path());
-        let questions = folder.path().join("questions");
-        std::fs::create_dir(&questions).unwrap();
-        std::fs::write(questions.join("s.md"), agent_file("running", "P\n")).unwrap();
-        state.sync_scan().unwrap();
-        assert_eq!(state.tip("questions/s").unwrap().agent_state, None);
-        std::fs::write(
-            questions.join("s.md"),
-            agent_file("question", "P\n\nmore\n"),
-        )
-        .unwrap();
-        set_mtime(
-            &questions.join("s.md"),
-            std::time::SystemTime::now() + Duration::from_secs(2),
-        );
-        let (changed, _, toasts) = state.sync_scan().unwrap();
-        assert!(changed);
-        assert!(toasts.is_empty(), "{toasts:?}");
-        assert_eq!(state.tip("questions/s").unwrap().agent_state, None);
     }
 
     #[test]

@@ -15,8 +15,6 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use thiserror::Error;
 
-use crate::core::question::QUESTIONS_DIR;
-
 /// Sub-folder used when the user has not picked one.
 pub const DEFAULT_FOLDER_NAME: &str = "Vindictive";
 /// Attempts at replacing a file another program (OneDrive, antivirus, an
@@ -30,7 +28,7 @@ const SHARING_VIOLATION: i32 = 32;
 
 /// Serialises check-write-rename and delete within this process, so two
 /// quick actions on one tip cannot interleave.
-static WRITE_LOCK: Mutex<()> = Mutex::new(());
+pub(super) static WRITE_LOCK: Mutex<()> = Mutex::new(());
 /// Makes every temp file name unique.
 static TMP_COUNTER: AtomicU64 = AtomicU64::new(0);
 
@@ -46,12 +44,10 @@ pub enum FolderError {
     Changing(String),
     #[error("{0} is in use by another program (OneDrive or an editor); try again in a moment")]
     InUse(String),
+    #[error("{0} is not in the trash; it may have been restored or emptied already")]
+    NotInTrash(String),
     #[error("refusing path {0:?}: it must stay inside the tips folder")]
     BadPath(String),
-    #[error("the folder {0} does not exist (yet); OneDrive may still be syncing it")]
-    NoFolder(String),
-    #[error("refusing {0}: it is a file, and only folders are opened")]
-    NotAFolder(String),
     #[error("{what} {path}: {source}")]
     Io {
         what: &'static str,
@@ -75,15 +71,6 @@ impl FileEntry {
     pub fn is_conflict_copy(&self, listing: &[FileEntry]) -> bool {
         conflict_original(&self.path, listing).is_some()
     }
-}
-
-/// The result of one folder scan.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Listing {
-    pub files: Vec<FileEntry>,
-    /// Why `questions/` could not be read; its tips are then not in `files`
-    /// and must not be taken for deleted.
-    pub questions_error: Option<String>,
 }
 
 #[derive(Debug, Clone)]
@@ -112,61 +99,31 @@ impl FolderStore {
         &self.root
     }
 
-    /// Every `*.md` file directly in the folder and directly in its
-    /// `questions/` subfolder (as `questions/<name>`), skipping hidden files
-    /// and the temporary files editors and OneDrive leave behind. A
-    /// `questions/` that cannot be read is left out; `scan` says why.
+    /// Every `*.md` file directly in the folder, skipping hidden files and
+    /// the temporary files editors and OneDrive leave behind.
     pub fn list(&self) -> Result<Vec<FileEntry>> {
-        self.scan().map(|listing| listing.files)
-    }
-
-    /// Like `list`, and also why `questions/` could not be read, if it could
-    /// not. Only the main folder can fail the whole scan.
-    pub fn scan(&self) -> Result<Listing> {
-        let mut files = list_dir(&self.root, "", &self.canonical_root)?;
-        let (questions, questions_error) = questions_outcome(self.list_questions());
-        files.extend(questions);
+        let entries =
+            std::fs::read_dir(&self.root).map_err(|e| io("cannot list", &self.root, e))?;
+        let mut files: Vec<FileEntry> = entries
+            .filter_map(|entry| entry.ok())
+            .filter_map(|entry| {
+                let name = entry.file_name().to_str()?.to_string();
+                if is_tmp_name(&name) {
+                    remove_if_stale(&entry.path());
+                    return None;
+                }
+                if !is_tip_name(&name) {
+                    return None;
+                }
+                let meta = entry.metadata().ok().filter(|m| m.is_file())?;
+                Some(FileEntry {
+                    stamp: stamp_of(&meta),
+                    path: name,
+                })
+            })
+            .collect();
         files.sort_by(|a, b| a.path.cmp(&b.path));
-        Ok(Listing {
-            files,
-            questions_error,
-        })
-    }
-
-    /// The tips in `questions/`. A missing folder, or a `questions` that is a
-    /// file, a link or a junction, holds none: links are never followed. The
-    /// folder's real location is checked again after the type check, and
-    /// the stale-file sweep checks it again per file. That narrows a swap
-    /// for a junction to the moment between a file's check and its
-    /// deletion; it does not close it (that would need handle-relative file
-    /// calls). Listed files are read through `resolve`, which refuses
-    /// anything outside the tips folder.
-    fn list_questions(&self) -> Result<Vec<FileEntry>> {
-        let dir = self.root.join(QUESTIONS_DIR);
-        match std::fs::symlink_metadata(&dir) {
-            Ok(meta) if meta.is_dir() && !meta.file_type().is_symlink() => {}
-            Ok(_) => return Ok(Vec::new()),
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
-            Err(e) => return Err(io("cannot inspect", &dir, e)),
-        }
-        let real = match dir.canonicalize() {
-            Ok(real) => real,
-            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Ok(Vec::new()),
-            Err(e) => return Err(io("cannot inspect", &dir, e)),
-        };
-        if !self.is_questions_dir(&real) {
-            return Ok(Vec::new());
-        }
-        list_dir(&dir, &format!("{QUESTIONS_DIR}/"), &real)
-    }
-
-    /// `real` is the tips folder's own `questions` subfolder (any case).
-    fn is_questions_dir(&self, real: &Path) -> bool {
-        real.parent() == Some(self.canonical_root.as_path())
-            && real
-                .file_name()
-                .and_then(|n| n.to_str())
-                .is_some_and(|n| n.eq_ignore_ascii_case(QUESTIONS_DIR))
+        Ok(files)
     }
 
     /// File text and its stamp. The stamp is taken before and after the
@@ -193,10 +150,28 @@ impl FolderStore {
         let path = self.resolve(rel)?;
         let _guard = WRITE_LOCK.lock().unwrap_or_else(|p| p.into_inner());
         self.check_unchanged(rel, &path, expected)?;
+        self.write_checked(rel, &path, text)
+    }
+
+    /// Like `write_text` over an existing file, also returning the text the
+    /// file had just before (read under the same lock, after the stamp
+    /// check): `(previous text, new stamp)`. Used to record an undo step.
+    pub fn replace_text(&self, rel: &str, text: &str, expected: &str) -> Result<(String, String)> {
+        let path = self.resolve(rel)?;
+        let _guard = WRITE_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+        self.check_unchanged(rel, &path, Some(expected))?;
+        let previous = std::fs::read_to_string(&path).map_err(|e| io("cannot read", &path, e))?;
+        let stamp = self.write_checked(rel, &path, text)?;
+        Ok((previous, stamp))
+    }
+
+    /// Write through a temp file and rename; the caller holds `WRITE_LOCK`
+    /// and has checked the stamp.
+    fn write_checked(&self, rel: &str, path: &Path, text: &str) -> Result<String> {
         let n = TMP_COUNTER.fetch_add(1, Ordering::Relaxed);
         let tmp = path.with_file_name(format!(
             ".{}.{}-{n}.tmp",
-            file_name(&path),
+            file_name(path),
             std::process::id()
         ));
         let result = write_durably(&tmp, text)
@@ -204,7 +179,7 @@ impl FolderStore {
             // A rename keeps the temp file's time and length, so this is the
             // stamp of the new file even if something touches it right after.
             .and_then(|()| self.stamp(&tmp))
-            .and_then(|stamp| replace(rel, &tmp, &path).map(|()| stamp));
+            .and_then(|stamp| replace(rel, &tmp, path).map(|()| stamp));
         if result.is_err() {
             let _ = std::fs::remove_file(&tmp);
         }
@@ -253,26 +228,12 @@ impl FolderStore {
         }
     }
 
-    /// Canonical path of the existing *folder* `rel`, checked to be inside
-    /// the canonical tips folder once links and junctions are followed.
-    /// Files are refused: the result is handed to the shell opener, which
-    /// would run an `.exe`, `.lnk` or `.bat`. Used for agent results only.
-    pub fn resolve_existing_dir(&self, rel: &str) -> Result<PathBuf> {
-        let path = self.resolve(rel)?;
-        let real = std::fs::canonicalize(&path).map_err(|e| match e.kind() {
-            std::io::ErrorKind::NotFound => FolderError::NoFolder(rel.to_string()),
-            _ => io("cannot inspect", &path, e),
-        })?;
-        if !real.starts_with(&self.canonical_root) {
-            return Err(FolderError::BadPath(rel.to_string()));
-        }
-        if !real.is_dir() {
-            return Err(FolderError::NotAFolder(rel.to_string()));
-        }
-        Ok(plain_path(&real))
-    }
-
-    fn check_unchanged(&self, rel: &str, path: &Path, expected: Option<&str>) -> Result<()> {
+    pub(super) fn check_unchanged(
+        &self,
+        rel: &str,
+        path: &Path,
+        expected: Option<&str>,
+    ) -> Result<()> {
         let current = match std::fs::metadata(path) {
             Ok(meta) => Some(stamp_of(&meta)),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
@@ -311,59 +272,6 @@ pub fn onedrive_root() -> Option<String> {
         .find(|p| !p.trim().is_empty())
 }
 
-/// A canonical path without the Windows verbatim prefix (`\\?\C:\...` to
-/// `C:\...`, `\\?\UNC\srv\share` to `\\srv\share`), which Explorer does not
-/// accept. Anything else is returned as it is.
-fn plain_path(path: &Path) -> PathBuf {
-    match path.to_str() {
-        Some(s) if s.starts_with(r"\\?\UNC\") => PathBuf::from(format!(r"\\{}", &s[8..])),
-        Some(s) if s.starts_with(r"\\?\") && s.as_bytes().get(5) == Some(&b':') => {
-            PathBuf::from(&s[4..])
-        }
-        _ => path.to_path_buf(),
-    }
-}
-
-/// The questions listing as the scan uses it: a folder gone by now is
-/// empty; any other error leaves `questions/` out and is reported, so the
-/// main folder still refreshes.
-fn questions_outcome(result: Result<Vec<FileEntry>>) -> (Vec<FileEntry>, Option<String>) {
-    match result {
-        Ok(files) => (files, None),
-        Err(FolderError::Io { source, .. }) if source.kind() == std::io::ErrorKind::NotFound => {
-            (Vec::new(), None)
-        }
-        Err(e) => (Vec::new(), Some(e.to_string())),
-    }
-}
-
-/// Every tip file directly in `dir`, its path prefixed with `prefix`. Stale
-/// temp files are removed on the way; links are skipped (`DirEntry::metadata`
-/// does not follow them, so they are not files). `real_dir` is `dir` with
-/// links resolved, as checked by the caller; a stale temp file is only
-/// removed after its own folder resolves to it (see `remove_if_stale`).
-fn list_dir(dir: &Path, prefix: &str, real_dir: &Path) -> Result<Vec<FileEntry>> {
-    let entries = std::fs::read_dir(dir).map_err(|e| io("cannot list", dir, e))?;
-    Ok(entries
-        .filter_map(|entry| entry.ok())
-        .filter_map(|entry| {
-            let name = entry.file_name().to_str()?.to_string();
-            if is_tmp_name(&name) {
-                remove_if_stale(&entry.path(), real_dir);
-                return None;
-            }
-            if !is_tip_name(&name) {
-                return None;
-            }
-            let meta = entry.metadata().ok().filter(|m| m.is_file())?;
-            Some(FileEntry {
-                stamp: stamp_of(&meta),
-                path: format!("{prefix}{name}"),
-            })
-        })
-        .collect())
-}
-
 /// Move `tmp` over `path`, retrying while another program holds a handle.
 fn replace(rel: &str, tmp: &Path, path: &Path) -> Result<()> {
     retry_in_use(rel, || std::fs::rename(tmp, path))
@@ -372,7 +280,7 @@ fn replace(rel: &str, tmp: &Path, path: &Path) -> Result<()> {
 
 /// Run `op`, retrying a few times on "in use" errors. The error is
 /// `Err(Ok(InUse))` when it never got free, `Err(Err(io))` otherwise.
-fn retry_in_use(
+pub(super) fn retry_in_use(
     rel: &str,
     mut op: impl FnMut() -> std::io::Result<()>,
 ) -> std::result::Result<(), std::result::Result<FolderError, std::io::Error>> {
@@ -394,24 +302,12 @@ fn is_in_use(e: &std::io::Error) -> bool {
 }
 
 /// `.name.md.<pid>-<n>.tmp`, written by `write_text`.
-fn is_tmp_name(name: &str) -> bool {
+pub(super) fn is_tmp_name(name: &str) -> bool {
     name.starts_with('.') && name.ends_with(".tmp")
 }
 
-/// Remove the temp file `path` if it is old and its folder, links
-/// resolved, is `real_dir`. The check runs just before the delete, so a
-/// folder swapped for a link before it is not swept; a swap in the few
-/// system calls between the check and the delete is still possible.
-/// Only old `.*.tmp` names are ever deleted.
-fn remove_if_stale(path: &Path, real_dir: &Path) {
-    let inside = path
-        .parent()
-        .and_then(|p| p.canonicalize().ok())
-        .is_some_and(|p| p == real_dir);
-    if !inside {
-        return;
-    }
-    let old = std::fs::symlink_metadata(path)
+fn remove_if_stale(path: &Path) {
+    let old = std::fs::metadata(path)
         .and_then(|m| m.modified())
         .ok()
         .and_then(|t| SystemTime::now().duration_since(t).ok())
@@ -506,7 +402,7 @@ fn is_computer_name_suffix(suffix: &str) -> bool {
 
 /// Write `text` to a new file and flush it to disk before it is renamed
 /// over the original, so a crash cannot leave an empty tip behind.
-fn write_durably(path: &Path, text: &str) -> std::io::Result<()> {
+pub(super) fn write_durably(path: &Path, text: &str) -> std::io::Result<()> {
     use std::io::Write;
     let mut file = std::fs::File::create(path)?;
     file.write_all(text.as_bytes())?;
@@ -534,7 +430,7 @@ fn file_name(path: &Path) -> String {
         .unwrap_or_default()
 }
 
-fn io(what: &'static str, path: &Path, source: std::io::Error) -> FolderError {
+pub(super) fn io(what: &'static str, path: &Path, source: std::io::Error) -> FolderError {
     FolderError::Io {
         what,
         path: path.to_path_buf(),
@@ -549,6 +445,22 @@ mod tests {
     fn store() -> (FolderStore, tempfile::TempDir) {
         let dir = tempfile::tempdir().unwrap();
         (FolderStore::open(dir.path()).unwrap(), dir)
+    }
+
+    #[test]
+    fn subfolders_such_as_questions_are_not_listed_or_touched() {
+        let (s, dir) = store();
+        std::fs::write(dir.path().join("a.md"), "x").unwrap();
+        let questions = dir.path().join("questions");
+        std::fs::create_dir(&questions).unwrap();
+        let text = "---\ntitle: Q\n---\nAnswer:\n";
+        std::fs::write(questions.join("q.md"), text).unwrap();
+        let listed: Vec<String> = s.list().unwrap().into_iter().map(|e| e.path).collect();
+        assert_eq!(listed, vec!["a.md"]);
+        assert_eq!(
+            std::fs::read_to_string(questions.join("q.md")).unwrap(),
+            text
+        );
     }
 
     #[test]
@@ -576,228 +488,6 @@ mod tests {
         std::fs::create_dir(dir.path().join("figures.md")).unwrap();
         let names: Vec<String> = s.list().unwrap().into_iter().map(|f| f.path).collect();
         assert_eq!(names, vec!["a.MD", "b.md"]);
-    }
-
-    #[test]
-    fn lists_markdown_files_directly_in_questions_too() {
-        let (s, dir) = store();
-        let questions = dir.path().join("questions");
-        std::fs::create_dir_all(questions.join("deeper")).unwrap();
-        std::fs::create_dir_all(dir.path().join("agent")).unwrap();
-        std::fs::create_dir_all(dir.path().join("figures")).unwrap();
-        std::fs::write(dir.path().join("a.md"), "x").unwrap();
-        for name in ["q.md", "a.md", ".hidden.md", "~$lock.md", "x.txt"] {
-            std::fs::write(questions.join(name), "x").unwrap();
-        }
-        std::fs::write(questions.join("deeper").join("deep.md"), "x").unwrap();
-        std::fs::create_dir(questions.join("folder.md")).unwrap();
-        std::fs::write(dir.path().join("agent").join("result.md"), "x").unwrap();
-        std::fs::write(dir.path().join("figures").join("notes.md"), "x").unwrap();
-        let names: Vec<String> = s.list().unwrap().into_iter().map(|f| f.path).collect();
-        assert_eq!(names, vec!["a.md", "questions/a.md", "questions/q.md"]);
-    }
-
-    #[test]
-    fn a_missing_or_odd_questions_folder_is_not_an_error() {
-        let (s, dir) = store();
-        std::fs::write(dir.path().join("a.md"), "x").unwrap();
-        assert_eq!(s.list().unwrap().len(), 1);
-        // A file named `questions` is not the folder.
-        std::fs::write(dir.path().join("questions"), "x").unwrap();
-        assert_eq!(s.list().unwrap().len(), 1);
-        assert!(!dir.path().join("questions").is_dir(), "never created");
-    }
-
-    #[test]
-    fn question_files_read_write_and_delete_in_place() {
-        let (s, dir) = store();
-        std::fs::create_dir(dir.path().join("questions")).unwrap();
-        std::fs::write(dir.path().join("a.md"), "main").unwrap();
-        let stamp = s.write_text("questions/a.md", "question", None).unwrap();
-        let (text, read) = s.read_text("questions/a.md").unwrap();
-        assert_eq!((text.as_str(), read.as_str()), ("question", stamp.as_str()));
-        let next = s
-            .write_text("questions/a.md", "answered", Some(&stamp))
-            .unwrap();
-        assert_eq!(
-            std::fs::read_to_string(dir.path().join("questions").join("a.md")).unwrap(),
-            "answered"
-        );
-        assert_eq!(
-            std::fs::read_to_string(dir.path().join("a.md")).unwrap(),
-            "main"
-        );
-        // No temp file is left in either folder.
-        let names: Vec<String> = s.list().unwrap().into_iter().map(|f| f.path).collect();
-        assert_eq!(names, vec!["a.md", "questions/a.md"]);
-        assert_eq!(
-            std::fs::read_dir(dir.path().join("questions"))
-                .unwrap()
-                .count(),
-            1
-        );
-        s.delete("questions/a.md", &next).unwrap();
-        assert!(dir.path().join("a.md").exists());
-        assert_eq!(s.list().unwrap().len(), 1);
-    }
-
-    #[test]
-    fn stale_temp_files_in_questions_are_swept() {
-        let (s, dir) = store();
-        let questions = dir.path().join("questions");
-        std::fs::create_dir(&questions).unwrap();
-        let stale = questions.join(".q.md.1-2.tmp");
-        let file = std::fs::File::create(&stale).unwrap();
-        file.set_modified(SystemTime::now() - Duration::from_secs(3600))
-            .unwrap();
-        drop(file);
-        assert!(s.list().unwrap().is_empty());
-        assert!(!stale.exists());
-    }
-
-    #[test]
-    fn question_paths_cannot_escape() {
-        let (s, _dir) = store();
-        for bad in [
-            "questions/../../x.md",
-            "questions/../..",
-            "questions/a.md:evil",
-        ] {
-            assert!(s.resolve(bad).is_err(), "{bad}");
-        }
-    }
-
-    /// A link test that could not make its link proves nothing: say so in
-    /// the output, and fail outright on CI, where a skip would go unseen.
-    #[cfg(windows)]
-    fn skip_without_link(test: &str) {
-        let note = format!("SKIPPED {test}: could not create the link");
-        assert!(std::env::var_os("CI").is_none(), "{note}");
-        eprintln!("{note}");
-    }
-
-    /// A junction `link` to `target`, made with `mklink /J` (no privilege
-    /// needed). False when it could not be made.
-    #[cfg(windows)]
-    fn junction(link: &Path, target: &Path) -> bool {
-        std::process::Command::new("cmd")
-            .arg("/C")
-            .arg("mklink")
-            .arg("/J")
-            .arg(link)
-            .arg(target)
-            .output()
-            .is_ok_and(|o| o.status.success())
-            && link.join(".").exists()
-    }
-
-    /// An outside folder holding a tip and a stale temp file.
-    fn outside_with_stale_tmp() -> (tempfile::TempDir, PathBuf) {
-        let outside = tempfile::tempdir().unwrap();
-        std::fs::write(outside.path().join("secret.md"), "x").unwrap();
-        let stale = outside.path().join(".secret.md.1-1.tmp");
-        let file = std::fs::File::create(&stale).unwrap();
-        file.set_modified(SystemTime::now() - Duration::from_secs(3600))
-            .unwrap();
-        drop(file);
-        (outside, stale)
-    }
-
-    #[cfg(windows)]
-    #[test]
-    fn a_linked_questions_folder_is_not_followed() {
-        let (s, dir) = store();
-        let (outside, stale) = outside_with_stale_tmp();
-        // Creating symlinks needs Developer Mode or admin.
-        if std::os::windows::fs::symlink_dir(outside.path(), dir.path().join("questions")).is_err()
-        {
-            return skip_without_link("a_linked_questions_folder_is_not_followed");
-        }
-        assert!(s.list().unwrap().is_empty());
-        assert!(stale.exists(), "nothing outside the folder is swept");
-    }
-
-    #[cfg(windows)]
-    #[test]
-    fn a_junction_questions_folder_is_not_followed() {
-        let (s, dir) = store();
-        let (outside, stale) = outside_with_stale_tmp();
-        if !junction(&dir.path().join("questions"), outside.path()) {
-            return skip_without_link("a_junction_questions_folder_is_not_followed");
-        }
-        assert!(dir.path().join("questions").join("secret.md").exists());
-        assert!(s.list().unwrap().is_empty());
-        assert!(stale.exists(), "nothing outside the folder is swept");
-    }
-
-    /// `questions` swapped for a junction after the folder check: the sweep
-    /// re-checks each file's real folder before deleting. (A swap between
-    /// that re-check and the delete is not covered; see `remove_if_stale`.)
-    #[test]
-    fn the_stale_sweep_rechecks_each_files_folder_before_deleting() {
-        let (_s, dir) = store();
-        let questions = dir.path().join("questions");
-        std::fs::create_dir(&questions).unwrap();
-        let checked = questions.canonicalize().unwrap();
-        let (_outside, stale) = outside_with_stale_tmp();
-        remove_if_stale(&stale, &checked);
-        assert!(stale.exists(), "outside the checked folder: kept");
-        let inside = questions.join(".q.md.1-1.tmp");
-        let file = std::fs::File::create(&inside).unwrap();
-        file.set_modified(SystemTime::now() - Duration::from_secs(3600))
-            .unwrap();
-        drop(file);
-        remove_if_stale(&inside, &checked);
-        assert!(!inside.exists(), "inside the checked folder: swept");
-    }
-
-    #[test]
-    fn a_questions_folder_that_vanishes_mid_scan_is_empty() {
-        let (s, dir) = store();
-        std::fs::write(dir.path().join("a.md"), "x").unwrap();
-        // Gone between the check and the listing: the listing reports
-        // NotFound, which counts as an empty folder.
-        let gone = io(
-            "cannot list",
-            &dir.path().join("questions"),
-            std::io::Error::from(std::io::ErrorKind::NotFound),
-        );
-        assert_eq!(questions_outcome(Err(gone)), (Vec::new(), None));
-        assert!(s.scan().unwrap().questions_error.is_none());
-    }
-
-    #[test]
-    fn an_unreadable_questions_folder_does_not_block_the_main_folder() {
-        let denied = io(
-            "cannot list",
-            Path::new("questions"),
-            std::io::Error::from(std::io::ErrorKind::PermissionDenied),
-        );
-        let (files, error) = questions_outcome(Err(denied));
-        assert!(files.is_empty());
-        let error = error.unwrap();
-        assert!(error.contains("questions"), "{error}");
-        let ok = entries(&["questions/q.md"]);
-        assert_eq!(questions_outcome(Ok(ok.clone())), (ok, None));
-    }
-
-    #[test]
-    fn conflict_copies_in_questions_pair_with_their_own_folder() {
-        let listing = entries(&[
-            "a.md",
-            "questions/a-DESKTOP-AB12CD3.md",
-            "questions/q.md",
-            "questions/q-LAPTOP-9X.md",
-            "questions/r (1).md",
-            "questions/r.md",
-        ]);
-        assert_eq!(
-            conflict_copies(&listing),
-            vec![
-                ("questions/q-LAPTOP-9X.md", "questions/q.md"),
-                ("questions/r (1).md", "questions/r.md"),
-            ]
-        );
     }
 
     #[test]
@@ -876,6 +566,27 @@ mod tests {
     }
 
     #[test]
+    fn replace_text_returns_the_previous_text_and_checks_the_stamp() {
+        let (s, _dir) = store();
+        let first = s.write_text("a.md", "one\r\n", None).unwrap();
+        let (previous, second) = s.replace_text("a.md", "two", &first).unwrap();
+        assert_eq!(previous, "one\r\n");
+        assert_eq!(
+            s.read_text("a.md").unwrap(),
+            ("two".to_string(), second.clone())
+        );
+        assert!(matches!(
+            s.replace_text("a.md", "three", &first),
+            Err(FolderError::Conflict(_))
+        ));
+        assert!(matches!(
+            s.replace_text("new.md", "x", &second),
+            Err(FolderError::Conflict(_))
+        ));
+        assert_eq!(s.read_text("a.md").unwrap().0, "two");
+    }
+
+    #[test]
     fn delete_checks_the_stamp() {
         let (s, dir) = store();
         let stamp = s.write_text("a.md", "one", None).unwrap();
@@ -891,58 +602,6 @@ mod tests {
             assert!(s.resolve(bad).is_err(), "{bad}");
         }
         assert!(s.resolve("figures/plot.png").is_ok());
-    }
-
-    #[test]
-    fn existing_dirs_must_be_folders_inside_the_tips_folder() {
-        let (s, dir) = store();
-        let survey = dir.path().join("agent").join("survey");
-        std::fs::create_dir_all(&survey).unwrap();
-        std::fs::write(survey.join("result.md"), "x").unwrap();
-        std::fs::write(survey.join("setup.exe"), "MZ").unwrap();
-        // The canonical path, in a form Explorer accepts.
-        let got = s.resolve_existing_dir("agent/survey").unwrap();
-        assert_eq!(got, plain_path(&std::fs::canonicalize(&survey).unwrap()));
-        assert!(got.is_absolute() && !got.to_string_lossy().starts_with(r"\\?\"));
-        // Files are never handed to the opener.
-        for file in ["agent/survey/result.md", "agent/survey/setup.exe"] {
-            assert!(
-                matches!(
-                    s.resolve_existing_dir(file),
-                    Err(FolderError::NotAFolder(_))
-                ),
-                "{file}"
-            );
-        }
-        let missing = s.resolve_existing_dir("agent/missing").unwrap_err();
-        assert!(matches!(missing, FolderError::NoFolder(_)));
-        assert!(missing.to_string().contains("does not exist"), "{missing}");
-        for bad in ["../x", "/etc", "agent/../../x", r"C:\Windows"] {
-            assert!(
-                matches!(s.resolve_existing_dir(bad), Err(FolderError::BadPath(_))),
-                "{bad}"
-            );
-        }
-    }
-
-    #[test]
-    fn plain_paths_drop_the_verbatim_prefix() {
-        assert_eq!(
-            plain_path(Path::new(r"\\?\C:\Users\me\Tips\agent\x")),
-            PathBuf::from(r"C:\Users\me\Tips\agent\x")
-        );
-        assert_eq!(
-            plain_path(Path::new(r"\\?\UNC\nas\share\agent")),
-            PathBuf::from(r"\\nas\share\agent")
-        );
-        assert_eq!(
-            plain_path(Path::new(r"\\?\Volume{abc}\x")),
-            PathBuf::from(r"\\?\Volume{abc}\x")
-        );
-        assert_eq!(
-            plain_path(Path::new("/tmp/tips")),
-            PathBuf::from("/tmp/tips")
-        );
     }
 
     #[test]

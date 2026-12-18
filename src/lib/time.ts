@@ -74,3 +74,8 @@ export function toNaive(date: Date): string {
     `T${pad(date.getHours())}:${pad(date.getMinutes())}:${pad(date.getSeconds())}`
   );
 }
+
+/** The frontmatter form the backend writes (`done_at`, `created`): `YYYY-MM-DD HH:MM`. */
+export function toFrontmatterTime(date: Date): string {
+  return toNaive(date).slice(0, 16).replace('T', ' ');
+}

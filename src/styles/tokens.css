@@ -1,231 +1,160 @@
-/* Design tokens — docs/DESIGN.md */
+/* Design tokens and state utilities: docs/DESIGN.md. Components use these tokens only.
+   Colour values are plain #rrggbb so src/lib/contrast.test.ts can check every pair. */
 :root {
-  /* Metro: Segoe for everything that is read as UI. CJK falls through to YaHei / PingFang. */
-  --font: 'Segoe UI Variable Text', 'Segoe UI', 'Microsoft YaHei UI', 'Microsoft YaHei', 'PingFang SC', 'Noto Sans SC',
-    system-ui, -apple-system, sans-serif;
-  /* Evangelion title-card typography: a heavy Mincho-like serif for titles and the clock. */
-  --font-title: 'Sitka Display', 'Sitka Heading', Georgia, 'Times New Roman', 'Yu Mincho', 'MS Mincho', 'SimSun',
-    'Songti SC', 'Noto Serif SC', serif;
-  --font-mono: 'Cascadia Mono', Consolas, 'Segoe UI Mono', ui-monospace, monospace;
-  --weight-title: 700;
-  --weight-body: 400;
-  --weight-strong: 600;
+  /* Type. Body in the UI sans; DIN-style display lettering (Bahnschrift ships with Windows) for
+     headings, the countdown, clock, dates, counts and micro-labels. No serif anywhere. */
+  --font: 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, 'Microsoft YaHei UI', 'Microsoft YaHei',
+    'PingFang SC', 'Noto Sans SC', sans-serif;
+  --font-display: 'Bahnschrift', 'DIN Alternate', 'Segoe UI Variable Display', 'Segoe UI', 'Microsoft YaHei UI',
+    'Microsoft YaHei', 'PingFang SC', 'Noto Sans SC', sans-serif;
+  /* Headings run semi-condensed. WebView2 snaps Bahnschrift to its named widths (100 % and
+     87.5 %); 90 % would render at full width, so the nearest honoured width is used. */
+  --display-stretch: 87.5%;
+  --font-mono: 'Cascadia Mono', Consolas, ui-monospace, monospace;
+  --fs-12: 12px;
+  --fs-13: 13px;
+  --fs-15: 15px;
+  --fs-17: 17px;
+  --fs-22: 22px;
+  --fs-32: 32px;
+  /* One size above the scale, for the Next-up countdown numerals only. */
+  --fs-48: 48px;
+  --w-regular: 400;
+  --w-medium: 600;
+  --w-bold: 700;
+  --lh-body: 1.4;
+  --lh-heading: 1.15;
 
-  /* Minimum tile unit; the board scales it up to fill the window width. */
-  --unit: 64px;
-  --gap: 6px;
-  --pad: 8px;
-  --chrome-h: 20px;
-  --panel-h: 52px;
-  --radius: 0;
+  /* Spacing: the 4 px scale, nothing else. */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 24px;
+  --sp-6: 32px;
+  --sp-7: 48px;
+  --gutter: var(--sp-6);
 
-  /* Dark Metro ground, warm off-white text, white edge. */
-  --bg: #111113;
-  --fg: #e8e6e1;
-  --fg-muted: #8f8d88;
-  --surface: #1a1a1d;
-  --surface-2: #26262a;
-  --edge: #ffffff;
-  --accent: #3c7dd9;
-  --error: #b8372f;
-  --ok: #4f9a3e;
-  --warn: #c9962b;
-  --overlay: rgb(17 17 19 / 0.94);
+  /* Shape: crisp. The tick (a small square) is the one motif. */
+  --r-control: 2px;
+  --r-row: 4px;
+  --r-panel: 6px;
+  --tick: 8px;
+  --tick-gap: 3px;
+  --hit: 28px;
 
-  /* Highlight marks: a tint of the text colour itself, so they read on any ground. */
-  --hl-mix: 18%;
-  --hl-mix-soft: 10%;
+  /* Layout. */
+  --sidebar-w: 300px;
+  --detail-w: 400px;
+  --nav-h: 56px;
+  --row-h: 44px;
 
-  /* Window background opacity (Settings). Backgrounds mix toward transparent; text stays solid. */
-  --alpha: 1;
+  /* Motion: one easing, three lengths. */
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --dur-fast: 120ms;
+  --dur-panel: 180ms;
+  --dur-complete: 240ms;
 
-  --flip-ms: 240ms;
-  --press-ms: 160ms;
-  --enter-ms: 360ms;
-  --tilt-deg: 9deg;
-  --press-scale: 0.97;
-  /* Metro's exponential ease-out. */
-  --ease-out: cubic-bezier(0.1, 0.9, 0.2, 1);
+  /* Layers: what the shell's surfaces paint. Opaque here (app mode); in widget mode they follow the
+     opacity setting, while a cover (sticky list header, drawer, floating panel: things that lie
+     over the scrolling list) stays solid in both modes. */
+  --layer-bg: var(--bg);
+  --layer-surface: var(--surface);
+  --cover-bg: var(--bg);
+  --cover-surface: var(--surface);
 
+  /* Dark "graphite" (default). Colour means time: the only hues are the urgency ramp and success;
+     everything else is ink on graphite. The accent is ink itself, so selection and the primary
+     button are an inversion (text-coloured fill, background-coloured label). */
+  --bg: #121416;
+  --surface: #181b1e;
+  --surface-raised: #202428;
+  --border: #2a2f34;
+  --border-strong: #414850;
+  --text: #e8eaec;
+  --text-muted: #aab1b8;
+  --text-faint: #8a929a;
+  --accent: #e8eaec;
+  --accent-fill: #e8eaec;
+  --on-accent: #121416;
+  --accent-soft: #262b30;
+  --danger: #f0766a;
+  --warning: #e2b84c;
+  --success: #6fbf7c;
+  --urgency-overdue: #f0766a;
+  --urgency-critical: #f09a4f;
+  --urgency-soon: #e2b84c;
+  --urgency-later: #7fa8d9;
+  --urgency-none: #8a929a;
+  /* Text on an urgency fill (the Next-up countdown block). */
+  --on-urgency: #121416;
+  /* Kind is told by its icon, not a hue: every kind is muted ink. */
+  --kind-task: #aab1b8;
+  --kind-deadline: #aab1b8;
+  --kind-note: #aab1b8;
+  --kind-reading: #aab1b8;
+  --kind-event: #aab1b8;
+  --shadow-pop: 0 8px 24px #00000066;
+  --scrim: #000000;
   color-scheme: dark;
 }
 
-/* NERV: near-black with a violet bias and an orange edge. */
-:root[data-theme='nerv'] {
-  --bg: #0b0a0e;
-  --fg: #e6e1d8;
-  --fg-muted: #8a857d;
-  --surface: #15141a;
-  --surface-2: #1f1e26;
-  --edge: #e0762b;
-  --accent: #e0762b;
-  --overlay: rgb(11 10 14 / 0.94);
-  color-scheme: dark;
-}
-
-/* Cobalt: deep blue ground, white edge. */
-:root[data-theme='cobalt'] {
-  --bg: #0f1a2e;
-  --fg: #e4eaf4;
-  --fg-muted: #8a97ad;
-  --surface: #16233b;
-  --surface-2: #1f2f4d;
-  --edge: #ffffff;
-  --accent: #4c8dff;
-  --overlay: rgb(15 26 46 / 0.94);
-  color-scheme: dark;
-}
-
-/* Paper: warm off-white, for bright rooms. */
-:root[data-theme='paper'] {
-  --bg: #f5f0e6;
-  --fg: #2a2520;
-  --fg-muted: #7a7168;
-  --surface: #fbf8f1;
-  --surface-2: #e8e1d3;
-  /* A white edge disappears on a light ground: focus ring and underlines go dark. */
-  --edge: #1a1a1d;
-  --accent: #b0562a;
-  --overlay: rgb(245 240 230 / 0.94);
-  color-scheme: light;
-}
-
+/* Light "paper": cool, not cream; designed, not inverted. Surfaces get lighter as they rise. */
 :root[data-theme='light'] {
-  --bg: #f0efec;
-  --fg: #1c1c1e;
-  --fg-muted: #6a6966;
-  --surface: #ffffff;
-  --surface-2: #e2e1dd;
-  --edge: #1a1a1d;
-  --accent: #2b6cc4;
-  --overlay: rgb(240 239 236 / 0.94);
+  --bg: #f1f2f0;
+  --surface: #f8f8f6;
+  --surface-raised: #ffffff;
+  --border: #dcdedb;
+  --border-strong: #b9bdb8;
+  --text: #16191b;
+  --text-muted: #4c5357;
+  --text-faint: #60676b;
+  --accent: #16191b;
+  --accent-fill: #16191b;
+  --on-accent: #ffffff;
+  --accent-soft: #e4e6e3;
+  --danger: #b3261e;
+  --warning: #7d5a00;
+  --success: #2a6f38;
+  --urgency-overdue: #b3261e;
+  --urgency-critical: #a4470f;
+  --urgency-soon: #7d5a00;
+  --urgency-later: #2c5c94;
+  --urgency-none: #60676b;
+  --on-urgency: #ffffff;
+  --kind-task: #4c5357;
+  --kind-deadline: #4c5357;
+  --kind-note: #4c5357;
+  --kind-reading: #4c5357;
+  --kind-event: #4c5357;
+  --shadow-pop: 0 8px 24px #16191b29;
+  --scrim: #16191b;
   color-scheme: light;
 }
 
-/* Tiles and the detail face keep their own (mostly dark) colour in every theme,
-   so on a light theme their edges (next-up, overdue, focus, chips) follow the
-   tile's text colour instead of the dark ground edge. */
-:root[data-theme='light'] :is(.tile, .detail),
-:root[data-theme='paper'] :is(.tile, .detail) {
-  --edge: var(--tile-fg, #ffffff);
+/* The Tauri window is created transparent so the desktop widget can be see-through. The app window
+   (and the page before settings arrive) paints a fully opaque background on every layer. */
+:root:not([data-mode='widget']),
+:root:not([data-mode='widget']) body,
+:root:not([data-mode='widget']) #app {
+  background: var(--bg);
 }
 
-*,
-*::before,
-*::after {
-  box-sizing: border-box;
-}
-
-html,
-body {
-  height: 100%;
-  margin: 0;
-}
-
-/* Alpha variants of the ground and surfaces. */
-:root {
-  --bg-a: color-mix(in srgb, var(--bg) calc(var(--alpha) * 100%), transparent);
-  --surface-a: color-mix(in srgb, var(--surface) calc(var(--alpha) * 100%), transparent);
-  --surface-2-a: color-mix(in srgb, var(--surface-2) calc(var(--alpha) * 100%), transparent);
-}
-
-html {
+/* Desktop widget mode: the background may be see-through (Settings > Window); text stays solid.
+   body paints the one see-through --bg; the sidebar shows it, surfaces mix theirs at the same
+   opacity, and covers stay solid: at 92 % a row's light text still read through the header in the
+   real window, and backdrop-filter does not blur in the transparent WebView2 window. The sticky
+   list header becomes a bordered bar on --cover-surface (list.css): a toolbar, not a dark band. */
+:root[data-mode='widget'] {
   background: transparent;
+  --layer-bg: transparent;
+  --layer-surface: color-mix(in srgb, var(--surface) calc(var(--alpha, 1) * 100%), transparent);
 }
 
-body {
-  background: var(--bg-a);
-  color: var(--fg);
-  font-family: var(--font);
-  font-weight: var(--weight-body);
-  font-size: clamp(13px, 4.4vw, 17px);
-  line-height: 1.35;
-  overflow: hidden;
-  -webkit-font-smoothing: antialiased;
-  user-select: none;
+:root[data-mode='widget'] body {
+  background: color-mix(in srgb, var(--bg) calc(var(--alpha, 1) * 100%), transparent);
 }
 
-button,
-input,
-select {
-  font: inherit;
-  color: inherit;
-  border-radius: var(--radius);
-}
-
-button {
-  cursor: pointer;
-}
-
-button:focus-visible,
-input:focus-visible,
-select:focus-visible {
-  outline: 2px solid var(--edge);
-  outline-offset: -2px;
-}
-
-::-webkit-scrollbar {
-  width: 0;
-  height: 0;
-}
-
-.link-button {
-  background: none;
-  border: 0;
-  padding: 0;
-  color: var(--fg);
-  text-decoration: underline;
-  text-underline-offset: 2px;
-  text-align: left;
-  word-break: break-all;
-}
-
-.action {
-  background: none;
-  border: 0;
-  padding: 6px 8px;
-  color: var(--fg);
-  font-weight: var(--weight-body);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  font-size: clamp(11px, 3.6vw, 14px);
-  transition: transform var(--press-ms) var(--ease-out);
-}
-
-.action:hover {
-  /* Mixed from the text colour so it shows on light themes too. */
-  background: color-mix(in srgb, var(--fg) 8%, transparent);
-}
-
-.action:active {
-  transform: scale(var(--press-scale));
-}
-
-.action:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-
-.action-primary {
-  font-weight: var(--weight-strong);
-}
-
-.action-back {
-  margin-left: auto;
-  color: var(--fg-muted);
-}
-
-.action-danger {
-  color: var(--error);
-  font-weight: var(--weight-strong);
-}
-
-@media (prefers-reduced-motion: reduce) {
-  *,
-  *::before,
-  *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
-  }
+:root[data-density='compact'] {
+  --row-h: 36px;
 }

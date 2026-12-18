@@ -24,3 +24,13 @@ export function isSnoozed(tip: Tip, now: Date): boolean {
   const until = parseNaive(tip.snoozed_until_at);
   return !!until && until > now;
 }
+
+/** Colour of a task's tickbox: urgency when it is pressing, else priority. */
+export type Tone = 'overdue' | 'critical' | 'high' | 'normal' | 'low' | 'done';
+
+export function toneOf(tip: Tip, now: Date): Tone {
+  if (tip.status === 'done') return 'done';
+  const urgency = urgencyOfNaive(tip.due_at, now);
+  if (urgency === 'overdue' || urgency === 'critical') return urgency;
+  return tip.priority;
+}

@@ -1,4 +1,5 @@
 import './styles/tokens.css';
+import './styles/base.css';
 import './styles/capture.css';
 import { renderCapture } from './ui/capture';
 

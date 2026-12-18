@@ -3,4 +3,5 @@
 
 pub mod folder;
 pub mod meta;
+pub mod trash;
 pub mod weather;

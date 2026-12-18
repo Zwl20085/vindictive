@@ -1,53 +1,75 @@
 /**
- * In-memory stand-in for the Rust backend. Used only when the page runs
- * outside Tauri. Every mutation produces new arrays; nothing is mutated.
+ * In-memory stand-in for the Rust backend, used only when the page runs
+ * outside Tauri (`npm run dev`, tests). It implements the whole IPC contract
+ * of `types.ts`, including the trash, the session undo stack and stages.
+ * Every mutation produces new arrays; nothing is mutated in place.
  */
-import type { BoardState, Commands, Events, Settings, Tip, TipEdit, Weather } from '../types';
-import { agentInfo, withAgentState } from '../lib/agent';
-import { parseCapture } from '../lib/capture-hint';
-import { titleFromPrompt } from '../lib/prompt';
-import { isQuestion } from '../lib/question';
+import type { BoardState, Commands, Events, Settings, Tip, TipEdit, TrashItem, UndoKind, Weather } from '../types';
+import { setChecklistItem } from '../lib/checklist';
 import { MINUTE_MS, parseNaive, toNaive } from '../lib/time';
 import { urgencyOf } from '../lib/urgency';
 import { SAMPLE_SETTINGS, sampleTips } from './sample-tips';
+import { complete, editFields, parseCaptureText, slug, TEMPLATE_BODIES, uniqueName } from './tip-fields';
+
+export { nextOccurrence, parseCaptureText } from './tip-fields';
 
 type CommandName = keyof Commands;
 type Listener = (payload: unknown) => void;
 
 const URGENCY_POINTS = { overdue: 1000, critical: 500, soon: 200, later: 50, none: 10 } as const;
 const PRIORITY_POINTS = { high: 30, normal: 10, low: 0 } as const;
-const KIND_POINTS = { deadline: 5, event: 3, task: 2, reading: 1, agent: 1, note: 0 } as const;
+const KIND_POINTS = { deadline: 5, event: 3, task: 2, reading: 1, note: 0 } as const;
+/** The session undo stack keeps at least this many entries (contract: >= 20). */
+export const UNDO_DEPTH = 50;
 
 /** A small SVG "plot" so figure rendering can be exercised without a repo. */
 const PLACEHOLDER_SVG =
   '<svg xmlns="http://www.w3.org/2000/svg" width="240" height="140" viewBox="0 0 240 140">' +
-  '<rect width="240" height="140" fill="#15141A"/>' +
-  '<g stroke="#3A4356" stroke-width="1"><path d="M30 20V120H220"/><path d="M30 95H220M30 70H220M30 45H220" stroke-dasharray="2 4"/></g>' +
-  '<polyline fill="none" stroke="#E0762B" stroke-width="2" points="30,110 60,96 90,88 120,70 150,62 180,40 210,30"/>' +
-  '<polyline fill="none" stroke="#8ADF3C" stroke-width="1.5" stroke-dasharray="4 3" points="30,112 60,104 90,98 120,86 150,80 180,64 210,58"/>' +
-  '<text x="36" y="132" font-family="Consolas, monospace" font-size="9" fill="#8A857D">f / kHz</text>' +
-  '<text x="150" y="32" font-family="Consolas, monospace" font-size="9" fill="#E0762B">measured</text>' +
-  '<text x="150" y="76" font-family="Consolas, monospace" font-size="9" fill="#8ADF3C">FE model</text>' +
+  '<rect width="240" height="140" fill="#18181b"/>' +
+  '<g stroke="#3e3e46" stroke-width="1"><path d="M30 20V120H220"/><path d="M30 95H220M30 70H220M30 45H220" stroke-dasharray="2 4"/></g>' +
+  '<polyline fill="none" stroke="#6aa0ec" stroke-width="2" points="30,110 60,96 90,88 120,70 150,62 180,40 210,30"/>' +
+  '<polyline fill="none" stroke="#6dbd78" stroke-width="1.5" stroke-dasharray="4 3" points="30,112 60,104 90,98 120,86 150,80 180,64 210,58"/>' +
   '</svg>';
 const PLACEHOLDER_IMAGE = 'data:image/svg+xml;utf8,' + encodeURIComponent(PLACEHOLDER_SVG);
-
 const WEATHER_DELAY_MS = 600;
-/** A bare due date means the end of that day, as in `core/timeparse.rs`. */
-const END_OF_DAY = 'T23:59:00';
+/** Same words as `CHANGED_SINCE` in `src-tauri/src/app/undo.rs`. */
+const CHANGED_SINCE = "Can't undo: this task was changed since (in another app or on another PC), so it was left as it is.";
+
+interface Trashed {
+  name: string;
+  tip: Tip;
+  deleted_at: string;
+}
+
+/** One undo entry: the task as it was, and the stamp our write left (or the trash name). */
+interface UndoEntry {
+  kind: UndoKind;
+  id: string;
+  before: Tip;
+  written?: string;
+  trashName?: string;
+}
 
 interface MockStore {
   tips: Tip[];
   settings: Settings;
   lastSync: string | undefined;
+  trash: Trashed[];
+  undo: UndoEntry[];
 }
 
-let store: MockStore = {
-  tips: sampleTips(new Date()),
-  settings: SAMPLE_SETTINGS,
-  lastSync: toNaive(new Date()),
-};
+function freshStore(): MockStore {
+  return { tips: sampleTips(new Date()), settings: SAMPLE_SETTINGS, lastSync: toNaive(new Date()), trash: [], undo: [] };
+}
 
+let store: MockStore = freshStore();
+let stamps = 0;
 const listeners = new Map<string, Set<Listener>>();
+
+/** Tests: start again from the sample data. */
+export function resetMock(tips?: Tip[]): void {
+  store = { ...freshStore(), ...(tips ? { tips } : {}) };
+}
 
 function emit<E extends keyof Events>(event: E, payload: Events[E]): void {
   listeners.get(event)?.forEach((cb) => cb(payload));
@@ -70,17 +92,14 @@ function isVisible(tip: Tip, now: Date): boolean {
   return tip.status === 'open' && !(snoozed && snoozed > now);
 }
 
+/** As `core::nextup::ordered`: the next tip, then pinned ones, then the rest. */
 function buildState(): BoardState {
   const now = new Date();
-  const tips = [...store.tips].sort((a, b) => score(b, now) - score(a, now) || a.title.localeCompare(b.title));
-  const next = tips.find((t) => isVisible(t, now));
-  return {
-    tips,
-    next_up: next?.id,
-    last_sync: store.lastSync,
-    settings: store.settings,
-    now: toNaive(now),
-  };
+  const byScore = [...store.tips].sort((a, b) => score(b, now) - score(a, now) || a.title.localeCompare(b.title));
+  const next = byScore.find((t) => isVisible(t, now));
+  const group = (t: Tip): number => (t.id === next?.id ? 0 : t.pinned ? 1 : 2);
+  const tips = [...byScore].sort((a, b) => group(a) - group(b));
+  return { tips, next_up: next?.id, last_sync: store.lastSync, settings: store.settings, now: toNaive(now), can_undo: store.undo.length > 0 };
 }
 
 function update(patch: Partial<MockStore>): BoardState {
@@ -90,272 +109,157 @@ function update(patch: Partial<MockStore>): BoardState {
   return state;
 }
 
-let stamps = 0;
-
-/** Every write gives the tip a new file stamp, like the real folder store. */
-function replaceTip(id: string, fn: (tip: Tip) => Tip): Tip[] {
-  const found = store.tips.some((t) => t.id === id);
-  if (!found) throw new Error(`no tip with id ${id}`);
-  return store.tips.map((t) => (t.id === id ? { ...fn(t), sha: `mock-${++stamps}` } : t));
+function find(id: string): Tip {
+  const tip = store.tips.find((t) => t.id === id);
+  if (!tip) throw new Error(`no tip with id ${id}`);
+  return tip;
 }
 
-function slug(text: string): string {
-  return (
-    text
-      .toLowerCase()
-      .replace(/[^a-z0-9一-鿿]+/g, '-')
-      .replace(/^-+|-+$/g, '')
-      .slice(0, 48) || 'tip'
-  );
+/** Commands the backend skips when the task is already that way (`set_stage`, `set_pinned`, `check_item`). */
+const UNCHANGED_SKIPS: ReadonlySet<UndoKind> = new Set(['stage', 'pin', 'check']);
+
+function pushUndo(entry: UndoEntry): UndoEntry[] {
+  return [...store.undo, entry].slice(-UNDO_DEPTH);
 }
 
-const pad2 = (n: number): string => String(n).padStart(2, '0');
-const dateOnly = (d: Date): string => `${d.getFullYear()}-${pad2(d.getMonth() + 1)}-${pad2(d.getDate())}`;
-
-/** `YYYY-MM-DD` (end of day) or `YYYY-MM-DD HH:MM` as a naive timestamp. */
-function resolveDue(due: string | undefined): string | undefined {
-  if (!due) return undefined;
-  const at = parseNaive(/\d:\d{2}/.test(due) ? due : `${due}${END_OF_DAY}`);
-  return at ? toNaive(at) : undefined;
+/** Write one tip through `fn`, give it a new stamp and remember how to undo it. */
+function write(id: string, kind: UndoKind, fn: (tip: Tip) => Tip): BoardState {
+  const before = find(id);
+  const sha = `mock-${++stamps}`;
+  const after = { ...fn(before), sha };
+  // As the backend: a change that changes nothing writes nothing and pushes no undo entry.
+  if (UNCHANGED_SKIPS.has(kind) && JSON.stringify({ ...after, sha: before.sha }) === JSON.stringify(before)) return buildState();
+  return update({ tips: store.tips.map((t) => (t.id === id ? after : t)), undo: pushUndo({ kind, id, before, written: sha }) });
 }
 
-/** Remind entries as timestamps: offsets (`-1d`, `-2h`, `-30m`, `-1w`) count from the due time. */
-function resolveRemind(remind: readonly string[], dueAt: string | undefined): string[] {
-  const due = parseNaive(dueAt);
-  const unit: Record<string, number> = { m: MINUTE_MS, h: 60 * MINUTE_MS, d: 24 * 60 * MINUTE_MS, w: 7 * 24 * 60 * MINUTE_MS };
-  const out: string[] = [];
-  for (const entry of remind) {
-    const offset = /^([-+])(\d+)([mhdw])$/.exec(entry.trim());
-    if (offset) {
-      const sign = offset[1] === '-' ? -1 : 1;
-      if (due) out.push(toNaive(new Date(due.getTime() + sign * Number(offset[2]) * (unit[offset[3] ?? 'm'] ?? MINUTE_MS))));
-      continue;
-    }
-    const at = resolveDue(entry.trim());
-    if (at) out.push(at);
-  }
-  return out;
-}
-
-/**
- * The mock's capture parser: `parseCapture` plus the resolved timestamps;
- * throws without a title. For an agent tip the text is the prompt: the whole
- * body, with the title derived from it (`render_capture` in commands.rs).
- */
-export function parseCaptureText(text: string, now = new Date()): Omit<Tip, 'id' | 'path'> {
-  const parsed = parseCapture(text, now);
-  if (!parsed.title) throw new Error('capture text has no title');
-  const agent = parsed.kind === 'agent';
-  return {
-    title: agent ? titleFromPrompt(parsed.title) ?? parsed.title : parsed.title,
-    kind: parsed.kind ?? 'task',
-    priority: parsed.priority ?? 'normal',
-    status: 'open',
-    tags: parsed.tags ?? [],
-    due: parsed.due ?? undefined,
-    due_at: resolveDue(parsed.due ?? undefined),
-    location: parsed.location ?? undefined,
-    body: agent ? `${parsed.title}\n` : '',
-    remind_at: [],
-  };
-}
-
-/** Simple stand-ins for the kind templates in `core/template.rs`. An agent
- *  tip's body is the agent's prompt, so it gets none. */
-const TEMPLATE_BODIES: Readonly<Record<Tip['kind'], string>> = {
-  task: '## Checklist\n\n- [ ] First step\n- [ ] Second step\n',
-  deadline: '## Before the deadline\n\n- [ ] Draft\n- [ ] Review\n- [ ] Submit\n',
-  note: '## Notes\n\n',
-  reading: '## Summary\n\n## Takeaways\n\n- \n',
-  event: '## Agenda\n\n- \n\n## Bring\n\n- \n',
-  agent: '',
-};
-
-const COLOR_RE = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
-const SIZES = new Set(['sm', 'md', 'wide']);
-
-/** The `TipEdit` fields as tip fields, checked the way `core/edit.rs` does (fewer checks). */
-function editFields(edit: TipEdit, question = false): Omit<Tip, 'id' | 'path' | 'status' | 'remind_at'> & { remind_at: string[] } {
-  const typed = edit.title.trim();
-  // As in core/edit.rs: an agent task left without a title takes it from the
-  // prompt; a question tip is never one, so it always needs a title.
-  const agentTask = edit.kind === 'agent' && !question;
-  const derived = !typed && agentTask ? titleFromPrompt(edit.body) : undefined;
-  if (!typed && agentTask && !derived) throw new Error('an agent tip needs a prompt (or a title)');
-  const title = typed || derived;
-  if (!title) throw new Error('a tip needs a title');
-  const due = edit.due?.trim() || undefined;
-  const dueAt = resolveDue(due);
-  if (due && !dueAt) throw new Error(`"${due}" is not a date; use YYYY-MM-DD, optionally followed by HH:MM`);
-  const color = edit.color?.trim() || undefined;
-  if (color && !COLOR_RE.test(color)) throw new Error(`"${color}" is not a colour; use #rrggbb`);
-  const size = edit.size?.trim() || undefined;
-  if (size && !SIZES.has(size)) throw new Error(`"${size}" is not a tile size; use sm, md or wide`);
-  const list = (values: readonly string[]): string[] | undefined => {
-    const kept = values.map((v) => v.trim()).filter(Boolean);
-    return kept.length ? kept : undefined;
-  };
-  const remind = list(edit.remind);
-  return {
-    title,
-    kind: edit.kind,
-    priority: edit.priority,
-    due,
-    due_at: dueAt,
-    location: edit.location?.trim() || undefined,
-    tags: edit.tags,
-    remind,
-    remind_at: resolveRemind(remind ?? [], dueAt),
-    repeat: edit.repeat?.trim() || undefined,
-    links: list(edit.links),
-    images: list(edit.images),
-    color,
-    size,
-    highlight: list(edit.highlight),
-    body: edit.body,
-  };
-}
-
-/** `base`, else `base-2`, `base-3`… whichever no tip uses yet (file names are
- *  ids; a question tip's id carries `questions/`, so it never takes a name). */
-function uniqueId(base: string, taken: readonly Tip[]): string {
-  const ids = new Set(taken.map((t) => t.id));
-  if (!ids.has(base)) return base;
-  let n = 2;
-  while (ids.has(`${base}-${n}`)) n += 1;
-  return `${base}-${n}`;
-}
-
-function createTip(text: string, existing: readonly Tip[]): Tip {
-  const parsed = parseCaptureText(text);
-  const id = uniqueId(`${toNaive(new Date()).slice(0, 10)}-${slug(parsed.title)}`, existing);
-  return { ...parsed, id, path: `${id}.md` };
-}
-
-/** `create_tip_full`: a new tip from the whole form; an empty body gets the kind's template. */
-function createTipFull(edit: TipEdit, existing: readonly Tip[]): Tip {
-  const fields = editFields(edit);
-  const id = uniqueId(`${toNaive(new Date()).slice(0, 10)}-${slug(fields.title)}`, existing);
-  const body = fields.body.trim() ? fields.body : TEMPLATE_BODIES[fields.kind];
-  return { ...fields, body, id, path: `${id}.md`, status: 'open', created: toNaive(new Date()).slice(0, 16).replace('T', ' '), sha: `mock-${++stamps}` };
-}
-
-/**
- * The next occurrence of a repeating tip, one interval after its current due
- * (or after now when it has none). Only the step matters here: `daily`,
- * `weekdays`, `weekly …`, `monthly …`, `yearly …`; the real rules live in
- * `core/recur.rs`. `undefined` for a rule the mock does not know.
- */
-export function nextOccurrence(repeat: string, from: Date): Date | undefined {
-  const rule = repeat.trim().toLowerCase();
-  const d = new Date(from.getTime());
-  if (rule.startsWith('daily')) d.setDate(d.getDate() + 1);
-  else if (rule.startsWith('weekdays')) {
-    do d.setDate(d.getDate() + 1);
-    while (d.getDay() === 0 || d.getDay() === 6);
-  } else if (rule.startsWith('weekly')) d.setDate(d.getDate() + 7);
-  else if (rule.startsWith('monthly')) d.setMonth(d.getMonth() + 1);
-  else if (rule.startsWith('yearly')) d.setFullYear(d.getFullYear() + 1);
-  else return undefined;
-  return d;
-}
-
-/** Done on a repeating tip rolls it forward and keeps it open, like the real backend. */
-function complete(tip: Tip, now: Date): Tip {
-  const current = parseNaive(tip.due_at);
-  const next = tip.repeat ? nextOccurrence(tip.repeat, current ?? now) : undefined;
-  if (!next) return { ...tip, status: 'done', done_at: toNaive(now) };
-  const hadTime = !tip.due || /\d:\d{2}/.test(tip.due);
-  const due = hadTime ? `${dateOnly(next)} ${pad2(next.getHours())}:${pad2(next.getMinutes())}` : dateOnly(next);
-  return { ...tip, status: 'open', due, due_at: toNaive(next), snoozed_until: undefined, snoozed_until_at: undefined };
-}
-
-/** The mock's version of `core/edit.rs`: same rules, fewer checks. */
-function applyEdit(tip: Tip, base: string | null, edit: TipEdit): Tip {
+function checkBase(tip: Tip, base: string | null): void {
   if ((tip.sha ?? null) !== base) throw new Error(`${tip.path} changed on disk since it was loaded; reloaded, please retry`);
-  return { ...tip, ...editFields(edit, isQuestion(tip)) };
+}
+
+function createTip(text: string): Tip {
+  const parsed = parseCaptureText(text);
+  const id = uniqueName(`${toNaive(new Date()).slice(0, 10)}-${slug(parsed.title)}`, new Set(store.tips.map((t) => t.id)));
+  return { ...parsed, id, path: `${id}.md`, sha: `mock-${++stamps}`, created: toNaive(new Date()).slice(0, 16).replace('T', ' ') };
+}
+
+function createTipFull(edit: TipEdit): Tip {
+  const fields = editFields(edit);
+  const id = uniqueName(`${toNaive(new Date()).slice(0, 10)}-${slug(fields.title)}`, new Set(store.tips.map((t) => t.id)));
+  const body = fields.body.trim() ? fields.body : TEMPLATE_BODIES[fields.kind];
+  return { ...fields, body, id, path: `${id}.md`, status: 'open', stage: 'todo', created: toNaive(new Date()).slice(0, 16).replace('T', ' '), sha: `mock-${++stamps}` };
+}
+
+function deleteTip(id: string): BoardState {
+  const tip = find(id);
+  const name = uniqueName(tip.path.split('/').pop() ?? `${id}.md`, new Set(store.trash.map((t) => t.name)));
+  const trashed: Trashed = { name, tip, deleted_at: toNaive(new Date()) };
+  return update({
+    tips: store.tips.filter((t) => t.id !== id),
+    trash: [trashed, ...store.trash],
+    undo: pushUndo({ kind: 'delete', id, before: tip, trashName: name }),
+  });
+}
+
+/** Back from the trash; an id already in use gets a unique one. */
+function restoreTrashed(name: string): Tip[] {
+  const item = store.trash.find((t) => t.name === name);
+  if (!item) throw new Error(`nothing called ${name} in the trash`);
+  const id = uniqueName(item.tip.id, new Set(store.tips.map((t) => t.id)));
+  const tip = { ...item.tip, id, path: id === item.tip.id ? item.tip.path : `${id}.md`, sha: `mock-${++stamps}` };
+  store = { ...store, trash: store.trash.filter((t) => t.name !== name) };
+  return [tip, ...store.tips];
+}
+
+/** Revert the newest entry, refusing when the file changed since our write. */
+function undo(): { state: BoardState; undone: UndoKind | null; error?: string } {
+  const entry = store.undo[store.undo.length - 1];
+  if (!entry) return { state: buildState(), undone: null };
+  const rest = store.undo.slice(0, -1);
+  if (entry.kind === 'delete') {
+    if (!store.trash.some((t) => t.name === entry.trashName)) return { state: update({ undo: rest }), undone: null, error: CHANGED_SINCE };
+    const tips = restoreTrashed(entry.trashName ?? '');
+    const back = tips.find((t) => t.id === entry.id);
+    return { state: update({ tips, undo: retarget(rest, entry, back?.sha) }), undone: 'delete' };
+  }
+  const current = store.tips.find((t) => t.id === entry.id);
+  if (!current || current.sha !== entry.written) return { state: update({ undo: rest }), undone: null, error: CHANGED_SINCE };
+  const restored = { ...entry.before, sha: `mock-${++stamps}` };
+  return { state: update({ tips: store.tips.map((t) => (t.id === entry.id ? restored : t)), undo: retarget(rest, entry, restored.sha) }), undone: entry.kind };
 }
 
 /**
- * The mock's `agent::results_rel` (`core/agent.rs`): `agent.results` must be a
- * relative path under `agent/`, without `.`, `..`, a drive, a root or `:`.
- * Returns the cleaned `/`-separated path; throws what the backend refuses.
- * (The backend also requires an existing folder; the mock has no disk.)
+ * As `UndoStack::retarget`: the task is back at the version `undone` was made
+ * over, under a fresh stamp, so the next older entry for it that expected the
+ * old stamp expects the new one.
  */
-export function agentResultsRel(results: string): string {
-  const cleaned = results.trim().replace(/\\/g, '/');
-  const refuse = (): Error => new Error(`refusing results path ${JSON.stringify(results)}: it must stay inside the tips folder`);
-  if (!cleaned) throw new Error('the agent has not recorded a results folder');
-  if (cleaned.startsWith('/') || cleaned.includes(':')) throw refuse();
-  const parts = cleaned.split('/').filter(Boolean);
-  if (parts.length === 0 || parts.some((p) => p === '.' || p === '..')) throw refuse();
-  if (parts.length < 2 || parts[0] !== 'agent') {
-    throw new Error(`refusing results path ${JSON.stringify(results)}: it must be a folder under agent/`);
-  }
-  return parts.join('/');
+function retarget(rest: readonly UndoEntry[], undone: UndoEntry, now: string | undefined): UndoEntry[] {
+  const at = rest.map((e) => e.id).lastIndexOf(undone.id);
+  const older = rest[at];
+  if (!now || !older || older.kind === 'delete' || older.written !== undone.before.sha) return [...rest];
+  return rest.map((e, i) => (i === at ? { ...e, written: now } : e));
 }
 
 function mockWeather(location: string): Weather {
   const hour = new Date().getHours();
-  return {
-    location,
-    temperature_c: 23.4,
-    high_c: 26.1,
-    low_c: 15.7,
-    humidity: 58,
-    wind_kmh: 14,
-    code: 2,
-    is_day: hour >= 6 && hour < 18,
-    fetched_at: toNaive(new Date()),
-  };
+  return { location, temperature_c: 23.4, high_c: 26.1, low_c: 15.7, humidity: 58, wind_kmh: 14, code: 2, is_day: hour >= 6 && hour < 18, fetched_at: toNaive(new Date()) };
+}
+
+function trashList(): TrashItem[] {
+  return store.trash.map((t) => ({ name: t.name, title: t.tip.title, deleted_at: t.deleted_at }));
 }
 
 const handlers: { [K in CommandName]: (args: Parameters<Commands[K]>[0]) => ReturnType<Commands[K]> | Promise<ReturnType<Commands[K]>> } = {
   get_state: () => buildState(),
   sync_now: () => update({ lastSync: toNaive(new Date()) }),
-  mark_done: ({ id }) => update({ tips: replaceTip(id, (t) => complete(t, new Date())) }),
-  reopen: ({ id }) => update({ tips: replaceTip(id, (t) => ({ ...t, status: 'open', done_at: undefined })) }),
+  mark_done: ({ id }) => write(id, 'done', (t) => complete(t, new Date())),
+  reopen: ({ id }) => write(id, 'reopen', (t) => ({ ...t, status: 'open', done_at: undefined })),
   snooze: ({ id, minutes }) => {
     const until = toNaive(new Date(Date.now() + minutes * MINUTE_MS));
-    return update({ tips: replaceTip(id, (t) => ({ ...t, snoozed_until: until, snoozed_until_at: until })) });
+    return write(id, 'snooze', (t) => ({ ...t, snoozed_until: until, snoozed_until_at: until }));
   },
-  // New tips and edits derive `agent_state` like the backend; the other
-  // writes change neither the kind nor the body, so it carries over.
-  create_tip: ({ text }) => update({ tips: [withAgentState(createTip(text, store.tips)), ...store.tips] }),
-  create_tip_full: ({ edit }) => update({ tips: [withAgentState(createTipFull(edit, store.tips)), ...store.tips] }),
+  set_stage: ({ id, stage }) => {
+    if (!['todo', 'doing', 'blocked'].includes(stage)) throw new Error(`unknown stage ${stage}`);
+    return write(id, 'stage', (t) => ({ ...t, stage }));
+  },
+  create_tip: ({ text }) => update({ tips: [createTip(text), ...store.tips] }),
+  create_tip_full: ({ edit }) => update({ tips: [createTipFull(edit), ...store.tips] }),
   fit_window: () => undefined,
-  set_color: ({ id, color }) => update({ tips: replaceTip(id, (t) => ({ ...t, color: color ?? undefined })) }),
-  set_order: ({ id, order }) => update({ tips: replaceTip(id, (t) => ({ ...t, order: order ?? undefined })) }),
-  update_tip: ({ id, base, edit }) => update({ tips: replaceTip(id, (t) => withAgentState(applyEdit(t, base, edit))) }),
-  set_size: ({ id, size }) => update({ tips: replaceTip(id, (t) => ({ ...t, size: size ?? undefined })) }),
-  edit_local: ({ id }) => {
-    const tip = store.tips.find((t) => t.id === id);
-    if (!tip) throw new Error(`no tip with id ${id}`);
-    return `${store.settings.folder}\\${tip.path.replace(/\//g, '\\')}`;
+  set_color: ({ id, color }) => write(id, 'edit', (t) => ({ ...t, color: color ?? undefined })),
+  set_order: ({ id, order }) => write(id, 'edit', (t) => ({ ...t, order: order ?? undefined })),
+  set_pinned: ({ id, pinned }) => write(id, 'pin', (t) => ({ ...t, pinned: pinned || undefined })),
+  check_item: ({ id, base, n, done }) => {
+    checkBase(find(id), base);
+    return write(id, 'check', (t) => ({ ...t, body: setChecklistItem(t.body, n, done) }));
   },
-  reveal_tip: ({ id }) => {
-    if (!store.tips.some((t) => t.id === id)) throw new Error(`no tip with id ${id}`);
+  update_tip: ({ id, base, edit }) => {
+    checkBase(find(id), base);
+    return write(id, 'edit', (t) => ({ ...t, ...editFields(edit) }));
   },
+  set_size: ({ id, size }) => write(id, 'edit', (t) => ({ ...t, size: size ?? undefined })),
+  edit_local: ({ id }) => `${store.settings.folder}\\${find(id).path.replace(/\//g, '\\')}`,
+  reveal_tip: ({ id }) => void find(id),
   open_folder: () => undefined,
-  open_agent_results: ({ id }) => {
-    const tip = store.tips.find((t) => t.id === id);
-    if (!tip) throw new Error(`tip ${id} not found`);
-    if (isQuestion(tip)) throw new Error('a question tip is not an agent task and has no results folder');
-    const results = agentInfo(tip).results;
-    if (!results) throw new Error('the agent has not recorded a results folder for this tip');
-    agentResultsRel(results);
+  pick_folder: () => 'D:\\OneDrive\\Tasks',
+  delete_tip: ({ id }) => deleteTip(id),
+  undo: () => undo(),
+  list_trash: () => trashList(),
+  restore_tip: ({ name }) => update({ tips: restoreTrashed(name) }),
+  empty_trash: () => {
+    const count = store.trash.length;
+    // The undo entries stay, as in the backend: undoing such a delete is then refused with a message.
+    store = { ...store, trash: [] };
+    return count;
   },
-  pick_folder: () => 'D:\\OneDrive\\Tips',
-  delete_tip: ({ id }) => {
-    if (!store.tips.some((t) => t.id === id)) throw new Error(`no tip with id ${id}`);
-    return update({ tips: store.tips.filter((t) => t.id !== id) });
+  dismiss_window_notice: () => {
+    update({ settings: { ...store.settings, window_notice: false } });
+    return store.settings;
   },
   frontend_log: ({ level, message }) => {
     if (level === 'error') console.error(`[mock log] ${message}`);
   },
   save_settings: ({ settings }) => update({ settings: { ...settings } }),
   fetch_image: ({ path }) => (/^(https?:|data:)/i.test(path) ? path : PLACEHOLDER_IMAGE),
-  enrich_tip: ({ id }) => update({ tips: replaceTip(id, (t) => t) }),
+  enrich_tip: ({ id }) => update({ tips: store.tips.map((t) => (t.id === id ? { ...t } : t)) }),
   fetch_weather: async () => {
     const place = store.settings.weather_location.trim();
     if (!place) return null;
@@ -369,10 +273,7 @@ const handlers: { [K in CommandName]: (args: Parameters<Commands[K]>[0]) => Retu
   quit: () => undefined,
 };
 
-export async function mockInvoke<K extends CommandName>(
-  cmd: K,
-  args?: Parameters<Commands[K]>[0],
-): Promise<ReturnType<Commands[K]>> {
+export async function mockInvoke<K extends CommandName>(cmd: K, args?: Parameters<Commands[K]>[0]): Promise<ReturnType<Commands[K]>> {
   const handler = handlers[cmd] as (a: unknown) => ReturnType<Commands[K]> | Promise<ReturnType<Commands[K]>>;
   return handler(args);
 }

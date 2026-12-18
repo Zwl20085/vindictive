@@ -1,8 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { toNaive } from '../lib/time';
-import type { Tip, TipEdit } from '../types';
-import { withAgentState } from '../lib/agent';
-import { agentResultsRel, mockInvoke, nextOccurrence, parseCaptureText } from './backend';
+import type { TipEdit } from '../types';
+import { mockInvoke, nextOccurrence, parseCaptureText, resetMock } from './backend';
 
 const now = new Date(2026, 9, 14, 12, 0, 0); // Wed 14 Oct 2026
 
@@ -22,6 +21,11 @@ describe('mock capture parsing', () => {
   it('a bare date is the end of that day; full-width markers count', () => {
     const tip = parseCaptureText('Submit ＠2026-11-02 ！low', now);
     expect(tip).toMatchObject({ title: 'Submit', priority: 'low', due: '2026-11-02', due_at: '2026-11-02T23:59:00' });
+  });
+  it('keeps the repeat of a plain-word line, as the app does', () => {
+    const tip = parseCaptureText('Standup every weekday at 9:30', now);
+    expect(tip).toMatchObject({ title: 'Standup', repeat: 'weekdays at 09:30', due: '2026-10-15 09:30' });
+    expect(parseCaptureText('pay rent friday 5pm', now).repeat).toBeUndefined();
   });
   it('keeps unknown @words in the title and needs a title', () => {
     expect(parseCaptureText('ping @alice', now).title).toBe('ping @alice');
@@ -152,202 +156,121 @@ describe('mock sample data', () => {
   });
 });
 
-describe('mock agent tips', () => {
-  const ID = 'agent-survey-hairpin';
-  const agentTip = async (): Promise<Tip> => {
-    const tip = (await mockInvoke('get_state')).tips.find((t) => t.id === ID);
-    if (!tip) throw new Error('no sample agent tip');
-    return tip;
+describe('mock pin and checklist', () => {
+  it('a pinned tip sorts right after the next one; unpinning drops the key', async () => {
+    const state = await mockInvoke('get_state');
+    const open = state.tips.filter((t) => t.status === 'open');
+    const last = open[open.length - 1];
+    if (!last) throw new Error('no open tips in the sample');
+    const pinned = await mockInvoke('set_pinned', { id: last.id, pinned: true });
+    expect(pinned.tips[0]?.id).toBe(pinned.next_up);
+    const firstUnpinned = pinned.tips.findIndex((t, i) => i > 0 && !t.pinned);
+    const at = pinned.tips.findIndex((t) => t.id === last.id);
+    expect(pinned.tips[at]?.pinned).toBe(true);
+    expect(at).toBeLessThan(firstUnpinned);
+    const unpinned = await mockInvoke('set_pinned', { id: last.id, pinned: false });
+    expect(unpinned.tips.find((t) => t.id === last.id)?.pinned).toBeUndefined();
+  });
+
+  it('check_item ticks one item and refuses a stale view', async () => {
+    const created = await mockInvoke('create_tip_full', {
+      edit: { title: 'Checklist mock', kind: 'task', priority: 'normal', body: '- [ ] a\n- [ ] b\n', due: null, location: null, repeat: null, color: null, size: null, remind: [], tags: [], links: [], images: [], highlight: [] } as TipEdit,
+    });
+    const tip = created.tips.find((t) => t.title === 'Checklist mock');
+    if (!tip) throw new Error('not created');
+    const after = await mockInvoke('check_item', { id: tip.id, base: tip.sha ?? null, n: 2, done: true });
+    expect(after.tips.find((t) => t.id === tip.id)?.body).toBe('- [ ] a\n- [x] b\n');
+    await expect(mockInvoke('check_item', { id: tip.id, base: tip.sha ?? null, n: 1, done: true })).rejects.toThrow(/changed on disk/);
+  });
+});
+
+describe('mock 0.8 contract: stage, trash, undo', () => {
+  const first = async (): Promise<string> => {
+    const state = await mockInvoke('get_state');
+    const tip = state.tips.find((t) => t.status === 'open' && !t.repeat);
+    if (!tip) throw new Error('no open tip');
+    return tip.id;
   };
-  /** The full Edit form for `tip`, every field as the file has it. */
-  const formOf = (tip: Tip): TipEdit => ({
-    title: tip.title,
-    kind: tip.kind,
-    priority: tip.priority,
-    due: tip.due ?? null,
-    location: tip.location ?? null,
-    tags: tip.tags ?? [],
-    remind: tip.remind ?? [],
-    repeat: tip.repeat ?? null,
-    links: tip.links ?? [],
-    images: tip.images ?? [],
-    color: tip.color ?? null,
-    size: tip.size ?? null,
-    highlight: tip.highlight ?? [],
-    body: tip.body,
+
+  it('every tip has a stage; set_stage moves it and is undoable', async () => {
+    resetMock();
+    const start = await mockInvoke('get_state');
+    expect(start.can_undo).toBe(false);
+    expect(start.tips.every((t) => ['todo', 'doing', 'blocked'].includes(t.stage))).toBe(true);
+    const id = await first();
+    const moved = await mockInvoke('set_stage', { id, stage: 'blocked' });
+    expect(moved.tips.find((t) => t.id === id)?.stage).toBe('blocked');
+    expect(moved.can_undo).toBe(true);
+    const undone = await mockInvoke('undo');
+    expect(undone.undone).toBe('stage');
+    expect(undone.state.tips.find((t) => t.id === id)?.stage).not.toBe('blocked');
+    await expect(mockInvoke('set_stage', { id, stage: 'later' as never })).rejects.toThrow(/stage/);
   });
 
-  it('the sample is finished: its stored hash is the hash of its body', async () => {
-    const tip = await agentTip();
-    expect(tip.agent_state).toBe('done');
-    expect(withAgentState(tip).agent_state).toBe('done');
+  it('done keeps the stage for a later reopen; undo reopens', async () => {
+    resetMock();
+    const id = await first();
+    await mockInvoke('set_stage', { id, stage: 'doing' });
+    const done = await mockInvoke('mark_done', { id });
+    expect(done.tips.find((t) => t.id === id)).toMatchObject({ status: 'done', stage: 'doing' });
+    const back = await mockInvoke('undo');
+    expect(back.undone).toBe('done');
+    expect(back.state.tips.find((t) => t.id === id)?.status).toBe('open');
   });
 
-  it('every board write keeps the agent map; only a body edit re-queues', async () => {
-    const original = await agentTip();
-    const map = original.agent;
-    const check = async (what: string, want: Tip['agent_state']) => {
-      const tip = await agentTip();
-      expect(tip.agent, what).toEqual(map);
-      expect(tip.agent_state, what).toBe(want);
-    };
-    await mockInvoke('set_color', { id: ID, color: '#4A3B6B' });
-    await check('set_color', 'done');
-    await mockInvoke('set_size', { id: ID, size: 'wide' });
-    await check('set_size', 'done');
-    await mockInvoke('set_order', { id: ID, order: 1.5 });
-    await check('set_order', 'done');
-    await mockInvoke('snooze', { id: ID, minutes: 60 });
-    await check('snooze', 'done');
-    await mockInvoke('enrich_tip', { id: ID });
-    await check('enrich_tip', 'done');
-    let tip = await agentTip();
-    await mockInvoke('update_tip', { id: ID, base: tip.sha ?? null, edit: formOf(tip) });
-    await check('update_tip unchanged', 'done');
-    tip = await agentTip();
-    const changed = { ...formOf(tip), title: 'Renamed', priority: 'high' as const, tags: ['lit'], due: '2026-11-21 17:00', remind: ['-1d'], color: '#123456', size: 'sm', highlight: ['hairpin'] };
-    await mockInvoke('update_tip', { id: ID, base: tip.sha ?? null, edit: changed });
-    await check('update_tip all fields', 'done');
-    tip = await agentTip();
-    await mockInvoke('update_tip', { id: ID, base: tip.sha ?? null, edit: { ...formOf(tip), body: `${tip.body}\nAlso 2019, please.\n` } });
-    await check('update_tip body', 'queued');
-    tip = await agentTip();
-    await mockInvoke('update_tip', { id: ID, base: tip.sha ?? null, edit: { ...formOf(tip), kind: 'task' } });
-    await check('update_tip kind task', undefined);
-    await mockInvoke('mark_done', { id: ID });
-    await check('mark_done', undefined);
-    await mockInvoke('reopen', { id: ID });
-    await check('reopen', undefined);
+  it('delete moves to the trash; undo and restore bring it back; empty_trash clears it', async () => {
+    resetMock();
+    const id = await first();
+    const gone = await mockInvoke('delete_tip', { id });
+    expect(gone.tips.some((t) => t.id === id)).toBe(false);
+    const trash = await mockInvoke('list_trash');
+    expect(trash[0]).toMatchObject({ name: `${id}.md` });
+    const undone = await mockInvoke('undo');
+    expect(undone.undone).toBe('delete');
+    expect(undone.state.tips.some((t) => t.id === id)).toBe(true);
+    expect(await mockInvoke('list_trash')).toEqual([]);
+    await mockInvoke('delete_tip', { id });
+    const restored = await mockInvoke('restore_tip', { name: `${id}.md` });
+    expect(restored.tips.some((t) => t.id === id)).toBe(true);
+    await mockInvoke('delete_tip', { id });
+    expect(await mockInvoke('empty_trash')).toBe(1);
+    expect(await mockInvoke('list_trash')).toEqual([]);
+    await expect(mockInvoke('restore_tip', { name: 'nope.md' })).rejects.toThrow(/trash/);
   });
 
-  it('new agent tips from the form or quick capture are new tasks', async () => {
-    const full = await mockInvoke('create_tip_full', { edit: { ...emptyForm(), title: 'Agent task', kind: 'agent', body: 'Find three papers.' } });
-    const made = full.tips.find((t) => t.title === 'Agent task');
-    expect(made).toMatchObject({ kind: 'agent', body: 'Find three papers.', agent_state: 'queued' });
-    expect(made?.agent).toBeUndefined();
-    const blank = await mockInvoke('create_tip_full', { edit: { ...emptyForm(), title: 'Blank agent task', kind: 'agent' } });
-    expect(blank.tips.find((t) => t.title === 'Blank agent task')?.body).toBe('');
-    const captured = await mockInvoke('create_tip', { text: 'Captured agent task >agent' });
-    const cap = captured.tips.find((t) => t.title === 'Captured agent task');
-    expect(cap).toMatchObject({ kind: 'agent', agent_state: 'queued' });
-    expect(cap?.agent).toBeUndefined();
-  });
-});
-
-function emptyForm(): TipEdit {
-  return { title: '', kind: 'task', priority: 'normal', due: null, location: null, tags: [], remind: [], repeat: null, links: [], images: [], color: null, size: null, highlight: [], body: '' };
-}
-
-describe('mock open_agent_results', () => {
-  it('opens only a results folder under agent/, like the backend', async () => {
-    await expect(mockInvoke('open_agent_results', { id: 'agent-survey-hairpin' })).resolves.toBeUndefined();
-    const made = await mockInvoke('create_tip_full', { edit: { ...emptyForm(), title: 'No results yet', kind: 'agent' } });
-    const id = made.tips.find((t) => t.title === 'No results yet')?.id ?? '';
-    await expect(mockInvoke('open_agent_results', { id })).rejects.toThrow(/has not recorded a results folder/);
-    await expect(mockInvoke('open_agent_results', { id: 'missing' })).rejects.toThrow(/not found/);
+  it('undoes the newest entry first; an empty stack undoes nothing', async () => {
+    resetMock();
+    const id = await first();
+    const pinned = await mockInvoke('set_pinned', { id, pinned: true });
+    const sha = pinned.tips.find((t) => t.id === id)?.sha ?? null;
+    await mockInvoke('check_item', { id, base: sha, n: 1, done: true }).catch(() => undefined);
+    await mockInvoke('set_color', { id, color: '#123456' });
+    const first1 = await mockInvoke('undo');
+    expect(first1.undone).toBe('edit');
+    resetMock();
+    const empty = await mockInvoke('undo');
+    expect(empty).toMatchObject({ undone: null });
+    expect(empty.error).toBeUndefined();
   });
 
-  it('applies the backend path rule', () => {
-    expect(agentResultsRel('agent/survey/')).toBe('agent/survey');
-    expect(agentResultsRel(' agent\\survey\\deep ')).toBe('agent/survey/deep');
-    for (const outside of ['agent', 'agent/', 'survey/', 'figures/x', 'Agent/x', 'x/agent/y']) {
-      expect(() => agentResultsRel(outside), outside).toThrow(/under agent\//);
-    }
-    for (const bad of ['', '  ', '/', '/etc/passwd', '\\\\server\\share', 'C:\\Windows', 'C:agent', 'agent/../../x', '..', './agent', 'agent/./x', 'agent/x:stream']) {
-      expect(() => agentResultsRel(bad), bad).toThrow();
-    }
-  });
-});
-
-describe('mock question tips', () => {
-  const form = (patch: Partial<TipEdit> = {}): TipEdit => ({
-    title: 'Which mesh density?',
-    kind: 'agent',
-    priority: 'normal',
-    due: null,
-    location: null,
-    tags: [],
-    remind: [],
-    repeat: null,
-    links: [],
-    images: [],
-    color: null,
-    size: null,
-    highlight: [],
-    body: '## 1. Mesh\n\n- [x] fine\n\nAnswer: fine\n',
-    ...patch,
+  it('undo of an entry whose file changed elsewhere reports an error', async () => {
+    resetMock();
+    const id = await first();
+    await mockInvoke('set_pinned', { id, pinned: true });
+    await mockInvoke('delete_tip', { id });
+    await mockInvoke('empty_trash');
+    // The delete entry was dropped with the trash; the pin entry now points at a missing file.
+    const result = await mockInvoke('undo');
+    expect(result.undone).toBeNull();
+    expect(result.error).toMatch(/changed/);
   });
 
-  it('the sample board has a question tip in questions/', async () => {
+  it('settings carry window mode, the one-time notice and density', async () => {
+    resetMock();
     const state = await mockInvoke('get_state');
-    const question = state.tips.find((t) => t.path.startsWith('questions/'));
-    expect(question?.id).toBe(question?.path.replace(/\.md$/, ''));
-    expect(question?.agent_state).toBeUndefined();
-  });
-
-  it('edits and Done keep the question in questions/, never as an agent task', async () => {
-    const state = await mockInvoke('get_state');
-    const question = state.tips.find((t) => t.path.startsWith('questions/'));
-    if (!question) throw new Error('no sample question');
-    const edited = await mockInvoke('update_tip', { id: question.id, base: question.sha ?? null, edit: form() });
-    const after = edited.tips.find((t) => t.id === question.id);
-    expect(after?.path).toBe(question.path);
-    expect(after?.kind).toBe('agent');
-    expect(after?.agent_state).toBeUndefined();
-    await expect(mockInvoke('open_agent_results', { id: question.id })).rejects.toThrow(/question/);
-    // Kind agent does not make a question an agent task: the title is still needed.
-    const now2 = (await mockInvoke('get_state')).tips.find((t) => t.id === question.id);
-    await expect(mockInvoke('update_tip', { id: question.id, base: now2?.sha ?? null, edit: form({ title: ' ' }) })).rejects.toThrow(/needs a title/);
-    const done = await mockInvoke('mark_done', { id: question.id });
-    expect(done.tips.find((t) => t.id === question.id)).toMatchObject({ status: 'done', path: question.path });
-  });
-
-  it('new tips always go to the main folder', async () => {
-    const quick = await mockInvoke('create_tip', { text: 'Quick one' });
-    const full = await mockInvoke('create_tip_full', { edit: form({ title: 'Full one', kind: 'note' }) });
-    for (const t of [quick.tips.find((x) => x.title === 'Quick one'), full.tips.find((x) => x.title === 'Full one')]) {
-      expect(t?.path).toMatch(/^[^/]+\.md$/);
-      expect(t?.id).not.toContain('/');
-    }
-  });
-});
-
-describe('mock agent tips need only the prompt', () => {
-  const agentForm = (patch: Partial<TipEdit> = {}): TipEdit => ({
-    title: '',
-    kind: 'agent',
-    priority: 'normal',
-    due: null,
-    location: null,
-    tags: [],
-    remind: [],
-    repeat: null,
-    links: [],
-    images: [],
-    color: null,
-    size: null,
-    highlight: [],
-    body: '## Survey **hairpin** AC loss\n\nFind three recent papers.\n',
-    ...patch,
-  });
-
-  it('quick capture >agent puts the whole text in the body and derives the title', async () => {
-    const text = 'Survey hairpin AC loss papers from 2020 on, with a table of measured vs. FE results #lit >agent';
-    const state = await mockInvoke('create_tip', { text });
-    const made = state.tips.find((t) => t.tags?.includes('lit') && t.kind === 'agent');
-    expect(made?.title).toBe('Survey hairpin AC loss papers from 2020 on, with a table of…');
-    expect(made?.body).toBe('Survey hairpin AC loss papers from 2020 on, with a table of measured vs. FE results\n');
-    expect(made?.agent_state).toBe('queued');
-    expect(parseCaptureText('>agent Find three papers', now)).toMatchObject({ title: 'Find three papers', body: 'Find three papers\n' });
-    // Other kinds: unchanged, the text is the title.
-    expect(parseCaptureText('Buy coolant', now)).toMatchObject({ title: 'Buy coolant', body: '' });
-  });
-
-  it('the form with an empty title derives it; the body stays as typed', async () => {
-    const state = await mockInvoke('create_tip_full', { edit: agentForm() });
-    const made = state.tips.find((t) => t.title === 'Survey hairpin AC loss');
-    expect(made?.body).toBe('## Survey **hairpin** AC loss\n\nFind three recent papers.\n');
-    await expect(mockInvoke('create_tip_full', { edit: agentForm({ body: ' ' }) })).rejects.toThrow(/prompt/);
-    await expect(mockInvoke('create_tip_full', { edit: agentForm({ kind: 'note' }) })).rejects.toThrow(/title/);
+    expect(state.settings).toMatchObject({ window_mode: 'app', density: 'comfortable' });
+    await mockInvoke('save_settings', { settings: { ...state.settings, window_notice: true } });
+    const settings = await mockInvoke('dismiss_window_notice');
+    expect(settings.window_notice).toBe(false);
   });
 });

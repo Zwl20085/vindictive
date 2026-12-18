@@ -6,7 +6,7 @@ is optional. Unknown keys are preserved when the app writes the file back.
 ```markdown
 ---
 title: Submit ECCE camera-ready
-kind: deadline            # task | deadline | note | reading | event | agent
+kind: deadline            # task | deadline | note | reading | event
 priority: high            # low | normal | high
 status: open              # open | done
 due: 2026-10-15           # date → 23:59, or "2026-10-15 17:00"
@@ -25,6 +25,8 @@ color: "#FF0097"                 # optional tile colour override
 size: md                         # optional tile size override: sm | md | wide
 highlight: [camera-ready, ORCID] # words or phrases to mark on the tile and in the body
 order: 2.5                       # optional manual position, written by drag and drop
+pinned: true                     # optional: right after the next tile; omitted when false
+stage: doing                     # optional board column: todo | doing | blocked; omitted when todo
 arxiv: '2401.12345'              # quoted, see below; or
 doi: 10.1109/TIE.2024.1234567
 ---
@@ -55,6 +57,65 @@ does not parse, a `repeat` rule it does not understand, or an unquoted arXiv
 id, are collected as a `warnings` list and shown in the tile's detail view.
 The tip still loads with the bad value ignored. Warnings are derived on every
 read and never written to the file; fix the frontmatter and they disappear.
+
+## Files from 0.6.x agent tips
+
+Boards 0.6.0 and 0.6.1 had a `kind: agent` and an `agent:` map written by an
+external runner. Both are gone. Such a file still loads, as a `task`; when the
+board next writes it, `kind` is written as `task`, and the `agent:` map is kept
+like any other unknown key. Files in a `questions/` subfolder are not read.
+
+## Pinned tips
+
+`pinned: true` puts a tile right after the next tile, ahead of the rest. A
+manual `order` still wins, and pinning never changes which tile is next.
+`true` and `false` are read in any case; an empty value means false; any
+other value is an error shown on the board, never read as "unpinned". The
+key is written only while the tip is pinned, so files without it are left
+byte for byte as they were.
+
+## Stage (board column)
+
+`stage` is the column a task sits in on the Board view: `todo`, `doing` or
+`blocked`. No `stage`, or an empty one, means `todo`. Case and spaces are
+forgiven (`stage: Doing`); any other value, such as `done`, is an error shown
+on the board. The key is written only when it is not `todo`, so files that
+never used it are left byte for byte as they were.
+
+Done is not a stage: it is `status: done`. Completing a task keeps its
+`stage`, so reopening it puts it back in the column it came from. A
+recurring task that rolls forward to its next date goes back to `todo`
+(the key is removed).
+
+## The trash (`.trash/`)
+
+Deleting a task in the app or with `vindictive-cli delete` does not erase
+its file. The file is moved, unchanged, into a `.trash` folder inside the
+tips folder, and a small text file `<name>.deleted` is written next to it:
+
+```text
+deleted_at: 2026-12-18T10:00:00
+original: 2026-10-01-camera-ready.md
+```
+
+`deleted_at` is the local time of the delete. `original` is the file's name
+in the tips folder; it differs from the name in the trash only when a file
+of the same name was already there (the second one becomes `name-2.md`).
+Lines the app does not know are ignored.
+
+- The folder scan only reads `*.md` files directly in the tips folder, so
+  nothing in `.trash/` is ever shown as a task, by the app or the CLI.
+- The trash is inside the tips folder on purpose: OneDrive carries it to
+  your other machines too.
+- Restoring (Undo, the trash list, or `vindictive-cli restore NAME`) moves
+  the file back byte for byte under its original name, or under the next
+  free name (`name-2.md`) if that one is taken by then.
+- Entries are removed for good 30 days after their `deleted_at`, checked when
+  the app starts and once a day. The file's own modified time is not used: a
+  move keeps the time from before the delete. A trashed file whose sidecar
+  is missing is kept until the trash is emptied.
+- Emptying the trash (Settings, or `vindictive-cli trash --empty`) deletes
+  everything in `.trash/` at once.
 
 ## Tile colour and size
 
@@ -114,16 +175,15 @@ paper:
 
 A tip created from the capture bar or the "+" tile starts as a template:
 the keys you typed, a commented reference of every optional key, and an
-example body (checklist, figure, links); an agent tip gets no example
-body: the captured text is its body (see *Agent tips*). Edit or delete what you do not need. The comments last until the app rewrites the file (Done, snooze, or
+example body (checklist, figure, links). Edit or delete what you do not
+need. The comments last until the app rewrites the file (Done, snooze, or
 when the file is modified); by then they have done their job.
 
 A tip created with the full new-tip form gets no commented reference (the
 form already shows every key). Its body is what you typed, or, if you left
 it blank, a short skeleton for its kind: a checklist line for a task,
 "What is due" and a checklist for a deadline, "Why read it / Key claims /
-Notes" for reading, "Agenda / Notes" for an event, and nothing for a note
-or an agent tip.
+Notes" for reading, "Agenda / Notes" for an event, and nothing for a note.
 
 ## Keys the app writes
 
@@ -134,9 +194,11 @@ or an agent tip.
 | `snoozed_until` | you press **Snooze**                                      |
 | `paper`         | arXiv / Crossref metadata was fetched                     |
 | `created`       | the tip was made with quick capture or the new-tip form   |
-| `agent`         | never: only the agent runner writes it, see *Agent tips*  |
 | `color`, `size` | you pick a swatch or size in the tile's detail view       |
 | `order`         | you drag a tile to a new place on the board               |
+| `pinned`        | you pin a tile (`true`); unpinning removes the key        |
+| `stage`         | you move a task to another board column; `todo` removes the key; a recurring Done removes it |
+| body `- [ ]`    | you tick a checklist item in the detail view or with `vindictive-cli check`: only that one character changes |
 
 ## Quick-capture syntax
 
@@ -150,200 +212,96 @@ Check coil temperature after run 3 #lab !high @tomorrow 09:30 ^"Lab 302"
 | `!high` `!low` | priority                                             |
 | `@today` `@tomorrow` `@nextweek` `@2026-10-15` | due date, optional `HH:MM` after it |
 | `^location`    | location, quote for spaces                           |
-| `>kind`        | `>task` `>deadline` `>note` `>reading` `>event` `>agent` |
+| `>kind`        | `>task` `>deadline` `>note` `>reading` `>event`      |
 | arXiv id / URL, DOI | becomes a reading tip and fetches metadata      |
+| `p1` `p2` `p3`, `!!` | priority high / normal / low; `!!` is high     |
 
-## Agent tips
+### Plain words
 
-A tip with `kind: agent` is a task for an AI agent. Write the task as the
-title and the body; that is all. A separate runner (Claude Graph) scans the
-tips folder, runs one agent session per task and writes the outcome back
-into the same file. The contract between the two apps is
-[AGENT-PROTOCOL.md](AGENT-PROTOCOL.md); this section is the board's side.
+Beside the markers, the line understands dates, times and repeats written
+as words, in English and Chinese:
 
-```markdown
----
-title: Survey hairpin AC loss papers
-kind: agent
-agent:                      # written by the runner only, never by the board
-  v: 1
-  state: done               # running | done | question | failed
-  hash: sha256:d7e5fb1c...  # hash of the body when the runner wrote
-  host: DESKTOP-ABC
-  run: 20261109-193100-ab12
-  at: 2026-11-09T19:31:00
-  results: agent/agent-survey-example/   # relative to the tips folder
----
-
-Survey recent papers on AC copper loss in hairpin windings.
-
-<!-- agent:begin 2026-11-09T07:31:00 question -->
-## ❓ Questions · 2026-11-09 07:31
-1. Which year range should the survey cover?
-<!-- agent:end -->
-
-2020 onwards.
+```
+pay rent friday 5pm p1          Call mom tomorrow at 9am       Buy gifts dec 24
+Standup every weekday at 9:30   Renew visa in 2 weeks          Hike this weekend
+明天下午3点开会                  下周五 答辩                     每周一 例会
 ```
 
-- **The `agent` map is read-only for the board.** Every board action (the
-  Edit form, Done, reopen, snooze, colour, size, drag, fetching paper
-  metadata) keeps it, including sub-keys the board does not know. Its values
-  and key order are kept, nulls and empty values included; the quoting style
-  is not (the board rewrites the frontmatter as for every other key). The Edit
-  form has no field for it. Changing the kind away from `agent` keeps the
-  map too (the tip just stops showing a badge); change it back and the
-  badge returns. A malformed value (not a map, wrong types) does not
-  make the tip unreadable; it is kept as written and the tip shows as waiting.
-- **The badge** on the tile is derived, never stored:
+| Kind     | English                                                        | Chinese |
+| -------- | -------------------------------------------------------------- | ------- |
+| day      | `today` `tomorrow` `tonight` (20:00), `monday`…`sunday` and `mon`…`sun`, `next friday`, `this friday`, `next week`, `this weekend`, `next weekend`, `in 3 days`, `in 2 weeks`, `dec 24`, `24 dec`, `dec 24 2027`, `12/24`, `2026-12-24` | `今天` `明天` `后天` `大后天` `今晚` (20:00), `周一`…`周日` / `星期一`…`星期日` / `礼拜X`, `下周X`, `下周`, `这周末` / `周末`, `下周末`, `3天后`, `两周后`, `12月24日`, `2027年1月5日` |
+| time     | `5pm` `5:30pm` `5 pm` `17:00` `9:30`, `at 5`, `noon` `midnight` | `上午` `下午` `晚上` `中午` `早上` `凌晨` + `3点` / `3点半` / `3点15分` / `三点` / `3:30`; `15点`, `15:30` |
+| priority | `p1` `p2` `p3` `!!`                                            |         |
+| repeat   | `every day`, `every weekday`, `every monday`, `every month on the 15th`, `every year on mar 15` | `每天`, `每个工作日`, `每周一`, `每月15号`, `每年3月15日` |
 
-  | Badge | State | When |
-  | ----- | ----- | ---- |
-  | 🕓 | waiting | never handled, or you changed the body since the runner wrote |
-  | ⚙ | running | the runner claimed it |
-  | ⭐ | finished | the runner left a result and the body is unchanged since |
-  | ❓ | question | the agent asked something; answer by typing in the body |
-  | ⚠ | failed | the run failed; edit the body to try again |
+What the words mean:
 
-  A tip with a question is shown at least `md` size unless you set a size.
-  `agent.v` above 1 (a newer protocol) shows as a plain agent tip with no badge.
-- **Answer or ask for more** by typing anywhere in the body, normally below
-  the last block. The body hash changes, the tile turns 🕓 and the runner
-  picks it up on its next scan. Changing the title, colour, size or order
-  does not re-run it.
-- **Blocks** between `<!-- agent:begin ... -->` and `<!-- agent:end -->`
-  are the runner's rounds. The comment lines are not shown in the detail view.
-- **Results**: the detail view shows the state, host and time, and an
-  **Open results** button when `agent.results` is set. The path must be
-  an existing folder under `agent/` in the tips folder (relative, no `..`);
-  anything else, including a file, is refused.
-  The results subfolder is not a tip: the board only lists `*.md` directly in
-  the tips folder and in `questions/` (see *Question tips*).
-- **Toasts**: when a scan sees an agent tip turn ⭐ or ❓ (written by the
-  runner, possibly on another PC), the board raises a toast, gated by the
-  same "Toast when a new tip arrives" setting. Not on the first scan after
-  start.
-- **Retire** a task by marking it Done; the runner skips done tips.
-- **Stuck at ⚙** because the machine that claimed it is gone: open the file
-  in a text editor and delete the `agent:` lines; the tip is then a new task.
-- **Do not share the tips folder for writing** with anyone else: whoever can
-  write a `kind: agent` tip there gets an agent session on the runner's machine.
-- A new agent tip, from the capture bar (`>agent`) or the new-tip form, has
-  no `agent` map and no example body or skeleton: the body is the agent's
-  prompt, so it holds only what you typed.
-- **Only the prompt is needed.** In the new-tip form (and the Edit form),
-  choosing the kind *Agent* puts one large **Prompt** field right after kind
-  and priority, with the hint that Claude Graph runs it at its next scan and
-  writes the result back into the tip. The title becomes optional. Due date,
-  time, location, tags, reminders, repeat, links and figures mean nothing to
-  the runner, so they are folded away; **Show all fields** brings them
-  back. A field that holds a value is never folded, so nothing is saved
-  unseen, and switching the kind away and back keeps everything typed.
-  Priority, colour, size and highlight words stay: they shape the tile.
-- **Derived title.** With the title left empty, it is taken from the
-  prompt: the first line with text, skipping horizontal rules, whole HTML
-  comments (also multi-line) and whole runner blocks (`<!-- agent:begin -->`
-  to `<!-- agent:end -->`), so it never comes from a comment or a runner
-  heading. Markdown markers are removed (`#`, `>`, `-`/`*`/`+` and
-  `1.`-style list markers with ASCII digits, task boxes, `**`, `__`, `~~`,
-  backticks; links and images keep their text) and a BOM is ignored. Longer
-  than 60 characters, it is cut at a word boundary (or at 60), never in the
-  middle of an accented letter or emoji, and `…` is added. A title you type
-  wins. The
-  body is the prompt exactly as typed; nothing is added to it.
-- **Quick capture** `>agent <text>`: the text (without the `#tag`, `!high`,
-  `@date` and other tokens, which apply as usual) becomes the whole body,
-  and the title is derived from it as above. A short prompt is therefore
-  both the title and the body; the runner gives the agent the title and
-  the body, so the agent sees it twice, which is harmless. In the add bar,
-  Ctrl+Enter opens the form with the text in the Prompt field.
+- A weekday is the next day with that name, **today included** (`friday` on
+  a Friday is today). `next friday` is the Friday of the following week
+  (weeks run Monday to Sunday); `next week` is that week's Monday. `this
+  weekend` is this week's Saturday, or today on a Sunday. Note that the
+  marker `@nextweek` keeps its old meaning, seven days from today.
+- A month and day without a year is the first such date from today on, so
+  late in December `jan 5` is next year's; `feb 29` waits for a leap year;
+  an impossible day (`feb 30`) is not a date.
+- A date without a time is due at 23:59, as before. A time without a date
+  is today, or tomorrow if that time has already passed (the current
+  minute counts as passed). `tonight` is today at 20:00 unless a time is
+  also given.
+- After `at`, a one-digit hour from 1 to 7 with no am/pm is the afternoon:
+  `at 5` is 17:00, `at 5:30` is 17:30. Written `05:30` or `5:30am` it is
+  morning, and a clock time with no `at` reads as a 24-hour clock (`9:30`
+  is 09:30). `12am` is 00:00, `12pm` is 12:00.
+- A repeat is written to `repeat` in the grammar above (`every monday` →
+  `weekly on mon`, `每月15号` → `monthly on 15`), with a time if one is
+  given (`weekly on mon at 08:00`). With no date, the tip is due at the
+  rule's first occurrence after now.
 
-  ```markdown
-  ---
-  title: Survey hairpin AC loss papers from 2020 on, with a table of…
-  kind: agent
-  priority: high
-  status: open
-  tags:
-  - lit
-  created: 2026-11-10 09:30
-  # ---- optional keys (remove the # to use one) ----
-  # due: 2026-10-15 17:00            # a bare date means 23:59
-  # ... (the other commented keys)
-  ---
+### When a word is not read
 
-  Survey hairpin AC loss papers from 2020 on, with a table of measured vs. FE results
-  ```
+The line never guesses. A word that could be read two ways stays in the
+title, and you can remove a wrong chip or quote the word.
 
-  from `Survey hairpin AC loss papers from 2020 on, with a table of
-  measured vs. FE results #lit !high >agent`.
+1. **Strong and weak phrases.** These are read anywhere in the line:
+   `today`, `tomorrow`, `tonight`, ISO dates (`2026-12-24`), clock times
+   (`17:00`, `9:30`, `5pm`, `5 pm`, `at 5:30`), and every Chinese phrase.
+   Everything else (weekday names, `next …`, `this …`, `in N days`, month
+   names with a day, `12/24`, `at 5`, `noon`, `midnight`, and English
+   `every …` repeats) is read **only at the end of the line**: as a run of
+   phrases that the line ends with, ignoring markers such as `#tag` or
+   `!high` after them. So `pay rent friday 5pm #home` is due Friday 17:00,
+   while `monday blues article`, `every day review` and `results in 3 days
+   of data` keep their words.
+2. **Words that are also ordinary words** need more than their spelling:
+   `may` (and every month name) only with a day number (`may 3`, never
+   `may need to call Sam`); `sat`, `sun` and `wed` only right after `on`
+   or `by` (`call Sam on sat`), or as `next sat`, `this sat`, `every sat`
+   (`sat with the team`, `watch the sun` stay). A numeric date `a/b` is
+   read only when one number is above 12, so it has a single reading
+   (`12/24` and `24/12` are Dec 24; `3/4` stays).
+3. **Chinese** is found inside a run of text, since it has no spaces. A
+   phrase is not read when the character before it makes it the end of
+   another word: `说明天气` (说明), `如今天`, `然后天`; a weekday after a
+   number or `每` / `上` / `这` / `本` / `下` / `个` (`一周一次`, `上周一`),
+   or followed by `次` / `遍` / `回` / `趟` / `共` / `个` (`每周一次`). A
+   bare hour `3点` is not read (03:00, 15:00, or "three points"): write
+   `下午3点`, `15点` or `15:00`.
+4. **Quotes and backslash.** Text in quotes is never read as a date, time,
+   priority or repeat, and the quote marks are dropped from the title
+   (`Read "Tomorrow never dies" tonight`). A leading backslash keeps one
+   word as written, markers included: `\tomorrow`, `\#hashtag`, `\p1`.
+5. **The last one wins.** If the line has several dates, the last one is
+   the day; if several times, the last one is the time; the same for
+   priority, location and kind. `@tomorrow call mom friday` is due Friday.
+   Every recognised phrase leaves the title, including the ones that lost.
+6. **Tidy title.** What remains, single-spaced, is the title. An `at`,
+   `on` or `by` directly before a removed English phrase goes with it
+   (`Meet Sam at 17:00 about budget` → `Meet Sam about budget`). Before a
+   marker or a Chinese phrase it stays, as it always has.
 
-## Question tips
-
-A Claude session that needs decisions from you writes them as a tip in the
-`questions/` subfolder of the tips folder; you answer from any device. The
-board reads `*.md` files directly in `questions/` (one level: deeper
-folders are not read; hidden, `~` and temp files are skipped as in the main
-folder) and shows them with a ❓ badge, `md` size by default while open
-(a `size:` in the file wins). The
-strip menu's **Questions only** shows just them, until you pick it again.
-
-- **It is a normal tip.** Same frontmatter, same body; only where the file
-  lives makes it a question. Nothing is written into the file to mark it.
-- **Answer** by editing the text, in the Edit form or your editor: change
-  `- [ ]` to `- [x]` for the option you pick, or type after `Answer:`;
-  then press **Done**. The checkboxes in the detail view are only a
-  display and cannot be clicked. Every board action saves back into
-  `questions/`.
-- **Never an agent task.** `kind: agent` there shows as a plain question,
-  with no agent state, toast or results button, and the Edit form shows it
-  like any tip (no Prompt layout, title required; the kind is kept as
-  written): the runner only scans the top level. To hand a question to the agent, move the file to the top
-  level.
-- **Identity.** Its id is `questions/<file name without .md>`, so
-  `questions/plan.md` and `plan.md` are two different tips. OneDrive
-  conflict copies in `questions/` are flagged against the original in
-  `questions/`, as in the main folder.
-- **The folder** is optional: when it is missing the board shows the main
-  folder as before, and it never creates it. If `questions/` (or the main
-  folder) suddenly lists no files while the board has tips there, the
-  board waits for a second scan that agrees before removing them, so a
-  folder that blinks out during a sync does not wipe its tiles. If
-  `questions/` cannot be read, the sync dot says so and its tips stay. A `questions` that is a link
-  or junction is not followed. New tips from the board always go to the
-  main folder. Image paths are still relative to the tips folder, not to
-  `questions/`.
-- Boards up to 0.6.0 do not see the folder at all.
-
-What a session should write, e.g. `questions/2026-11-10-fe-mesh.md`:
-
-```markdown
----
-title: "FE model: two mesh choices to confirm"
-kind: note
-created: 2026-11-10 09:30
----
-
-Context in one or two lines: what the session is doing and why it asks.
-
-## 1. Air-gap mesh layers
-
-- [ ] 3 layers (faster)
-- [ ] 5 layers (smoother torque)
-
-Answer:
-
-## 2. Skin-depth elements in the hairpins
-
-- [ ] 2 per skin depth
-- [ ] 3 per skin depth
-
-Answer:
-```
-
-One `##` heading per question, the options as task-list lines (`- [ ]`,
-which the owner turns into `- [x]` by editing), and an `Answer:` line for
-free text. A session reads the answers back from the
-file once its `status` is `done` (or earlier, if it polls the body).
+The parser lives in `src-tauri/src/core/capture.rs` and `core/plainword/`;
+the capture bar's live chips come from `src/lib/capture-hint.ts`. Both are
+tested against the same cases in `src/lib/capture-vectors.json`.
 
 ## Time semantics
 

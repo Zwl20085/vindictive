@@ -1,16 +1,21 @@
 //! Vindictive: a tile board of what to do next.
 
 pub mod app;
+pub mod cli;
 pub mod core;
 pub mod sync;
 
 use tauri::{Manager, WindowEvent};
 use tauri_plugin_global_shortcut::ShortcutState;
 
+use app::overrides::Overrides;
 use app::settings::Settings;
 use app::state::AppState;
 use app::storage::Storage;
-use app::{commands, hotkeys, peek, scheduler, tray, update_check, windows};
+use app::{
+    app_window, commands, hotkeys, peek, scheduler, tip_actions, trash_actions, tray, update_check,
+    windows,
+};
 use sync::folder;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -53,11 +58,18 @@ pub fn run() {
                 .build(),
         )
         .setup(|app| {
-            let data_dir = app.path().app_data_dir()?;
+            let overrides = Overrides::from_process();
+            overrides.mark_process();
+            let data_dir = overrides.data_dir_or(app.path().app_data_dir()?);
+            if overrides.data_dir.is_some() {
+                log::info!("sandbox run: app data in {}", data_dir.display());
+            }
             // Managed first: the board window may ask for state right away.
             app.manage(AppState::load(Storage::new(data_dir)));
             let state = app.state::<AppState>();
-            if !state.settings().is_configured() {
+            if let Some(dir) = &overrides.tips_dir {
+                use_tips_dir_for_this_run(&state, dir);
+            } else if !state.settings().is_configured() {
                 choose_default_folder(app.handle(), &state);
             }
             let settings = state.settings();
@@ -75,6 +87,9 @@ pub fn run() {
                 // A lifted board is dropped back first, so it never comes
                 // back stuck on top.
                 api.prevent_close();
+                // The app window's size and place are saved off this thread.
+                let app = window.app_handle().clone();
+                tauri::async_runtime::spawn(async move { app_window::flush(&app) });
                 if let Err(e) = windows::hide_main(window.app_handle()) {
                     log::warn!("close: {e}");
                 }
@@ -83,8 +98,17 @@ pub fn run() {
             (windows::MAIN, WindowEvent::Focused(false)) => {
                 peek::on_blur(window.app_handle(), true);
             }
-            (windows::MAIN, WindowEvent::Moved(_) | WindowEvent::Resized(_)) => {
+            (windows::MAIN, WindowEvent::Moved(at)) => {
                 peek::on_interaction();
+                if in_app_mode(window.app_handle()) {
+                    app_window::on_moved(at.x, at.y);
+                }
+            }
+            (windows::MAIN, WindowEvent::Resized(size)) => {
+                peek::on_interaction();
+                if in_app_mode(window.app_handle()) {
+                    app_window::on_resized(size.width, size.height);
+                }
             }
             (windows::CAPTURE, WindowEvent::Focused(false)) => {
                 windows::on_capture_blur(window.app_handle());
@@ -100,15 +124,21 @@ pub fn run() {
             commands::mark_done,
             commands::reopen,
             commands::snooze,
-            commands::delete_tip,
+            trash_actions::delete_tip,
+            trash_actions::list_trash,
+            trash_actions::restore_tip,
+            trash_actions::empty_trash,
             commands::edit_local,
             commands::reveal_tip,
             commands::open_folder,
-            commands::open_agent_results,
             commands::pick_folder,
             commands::set_color,
             commands::set_size,
             commands::set_order,
+            tip_actions::set_pinned,
+            tip_actions::set_stage,
+            tip_actions::check_item,
+            tip_actions::undo,
             commands::update_tip,
             commands::fit_window,
             commands::create_tip,
@@ -120,11 +150,30 @@ pub fn run() {
             commands::show_capture,
             commands::hide_capture,
             commands::dock_window,
+            commands::dismiss_window_notice,
             commands::frontend_log,
             commands::quit,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Vindictive");
+}
+
+/// True when the board is the app window (not the widget). False until the
+/// state exists: window events can arrive before `setup` has run.
+fn in_app_mode(app: &tauri::AppHandle) -> bool {
+    app.try_state::<AppState>()
+        .is_some_and(|state| !state.settings().is_widget())
+}
+
+/// `VINDICTIVE_TIPS_DIR`: the tips folder for this run, in memory only.
+fn use_tips_dir_for_this_run(state: &AppState, dir: &std::path::Path) {
+    match commands::ensure_folder(dir) {
+        Ok(path) => {
+            log::info!("tips folder for this run: {}", path.display());
+            state.with(|i| i.settings.folder = path.display().to_string());
+        }
+        Err(e) => log::warn!("{e}"),
+    }
 }
 
 /// First start (or first start after the GitHub era): use `Vindictive` in

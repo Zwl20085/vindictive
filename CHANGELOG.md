@@ -9,6 +9,197 @@ conventional-commit history; the version a commit shipped in is the first
 
 ## [Unreleased]
 
+## [0.8.0] - Unreleased
+
+Vindictive becomes a task app. The interface is rebuilt around eleven
+interaction principles (docs/DESIGN.md): tasks, not files; a real app window;
+edit in place; undo instead of "are you sure"; the app answers "what now?".
+The file format, ids, CLI commands and JSON keys are unchanged apart from
+additions.
+
+### Added
+
+- App shell: a sidebar with the view list (Today, Upcoming, Inbox, Pinned,
+  Completed, Board, Calendar and Tags, each with a live count; keys `1`-`8`),
+  the clock, weather and Clawd, and the week ledger; a top bar with a visible
+  search field (the command palette) and Settings. Below 900 px the sidebar
+  folds and compact icon tabs take over.
+- Week ledger: seven rows of weekday, date, one load tick per task due that
+  day in its urgency colour (done ones hollow, eight then "+n") and the open
+  count; today ink-inverted, the day being shown outlined, empty days quiet.
+  Each row opens that day's list and takes a dropped task.
+- Today is home: a day summary ("2 overdue · 3 today · 1 done") under the
+  date; the Next-up countdown, whose left block is the time left or late in
+  large numerals on the urgency colour, beside the task, its first line of
+  notes and the next checklist step, tickable in place; Overdue and Today
+  sections with "Reschedule to today" and a per-row "Tomorrow". Upcoming groups
+  by day, Completed by the day things were done; a list per day and per tag.
+- One task row everywhere: a square tickbox in the urgency colour (Done is a
+  short stepped stamp, then a strike and fade), title, checklist progress as
+  ticks, the stage as a small label chip, aligned meta columns (reminder,
+  repeat, place, priority, relative due, tags collapsing to "+n"), a hover
+  action strip and the same actions on right-click.
+- Detail panel on the right, edited in place and saved automatically: title,
+  due popover (Today, Tomorrow, This weekend, Next week, No date, date and
+  time), priority, stage, pin, tags, Markdown notes with a live checklist,
+  figures, links, the paper block and "More" for rare fields.
+- Board: To do, In progress, Blocked and Done columns with counts, cards built
+  from the same parts as the row, and an All / Today / This week switch beside
+  the search. Drag a card to another column (into Done completes it; out of
+  Done reopens it into that column), or press `H` / `L` (`Alt+←` / `Alt+→`);
+  drop it on a card of its own column, or press `Alt+↑` / `Alt+↓`, to order
+  it. Every move has an Undo toast. Columns scroll sideways in a narrow window
+  and stack below 600 px.
+- Calendar: the month in Monday-first weeks with each task as a chip on its due
+  day with a 3 px edge in its urgency colour, "+n more" on full days, today marked and
+  previous / next / Today controls. Click a day for its list, a chip for the
+  panel; drop a task on a day to reschedule it (with Undo). Arrow keys move
+  between days, PageUp / PageDown change month, Enter opens the day. Narrow
+  windows get an agenda instead of the grid.
+- `Ctrl+K` command palette (also the search button in the top nav): find a
+  task and open it, jump to a view, or run an action (new task, reschedule
+  overdue to today, undo, switch theme or density, settings, shortcuts). It is
+  built from the same shortcut table as the tooltips and the `?` sheet.
+- Session undo for done, reopen, delete, snooze, edits, column moves, pin and
+  checklist ticks: every action shows a toast with Undo and `Ctrl+Z` walks
+  back the session (at least 20 steps). Undo writes the previous text back
+  only if the file is still the version the action wrote, and otherwise says
+  so plainly and leaves it alone.
+- Delete moves the task to a synced `.trash/` folder inside the tasks folder,
+  with a `<name>.deleted` sidecar holding the deletion time; restore is
+  byte-identical (a name clash gets a unique name) and entries are purged
+  30 days after deletion. Settings > Data > Recently deleted lists them with
+  Restore and Empty trash (the app's only confirmation).
+- Board columns are the `stage` key: `stage: todo | doing | blocked` in the
+  file (omitted means `todo`, written only otherwise; done keeps it so reopen
+  returns there; a recurring task that rolls forward goes back to To do),
+  shown as a label chip and picked from the row menu or the panel. CLI:
+  `vindictive-cli stage <id> <stage>` and `list --stage`; `list --json`
+  exposes `stage`.
+- CLI: `vindictive-cli trash` lists the trash, `trash --empty` empties it and
+  `restore <name>` brings a task back.
+- `density` setting: Compact gives 36 px rows instead of 44 px.
+- `VINDICTIVE_TIPS_DIR` and `VINDICTIVE_DATA_DIR` point a run of the app at
+  other folders (tests, screenshots); a run with a data folder override never
+  touches the Windows autostart entry. See docs/DATA-LOCATIONS.md.
+- Plain-word capture, English and Chinese: `pay rent friday 5pm`, `tomorrow
+  at 9am`, `next week`, `in 3 days`, `dec 24`, `明天下午3点`, `下周五`, and
+  repeats (`every weekday at 9:30`, `every monday`, `every month on the 15th`,
+  `每天早上8点`, `每周一`, `每月15号`) written to `repeat`; `p1` / `p2` / `p3`
+  and `!!` for priority. Ambiguous words stay in the title; quotes or a
+  leading `\` keep a word as written. The Rust parser and the capture bar's
+  TypeScript mirror are held to one shared set of cases
+  (`src/lib/capture-vectors.json`). Rules in docs/TIP-FORMAT.md.
+- Capture bar under the list with live, removable chips (date, repeat in
+  words such as "Every weekday 09:30" / "每个工作日 09:30", tag, priority,
+  place, type) and a view default (Today adds today, a day view that day, a
+  tag view its tag) that a typed date or repeat replaces; Enter keeps focus.
+  "Added to Inbox" when the new task lands in another view.
+- Drag a row onto a day in the week ledger to reschedule it, keeping its time;
+  drag within Inbox or Pinned to reorder.
+- Stages: `stage: todo | doing | blocked` in the file, shown as a label chip
+  and picked from the row menu or the panel.
+- Relative dates in English and Chinese: "Tomorrow 10:00", "in 3 days",
+  "2 days ago", then the real date.
+- Designed empty, loading and error states, each with a next move, and a
+  dismissible welcome card on an empty app.
+- Settings as a page that saves as you change it: theme, density (Compact
+  36 px rows), language, window mode, capture hotkey, highlight words, clock
+  and weather, startup, and a Data section (folder, rescan, editor, trash).
+- Our own visual style, Graphite (docs/DESIGN.md): graphite and paper
+  neutrals, DIN-style display lettering (Bahnschrift, no web font), square
+  ticks and 1 px hairlines, radii of 2 / 4 / 6 px. Colour means time: the only
+  hues are the urgency ramp and success; priority, stage, type and tags are
+  ink, and selection is an ink inversion instead of an accent colour. A new
+  mark built from ticks, with a regenerated icon set. Semantic tokens for a
+  designed dark and light theme, a 4 px spacing scale, one shadow, one easing,
+  our own square-capped icon set, and a test that checks AA contrast of every
+  text and urgency colour on every surface in both themes.
+
+### Changed
+
+- The window is a normal app window by default, with a taskbar button, opening
+  in front and remembering its size and place (`window.json`). The
+  always-on-bottom board is now the optional **Desktop widget** mode in
+  Settings (`window_mode`); the peek hotkey and the see-through background
+  apply only there, and the app window paints an opaque background. Existing
+  installs are moved to app mode once and told once (`window_notice`), with a
+  one-click switch back.
+- The interface says "task" (任务). Files, folders and "tip" appear only in
+  Settings > Data. "Open in editor" and "Show in folder" moved to the overflow
+  menus.
+- Errors are a plain-language banner with one action; the technical detail is
+  in its tooltip and the log.
+- Older themes (NERV, cobalt, paper) map to the dark or light theme.
+
+### Fixed
+
+- Undoing two changes to the same task in a row was always refused as
+  "changed since", because the first undo gave the file a new stamp. The next
+  older entry for that file now follows the new stamp when the file is back at
+  the version it expects.
+- DOMPurify updated to 3.5.1 (GHSA-qm7q-q8h9-jg8q, GHSA-hrxw-jjj6-2g2j).
+- Settings > Data > Recently deleted refreshes when a task is deleted while
+  Settings is open (from the CLI, another PC or a sync).
+- Desktop widget mode at low opacity left the sidebar and the sticky list
+  header opaque. Every surface now follows the opacity setting; the sticky
+  header, the sidebar drawer and the floating detail panel stay solid so the
+  list never reads through them. App mode stays fully opaque.
+- The toast no longer wraps "Moved to trash · Undo" in a narrow window, and
+  Settings buttons no longer squeeze past their labels.
+- The browser build's mock backend keeps `repeat` from a capture line, as the
+  app does.
+- Lockfiles take PR #18's advisory updates (Cargo: cookie, form_urlencoded,
+  quinn-proto, quinn-udp, rustix, serde_json, tokio, url).
+
+### Removed
+
+- The tile mosaic, its colours and sizes, and the big Edit and New forms. The
+  `size` key is still read and preserved but has no interface; `order` now
+  drives manual order in lists; `color` is set under More.
+
+## [0.7.0] - 2026-12-18
+
+### Added
+
+- Command line: `vindictive-cli.exe`, installed next to the app, with
+  `list | next | show | add | edit | done | reopen | snooze | delete | check |
+  path` for scripts and AI agents. It works on the tips folder directly (`--dir`,
+  `VINDICTIVE_TIPS_DIR`, the app's setting, or the default folder) through the
+  same conflict-safe writes as the board, which shows changes on its next
+  scan. `--json` prints one `{"ok":…}` object, and exit codes are 0, 1 and 2.
+  `check` ticks one task-list item and changes that one character only. See
+  docs/CLI.md.
+- Search and filter: `/` (or **Search…** in the strip menu) opens a search
+  bar that filters tiles live on title, body, tags and location, with chips
+  for kind and tag. Esc clears. The NEXT marker still means next overall.
+- Live checklists: task-list boxes in the detail view tick and untick the
+  item in the file, changing that one character, conflict-safe. Tiles with
+  task-list items show `n/m` and a thin progress bar.
+- Pin: `pinned: true` (written only when true) puts a tile right after the
+  next one without disturbing manual order. Toggle it from the tile menu,
+  the detail view, the `p` key or `vindictive-cli pin` / `unpin`.
+- Keyboard: `e` edit, `c` complete or reopen, `p` pin and `Delete` (asks
+  first) on the focused tile; `?` (or **Keyboard shortcuts** in the strip
+  menu) shows every shortcut, from the same table the keys use.
+
+### Changed
+
+- **Show done** lists completed tiles after the open ones, newest first.
+
+### Removed
+
+- Agent tips: `kind: agent`, the `agent` frontmatter map's badges (waiting,
+  running, finished, question, failed) and toasts, "Open results", the
+  prompt-only form layout and prompt-derived titles, and `>agent` in quick
+  capture and the add bar. The agent protocol document is gone with them. A
+  file with `kind: agent` still loads, as a task, and is written back as
+  `kind: task`; its `agent:` map is kept untouched like any unknown key.
+  Cached copies of such tips are re-read from their files before any write.
+- Question tips: the `questions/` subfolder is no longer read, so its files
+  leave the board (they stay on disk), along with the ❓ badge and the
+  "Questions only" filter in the strip menu.
+
 ## [0.6.1] - 2026-11-10
 
 ### Added

@@ -1,273 +1,280 @@
+/* Settings page: sections of cards with label / control rows. */
 .settings {
+  max-width: 720px;
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding: 10px var(--pad) 12px;
-  min-height: 100%;
-  background: var(--bg-a);
-  animation: detail-in 300ms var(--ease-out);
+  gap: var(--sp-5);
 }
 
-.set-title {
-  margin: 0 0 4px;
-  font-family: var(--font-title);
-  font-weight: var(--weight-title);
-  font-size: clamp(20px, 7.5vw, 38px);
+.set-section-title {
+  margin-bottom: var(--sp-2);
 }
 
-.set-group {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin: 0;
-  padding: 6px 0 0;
-  border: 0;
-  min-width: 0;
+.set-card {
+  border: 1px solid var(--border);
+  border-radius: var(--r-row);
+  background: var(--layer-surface);
 }
 
-.set-group-title {
-  padding: 0;
-  font-size: 10px;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--fg-muted);
+.set-card > * + *,
+.widget-only > * + * {
+  border-top: 1px solid var(--border);
 }
 
-.set-field {
-  display: flex;
-  flex-direction: column;
-  gap: 3px;
+.widget-only {
+  border-top: 1px solid var(--border);
 }
 
-.set-label {
-  font-size: 10px;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
-  color: var(--fg-muted);
-}
-
-/* Metro text boxes: flat fill, accent underline on focus. */
-.settings input[type='text'],
-.settings input[type='number'],
-.settings input[type='password'],
-.settings input[type='date'],
-.settings input[type='time'],
-.settings textarea,
-.settings select {
-  width: 100%;
-  padding: 6px 8px;
-  border: 0;
-  border-bottom: 2px solid transparent;
-  background: var(--surface-2);
-  color: var(--fg);
-  transition: border-color var(--press-ms) ease;
-}
-
-.settings input:focus-visible,
-.settings textarea:focus-visible,
-.settings select:focus-visible {
-  outline: none;
-  border-bottom-color: var(--accent);
-}
-
-.set-check {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  font-size: clamp(13px, 4.2vw, 16px);
-}
-
-.set-check input {
-  width: 14px;
-  height: 14px;
-  margin: 0;
-  accent-color: var(--accent);
-}
-
-.set-folder {
-  display: flex;
-  flex-direction: column;
-  gap: 6px;
-  padding: 8px;
-  background: var(--surface);
+.widget-only[hidden] {
+  display: none;
 }
 
 .set-row {
   display: flex;
-  flex-wrap: wrap;
-  gap: 2px;
-}
-
-.set-actions {
-  position: sticky;
-  bottom: 0;
-  padding: 4px;
-  margin: 0 calc(-1 * var(--pad));
-  background: var(--surface);
-}
-
-.set-status {
-  margin: 0;
-  min-height: 1.4em;
-  font-size: 11px;
-  color: var(--fg-muted);
-}
-
-.set-status[data-state='ok'] {
-  color: var(--ok);
-}
-
-.set-status[data-state='error'] {
-  color: var(--error);
-}
-
-.set-setup {
-  display: grid;
-  gap: 6px;
-}
-
-.set-hint {
-  margin: 0;
-  color: var(--fg-muted);
-  font-size: 12px;
-  line-height: 1.4;
-}
-
-/* In-app tip editor: same look as the settings overlay. */
-.settings textarea {
-  min-height: 8em;
-  resize: vertical;
-  font-family: var(--font-mono);
-  font-size: 12px;
-  line-height: 1.45;
-}
-
-.settings input[type='date'],
-.settings input[type='time'] {
-  color-scheme: dark;
-}
-
-:root[data-theme='light'] .settings input[type='date'],
-:root[data-theme='light'] .settings input[type='time'],
-:root[data-theme='paper'] .settings input[type='date'],
-:root[data-theme='paper'] .settings input[type='time'] {
-  color-scheme: light;
-}
-
-.set-pair {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(110px, 1fr));
-  gap: 8px;
-}
-
-/* Less common edit fields, folded away: a flat caption row, no disclosure chrome. */
-.set-more {
-  margin: 0;
-  padding: 0;
-}
-
-.set-more-summary {
-  display: flex;
   align-items: center;
-  gap: 6px;
-  padding: 4px 0;
-  cursor: pointer;
-  list-style: none;
-  font-size: 10px;
-  letter-spacing: 0.14em;
-  text-transform: uppercase;
-  color: var(--fg-muted);
-  user-select: none;
+  justify-content: space-between;
+  gap: var(--sp-4);
+  min-height: 56px;
+  padding: var(--sp-3) var(--sp-4);
 }
 
-.set-more-summary::-webkit-details-marker {
-  display: none;
+.set-row-stack {
+  flex-direction: column;
+  align-items: stretch;
 }
 
-/* A plain chevron that turns when open. */
-.set-more-summary::before {
-  content: '';
-  width: 5px;
-  height: 5px;
-  border-right: 1.5px solid currentColor;
-  border-bottom: 1.5px solid currentColor;
-  transform: rotate(-45deg);
-  transition: transform var(--press-ms) ease;
+.set-row-stack > .set-row {
+  padding: 0;
+  min-height: 0;
 }
 
-.set-more[open] > .set-more-summary::before {
-  transform: rotate(45deg);
-}
-
-.set-more-summary:hover,
-.set-more-summary:focus-visible {
-  color: var(--fg);
-}
-
-.set-more-summary:focus-visible {
-  outline: 2px solid var(--edge);
-  outline-offset: 1px;
-}
-
-.set-more-body {
+.set-text {
   display: flex;
   flex-direction: column;
-  gap: 8px;
-  padding-top: 4px;
-}
-
-/* One-per-line lists are short; the monospace body style stays. */
-.settings textarea.set-lines {
-  min-height: 3.2em;
-}
-
-/* Hex text box with a native swatch square beside it. */
-.set-color-row {
-  display: flex;
-  align-items: stretch;
   gap: 2px;
-}
-
-.set-color-row input[type='text'] {
-  flex: 1 1 auto;
   min-width: 0;
 }
 
-.set-color-picker {
-  flex: 0 0 auto;
-  width: 32px;
-  min-height: 28px;
-  padding: 0;
-  border: 0;
-  background: var(--surface-2);
+.set-label {
+  font-size: var(--fs-15);
+}
+
+.set-hint {
+  color: var(--text-muted);
+  font-size: var(--fs-13);
+}
+
+.set-control {
+  flex: 0 1 280px;
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--sp-2);
+  min-width: 0;
+}
+
+.set-control .field {
+  max-width: 280px;
+}
+
+/* Buttons keep their label's width; the field beside them is what gives. */
+.set-control > .ctl {
+  flex: none;
+}
+
+.set-folder {
+  flex: 1 1 auto;
+  flex-wrap: wrap;
+  justify-content: stretch;
+}
+
+/* The path takes the row; when it would drop under 200 px the buttons wrap below it. */
+.set-folder .field {
+  max-width: none;
+  flex: 1 1 200px;
+}
+
+.set-status {
+  min-height: 20px;
+  color: var(--text-muted);
+  font-size: var(--fs-13);
+}
+
+.set-status[data-state='ok'] {
+  color: var(--success);
+}
+
+.set-status[data-state='error'] {
+  color: var(--danger);
+}
+
+.set-status:empty {
+  display: none;
+}
+
+.segmented {
+  display: inline-flex;
+  padding: 2px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-control);
+}
+
+.segment {
+  display: inline-flex;
+  align-items: center;
+  min-height: 26px;
+  padding: 0 var(--sp-3);
+  border-radius: var(--r-control);
+  color: var(--text-muted);
+  font-size: var(--fs-13);
   cursor: pointer;
 }
 
-.set-color-picker::-webkit-color-swatch-wrapper {
-  padding: 4px;
+.segment:has(input:checked) {
+  background: var(--accent-fill);
+  color: var(--on-accent);
 }
 
-.set-color-picker::-webkit-color-swatch {
-  border: 0;
+.segment:has(input:focus-visible) {
+  outline: 2px solid var(--text);
+  outline-offset: 1px;
 }
 
-/* No colour set: an empty square instead of the picker's default black. */
-.set-color-picker[data-empty='true']::-webkit-color-swatch {
-  opacity: 0;
+.switch {
+  appearance: none;
+  position: relative;
+  width: 40px;
+  height: 22px;
+  margin: 3px 0;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-control);
+  background: var(--bg);
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease);
 }
 
-/* Edit form, agent kind: folded fields stay in the form (their values are
-   kept) but out of sight; author display rules must not bring them back. */
-.edit-form [hidden] {
-  display: none !important;
+.switch::after {
+  content: '';
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: var(--r-control);
+  background: var(--text-muted);
+  transition: transform var(--dur-fast) var(--ease);
 }
 
-.edit-body-block {
+.switch:checked {
+  background: var(--accent-fill);
+  border-color: var(--accent-fill);
+}
+
+.switch:checked::after {
+  background: var(--on-accent);
+  transform: translateX(18px);
+}
+
+.mode-cards {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: var(--sp-3);
+  padding: var(--sp-4);
+}
+
+.mode-card {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-3);
+  padding: var(--sp-3) var(--sp-4);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-row);
+  cursor: pointer;
+}
+
+/* The chosen mode: an ink outline, and its square marker filled. */
+.mode-card:has(input:checked) {
+  border-color: var(--text);
+}
+
+.mode-card input {
+  appearance: none;
+  flex: 0 0 auto;
+  display: inline-grid;
+  place-content: center;
+  width: 16px;
+  height: 16px;
+  margin: 3px 0 0;
+  border: 1.5px solid var(--text-faint);
+  border-radius: var(--r-control);
+  cursor: pointer;
+}
+
+.mode-card input::after {
+  content: '';
+  width: 8px;
+  height: 8px;
+  background: var(--text);
+  transform: scale(0);
+  transition: transform var(--dur-fast) steps(2, end);
+}
+
+.mode-card input:checked {
+  border-color: var(--text);
+}
+
+.mode-card input:checked::after {
+  transform: scale(1);
+}
+
+.mode-text {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 2px;
 }
 
-.edit-show-all {
-  align-self: flex-start;
+.trash-list {
+  list-style: none;
+  margin: var(--sp-2) 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+}
+
+.trash-item {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  padding: var(--sp-2) 0;
+  border-top: 1px solid var(--border);
+}
+
+.trash-text {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.trash-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 599.98px) {
+  .set-row {
+    flex-direction: column;
+    align-items: stretch;
+    gap: var(--sp-2);
+  }
+
+  .set-control {
+    flex: 1 1 auto;
+    justify-content: flex-start;
+  }
+
+  .set-control .field {
+    max-width: none;
+  }
 }

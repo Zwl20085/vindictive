@@ -11,14 +11,13 @@ use tauri_plugin_dialog::DialogExt;
 
 use super::settings::{Dock, Language, Settings};
 use super::state::{now, AppState, BoardState};
+use super::undo::UndoKind;
 use super::{editor, hotkeys, windows};
-use crate::core::agent;
 use crate::core::capture;
 use crate::core::edit::{self, TipEdit};
-use crate::core::prompt::title_from_prompt;
 use crate::core::template;
 use crate::core::timeparse::format_dt;
-use crate::core::tip::{slugify, FrontMatter, Kind, Tip, TipError};
+use crate::core::tip::{slugify, FrontMatter, Kind, Tip};
 use crate::sync::folder::{FolderError, FolderStore};
 use crate::sync::meta;
 use crate::sync::weather::{self, Weather};
@@ -48,7 +47,9 @@ pub async fn mark_done(
 ) -> Result<BoardState, String> {
     let tip = find(&state, &id)?;
     let done = tip.complete(now());
-    state.save_tip(&app, done, "done").await?;
+    state
+        .save_tip_undoable(&app, done, UndoKind::Done, "done")
+        .await?;
     Ok(state.snapshot())
 }
 
@@ -59,7 +60,9 @@ pub async fn reopen(
     id: String,
 ) -> Result<BoardState, String> {
     let tip = find(&state, &id)?;
-    state.save_tip(&app, tip.reopen(), "reopen").await?;
+    state
+        .save_tip_undoable(&app, tip.reopen(), UndoKind::Reopen, "reopen")
+        .await?;
     Ok(state.snapshot())
 }
 
@@ -78,7 +81,7 @@ pub async fn snooze(
     let tip = find(&state, &id)?;
     let until = now() + Duration::minutes(minutes);
     state
-        .save_tip(&app, tip.snooze_until(until), "snooze")
+        .save_tip_undoable(&app, tip.snooze_until(until), UndoKind::Snooze, "snooze")
         .await?;
     Ok(state.snapshot())
 }
@@ -103,7 +106,7 @@ pub async fn set_color(
     let mut front = tip.front.clone();
     front.color = color;
     state
-        .save_tip(&app, tip.with_front(front), "colour")
+        .save_tip_undoable(&app, tip.with_front(front), UndoKind::Edit, "colour")
         .await?;
     Ok(state.snapshot())
 }
@@ -123,7 +126,9 @@ pub async fn set_size(
     let tip = find(&state, &id)?;
     let mut front = tip.front.clone();
     front.size = size;
-    state.save_tip(&app, tip.with_front(front), "size").await?;
+    state
+        .save_tip_undoable(&app, tip.with_front(front), UndoKind::Edit, "size")
+        .await?;
     Ok(state.snapshot())
 }
 
@@ -143,7 +148,9 @@ pub async fn set_order(
     let tip = find(&state, &id)?;
     let mut front = tip.front.clone();
     front.order = order;
-    state.save_tip(&app, tip.with_front(front), "move").await?;
+    state
+        .save_tip_undoable(&app, tip.with_front(front), UndoKind::Edit, "move")
+        .await?;
     Ok(state.snapshot())
 }
 
@@ -161,7 +168,9 @@ pub async fn update_tip(
     let tip = find(&state, &id)?;
     check_base(&tip, base.as_deref())?;
     let edited = edit::apply(&tip, edit)?;
-    state.save_tip(&app, edited, "edit").await?;
+    state
+        .save_tip_undoable(&app, edited, UndoKind::Edit, "edit")
+        .await?;
     Ok(state.snapshot())
 }
 
@@ -198,7 +207,12 @@ pub fn fit_window(app: AppHandle, state: State<'_, AppState>, height: f64) -> Re
     if !height.is_finite() || height <= 0.0 {
         return Err("bad height".into());
     }
-    windows::fit_main(&app, state.settings().dock, height)
+    let settings = state.settings();
+    // The app window keeps the size the user gives it.
+    if !settings.is_widget() {
+        return Ok(());
+    }
+    windows::fit_main(&app, settings.dock, height)
 }
 
 /// Open the tip's file in the editor; returns the file path. Async and on a
@@ -225,33 +239,6 @@ pub fn reveal_tip(state: State<'_, AppState>, id: String) -> Result<(), String> 
         .map_err(|e| format!("cannot show {}: {e}", path.display()))
 }
 
-/// Open the agent's results folder (`agent.results`) in Explorer, like
-/// `open_folder`. Only an existing folder under `<tips folder>/agent/` is
-/// opened, by its canonical path; a file is never opened from here, since the
-/// shell would run an `.exe`, `.lnk` or `.bat` anyone with write access to
-/// the synced folder could plant.
-#[tauri::command]
-pub fn open_agent_results(state: State<'_, AppState>, id: String) -> Result<(), String> {
-    let tip = find(&state, &id)?;
-    let folder = agent_results_path(&state.store()?, &tip)?;
-    tauri_plugin_opener::open_path(&folder, None::<&str>)
-        .map_err(|e| format!("cannot open {}: {e}", folder.display()))
-}
-
-fn agent_results_path(store: &FolderStore, tip: &Tip) -> Result<PathBuf, String> {
-    if tip.is_question() {
-        return Err("a question tip is not an agent task and has no results folder".into());
-    }
-    let results = tip
-        .front
-        .agent
-        .as_ref()
-        .and_then(|a| a.text("results"))
-        .ok_or("the agent has not recorded a results folder for this tip")?;
-    let rel = agent::results_rel(results)?;
-    store.resolve_existing_dir(&rel).map_err(|e| e.to_string())
-}
-
 /// Open the tips folder in Explorer.
 #[tauri::command]
 pub fn open_folder(state: State<'_, AppState>) -> Result<(), String> {
@@ -276,39 +263,6 @@ pub async fn pick_folder(app: AppHandle) -> Result<Option<String>, String> {
         .map_err(|e| format!("cannot use that folder: {e}"))
 }
 
-/// Delete a tip's file and drop it from the board.
-#[tauri::command]
-pub async fn delete_tip(
-    app: AppHandle,
-    state: State<'_, AppState>,
-    id: String,
-) -> Result<BoardState, String> {
-    let tip = find(&state, &id)?;
-    let stamp = tip
-        .sha
-        .clone()
-        .ok_or("this tip has not been loaded from its file yet; try again in a moment")?;
-    let store = state.store()?;
-    log::info!("vindictive: delete {id}");
-    let path = tip.path.clone();
-    let deleted = tauri::async_runtime::spawn_blocking(move || {
-        store.delete(&path, &stamp).map_err(|e| e.to_string())
-    })
-    .await
-    .map_err(|e| format!("delete failed: {e}"))?;
-    match deleted {
-        Ok(()) => {
-            state.update_board(|board| board.remove(&id));
-            state.emit(&app);
-            Ok(state.snapshot())
-        }
-        Err(e) => {
-            let _ = state.sync(&app).await;
-            Err(e)
-        }
-    }
-}
-
 #[tauri::command]
 pub async fn create_tip(
     app: AppHandle,
@@ -329,27 +283,11 @@ pub async fn create_tip(
     let zh = state.settings().language == Language::Zh;
     let stem = file_stem(created_at, &front.title);
     let saved = save_new(&app, &state, &stem, "capture", |path| {
-        render_capture(path, front.clone(), zh).map_err(|e| e.to_string())
+        template::render(path, front.clone(), zh, true).map_err(|e| e.to_string())
     })
     .await?;
     spawn_enrich(&app, &saved);
     Ok(state.snapshot())
-}
-
-/// File text for a quick capture. An agent tip's text is its prompt: it
-/// becomes the whole body, and the title is derived from it (a short prompt
-/// is its own title). Every other kind gets the example body.
-fn render_capture(path: &str, front: FrontMatter, zh: bool) -> Result<(Tip, String), TipError> {
-    if front.kind != Kind::Agent {
-        return template::render(path, front, zh, true);
-    }
-    let prompt = front.title.clone();
-    let title = title_from_prompt(&prompt).unwrap_or_else(|| prompt.clone());
-    let body = format!(
-        "{prompt}
-"
-    );
-    template::render_with_body(path, FrontMatter { title, ..front }, &body, zh, true)
 }
 
 /// A new tip with an arXiv id or DOI fetches its paper in the background.
@@ -484,16 +422,22 @@ pub async fn save_settings(
     }
     // Hotkeys before the save: one another app owns rejects the whole save
     // and the old hotkeys stay registered.
-    hotkeys::switch(&app, &previous, &clean)?;
+    // In app mode the peek hotkey is off (`for_windows`), so a mode change
+    // registers or releases it here.
+    hotkeys::switch(&app, &previous.for_windows(), &clean.for_windows())?;
     // Save first: if that fails the board and the old folder stay as they were.
     if let Err(e) = state.set_settings(clean.clone()) {
-        if let Err(back) = hotkeys::switch(&app, &clean, &previous) {
+        if let Err(back) = hotkeys::switch(&app, &clean.for_windows(), &previous.for_windows()) {
             log::warn!("restoring the old hotkeys: {back}");
         }
         return Err(e);
     }
     if folder_changed {
-        state.with(|i| i.broken.clear());
+        state.with(|i| {
+            i.broken.clear();
+            // Entries name files of the old folder.
+            i.undo.clear();
+        });
         state.replace_board(Default::default());
     }
     windows::apply_settings(&app, &previous, &clean);
@@ -571,14 +515,31 @@ pub fn hide_capture(app: AppHandle) -> Result<(), String> {
 
 #[tauri::command]
 pub fn dock_window(app: AppHandle, state: State<'_, AppState>, dock: Dock) -> Result<(), String> {
-    windows::dock_main(&app, dock)?;
-    let settings = Settings {
-        dock,
-        ..state.settings()
-    };
+    let current = state.settings();
+    // Docking moves the widget only; the choice is kept for a switch back.
+    if current.is_widget() {
+        windows::dock_main(&app, dock)?;
+    }
+    let settings = Settings { dock, ..current };
     state.set_settings(settings)?;
     state.emit(&app);
     Ok(())
+}
+
+/// The user has read the one-time notice that the board became an app
+/// window. Returns the saved settings.
+#[tauri::command]
+pub fn dismiss_window_notice(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<Settings, String> {
+    let settings = Settings {
+        window_notice: false,
+        ..state.settings()
+    };
+    state.set_settings(settings.clone())?;
+    state.emit(&app);
+    Ok(settings)
 }
 
 /// Frontend errors land in the same log file as backend ones.
@@ -614,7 +575,12 @@ pub async fn enrich(app: &AppHandle, id: &str) -> Result<(), String> {
     };
     // Re-read: the tip may have been completed or snoozed while we waited.
     let current = find(&state, id)?;
-    let enriched = current.enriched(paper);
+    let mut front = current.front.clone();
+    front.paper = Some(paper);
+    if front.kind == Kind::Task {
+        front.kind = Kind::Reading;
+    }
+    let enriched = current.with_front(front);
     state
         .save_tip(app, enriched, "paper metadata")
         .await
@@ -825,94 +791,6 @@ mod tests {
         assert!(text.contains("## Why read it"), "{text}");
     }
 
-    /// `create_tip_full` with kind agent: a new task, so no `agent` map even
-    /// if a request carries one, and exactly the user's text as the body.
-    #[test]
-    fn form_agent_tips_are_new_tasks_with_the_users_text() {
-        use crate::core::agent::AgentState;
-        let at = chrono::NaiveDate::from_ymd_opt(2026, 11, 9)
-            .unwrap()
-            .and_hms_opt(8, 0, 0)
-            .unwrap();
-        // The frontend never sends `agent`; a request that does is ignored.
-        let form: TipEdit = serde_json::from_value(serde_json::json!({
-            "title": "Survey hairpin AC loss papers",
-            "kind": "agent",
-            "priority": "normal",
-            "body": "Find three recent papers.\r\n",
-            "agent": { "v": 1, "state": "done", "hash": "sha256:x" },
-        }))
-        .unwrap();
-        let (front, body) = form_tip(form.clone(), at, false).unwrap();
-        assert_eq!(front.kind, Kind::Agent);
-        assert!(front.agent.is_none());
-        assert!(front.extra.is_empty(), "{:?}", front.extra);
-        assert_eq!(body, "Find three recent papers.\n");
-        let (tip, text) =
-            template::render_with_body("survey.md", front, &body, false, false).unwrap();
-        assert!(!text.contains("agent:"), "{text}");
-        assert_eq!(tip.body.trim(), "Find three recent papers.");
-        assert_eq!(tip.agent_state, Some(AgentState::Queued));
-        // Left blank, the body stays blank: no skeleton in the agent's prompt.
-        for zh in [false, true] {
-            let (_, blank) = form_tip(
-                TipEdit {
-                    body: " \n".into(),
-                    ..form.clone()
-                },
-                at,
-                zh,
-            )
-            .unwrap();
-            assert_eq!(blank, "");
-        }
-    }
-
-    /// `create_tip` (quick capture) with `>agent`: no example body, no map.
-    #[test]
-    fn captured_agent_tips_are_new_tasks() {
-        use crate::core::agent::AgentState;
-        let at = chrono::NaiveDate::from_ymd_opt(2026, 11, 9)
-            .unwrap()
-            .and_hms_opt(8, 0, 0)
-            .unwrap();
-        let line = "Survey hairpin AC loss papers from 2020 on, with a table of measured vs. FE results #lit !high >agent";
-        let front = capture::parse(line, at).unwrap();
-        assert_eq!(front.kind, Kind::Agent);
-        let (tip, text) = render_capture("survey.md", front, false).unwrap();
-        // The whole prompt is the body; the title is derived from it.
-        let prompt =
-            "Survey hairpin AC loss papers from 2020 on, with a table of measured vs. FE results";
-        assert_eq!(tip.body.trim(), prompt);
-        assert_eq!(
-            tip.front.title,
-            "Survey hairpin AC loss papers from 2020 on, with a table of…"
-        );
-        assert_eq!(tip.front.tags, vec!["lit"]);
-        assert_eq!(tip.front.priority, crate::core::tip::Priority::High);
-        assert!(
-            !text.contains(
-                "
-agent:"
-            ),
-            "{text}"
-        );
-        assert!(!text.contains("## Checklist"), "{text}");
-        assert_eq!(tip.agent_state, Some(AgentState::Queued));
-        // A short prompt is its own title.
-        let short = capture::parse(">agent Find three papers", at).unwrap();
-        let (tip, _) = render_capture("p.md", short, true).unwrap();
-        assert_eq!(tip.front.title, "Find three papers");
-        assert_eq!(tip.body.trim(), "Find three papers");
-        // Other kinds are written as before: the example body.
-        let task = capture::parse("Buy coolant", at).unwrap();
-        let (tip, text) = render_capture("t.md", task.clone(), false).unwrap();
-        assert_eq!(
-            (tip, text),
-            template::render("t.md", task, false, true).unwrap()
-        );
-    }
-
     #[test]
     fn edits_must_start_from_the_current_file() {
         let tip = Tip::parse(
@@ -958,97 +836,6 @@ title: A
             capture_name(&state, &store, "note", Some("note-2.md")),
             "note-3.md"
         );
-    }
-
-    #[test]
-    fn new_tips_go_to_the_main_folder_even_beside_a_question_of_that_name() {
-        let folder = tempfile::tempdir().unwrap();
-        let data = tempfile::tempdir().unwrap();
-        let state = AppState::load(super::super::storage::Storage::new(
-            data.path().to_path_buf(),
-        ));
-        let store = FolderStore::open(folder.path()).unwrap();
-        std::fs::create_dir(folder.path().join("questions")).unwrap();
-        std::fs::write(folder.path().join("questions").join("note.md"), "x").unwrap();
-        let question = Tip::parse(
-            "questions/note.md",
-            Some("1".into()),
-            "---\ntitle: Q\n---\n",
-        )
-        .unwrap();
-        state.update_board(|b| b.upsert(question));
-        // A plain name in the main folder: never `questions/...`, and the
-        // question of the same stem does not take the name.
-        assert_eq!(capture_name(&state, &store, "note", None), "note.md");
-    }
-
-    #[test]
-    fn question_tips_have_no_agent_results_to_open() {
-        let dir = tempfile::tempdir().unwrap();
-        let store = FolderStore::open(dir.path()).unwrap();
-        std::fs::create_dir_all(dir.path().join("agent").join("survey")).unwrap();
-        let text = "---\ntitle: S\nkind: agent\nagent:\n  results: agent/survey/\n---\n";
-        let main = Tip::parse("survey.md", None, text).unwrap();
-        assert!(agent_results_path(&store, &main).is_ok());
-        let question = Tip::parse("questions/survey.md", None, text).unwrap();
-        let err = agent_results_path(&store, &question).unwrap_err();
-        assert!(err.contains("question"), "{err}");
-    }
-
-    #[test]
-    fn agent_results_are_validated_before_opening() {
-        let dir = tempfile::tempdir().unwrap();
-        let store = FolderStore::open(dir.path()).unwrap();
-        let survey = dir.path().join("agent").join("survey");
-        std::fs::create_dir_all(&survey).unwrap();
-        std::fs::write(survey.join("result.md"), "x").unwrap();
-        std::fs::write(survey.join("setup.exe"), "MZ").unwrap();
-        std::fs::create_dir_all(dir.path().join("figures")).unwrap();
-        let tip = |results: &str| {
-            let text = format!(
-                "---
-title: S
-kind: agent
-agent:
-  results: {results}
----
-"
-            );
-            Tip::parse("survey.md", None, &text).unwrap()
-        };
-        let opened = agent_results_path(&store, &tip("agent/survey/")).unwrap();
-        // The canonical folder (8.3 names expanded), without the `\\?\` prefix.
-        assert_eq!(
-            std::fs::canonicalize(&opened).unwrap(),
-            std::fs::canonicalize(&survey).unwrap()
-        );
-        assert!(opened.is_absolute() && opened.is_dir());
-        assert!(!opened.to_string_lossy().starts_with(r"\\?\"));
-        let refused = |results: &str| agent_results_path(&store, &tip(results)).unwrap_err();
-        // Files are refused, whatever their type.
-        for file in ["agent/survey/result.md", "agent/survey/setup.exe"] {
-            assert!(refused(file).contains("only folders"), "{file}");
-        }
-        // Existing folders outside `agent/` are refused.
-        assert!(refused("figures/").contains("under agent/"));
-        // A missing folder gets a friendly message.
-        assert!(refused("agent/missing/").contains("does not exist (yet)"));
-        for bad in ["../outside/", "/etc/", r"'C:\Windows'", "agent/../../x"] {
-            assert!(agent_results_path(&store, &tip(bad)).is_err(), "{bad}");
-        }
-        let none = Tip::parse(
-            "n.md",
-            None,
-            "---
-title: N
-kind: agent
----
-",
-        )
-        .unwrap();
-        assert!(agent_results_path(&store, &none)
-            .unwrap_err()
-            .contains("results"));
     }
 
     #[test]
