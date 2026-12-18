@@ -10,7 +10,7 @@ import { dueAtOf, editFromTip, tipWithEdit } from '../lib/edit';
 import { countTasks, locale, t, tf, type StringKey } from '../lib/i18n';
 import { optimistic, patchTip, removeTip, type OptimisticDeps } from '../lib/optimistic';
 import { dayDiff, relativeDate } from '../lib/reldate';
-import { parseNaive, toNaive } from '../lib/time';
+import { parseNaive, toFrontmatterTime, toNaive } from '../lib/time';
 import type { BoardState, Stage, Tip, TipEdit } from '../types';
 import { guard, showError } from './errors';
 import { showToast } from './toast';
@@ -69,7 +69,7 @@ export class Controller {
   }
 
   done(id: string): Promise<boolean> {
-    const now = toNaive(new Date());
+    const now = toFrontmatterTime(new Date());
     return this.write(id, (b) => patchTip(b, id, (tip) => (tip.repeat ? tip : { ...tip, status: 'done', done_at: now })), () => call('mark_done', { id }), t('toastDone'));
   }
 

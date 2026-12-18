@@ -60,6 +60,7 @@ export interface Tip {
   doi?: string;
   paper?: Paper;
   snoozed_until?: string;
+  /** When it was done, in the frontmatter form `YYYY-MM-DD HH:MM` (not the `_at` form). */
   done_at?: string;
   created?: string;
   /** Words or phrases to highlight on this tip's tile and body. */
@@ -68,6 +69,12 @@ export interface Tip {
   pinned?: boolean;
   /** Board column, always present in JSON (`todo` when the file has no `stage`). */
   stage: Stage;
+  /**
+   * Unknown frontmatter keys travel flattened at the top level; one named like
+   * a field above (`id: 20240101` from another tool) travels here instead.
+   * Display never reads either; the backend puts them back on write.
+   */
+  shadowed?: Record<string, unknown>;
 
   /** Markdown body. */
   body: string;

@@ -4,6 +4,8 @@
 pub mod app_window;
 pub mod board;
 pub mod commands;
+#[cfg(test)]
+mod contract;
 pub mod editor;
 pub mod foreground;
 pub mod hotkeys;

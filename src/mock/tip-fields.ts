@@ -5,7 +5,7 @@
  */
 import type { Tip, TipEdit } from '../types';
 import { parseCapture } from '../lib/capture-hint';
-import { MINUTE_MS, parseNaive, toNaive } from '../lib/time';
+import { MINUTE_MS, parseNaive, toFrontmatterTime, toNaive } from '../lib/time';
 
 /** A bare due date means the end of that day, as in `core/timeparse.rs`. */
 const END_OF_DAY = 'T23:59:00';
@@ -151,7 +151,7 @@ export function nextOccurrence(repeat: string, from: Date): Date | undefined {
 export function complete(tip: Tip, now: Date): Tip {
   const current = parseNaive(tip.due_at);
   const next = tip.repeat ? nextOccurrence(tip.repeat, current ?? now) : undefined;
-  if (!next) return { ...tip, status: 'done', done_at: toNaive(now) };
+  if (!next) return { ...tip, status: 'done', done_at: toFrontmatterTime(now), snoozed_until: undefined, snoozed_until_at: undefined };
   const hadTime = !tip.due || /\d:\d{2}/.test(tip.due);
   const due = hadTime ? `${dateOnly(next)} ${pad2(next.getHours())}:${pad2(next.getMinutes())}` : dateOnly(next);
   return { ...tip, status: 'open', stage: 'todo', due, due_at: toNaive(next), snoozed_until: undefined, snoozed_until_at: undefined };

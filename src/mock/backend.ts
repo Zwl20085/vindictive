@@ -32,7 +32,8 @@ const PLACEHOLDER_SVG =
   '</svg>';
 const PLACEHOLDER_IMAGE = 'data:image/svg+xml;utf8,' + encodeURIComponent(PLACEHOLDER_SVG);
 const WEATHER_DELAY_MS = 600;
-const CHANGED_SINCE = 'This task changed since that action, so it was left as it is.';
+/** Same words as `CHANGED_SINCE` in `src-tauri/src/app/undo.rs`. */
+const CHANGED_SINCE = "Can't undo: this task was changed since (in another app or on another PC), so it was left as it is.";
 
 interface Trashed {
   name: string;
@@ -114,6 +115,9 @@ function find(id: string): Tip {
   return tip;
 }
 
+/** Commands the backend skips when the task is already that way (`set_stage`, `set_pinned`, `check_item`). */
+const UNCHANGED_SKIPS: ReadonlySet<UndoKind> = new Set(['stage', 'pin', 'check']);
+
 function pushUndo(entry: UndoEntry): UndoEntry[] {
   return [...store.undo, entry].slice(-UNDO_DEPTH);
 }
@@ -123,6 +127,8 @@ function write(id: string, kind: UndoKind, fn: (tip: Tip) => Tip): BoardState {
   const before = find(id);
   const sha = `mock-${++stamps}`;
   const after = { ...fn(before), sha };
+  // As the backend: a change that changes nothing writes nothing and pushes no undo entry.
+  if (UNCHANGED_SKIPS.has(kind) && JSON.stringify({ ...after, sha: before.sha }) === JSON.stringify(before)) return buildState();
   return update({ tips: store.tips.map((t) => (t.id === id ? after : t)), undo: pushUndo({ kind, id, before, written: sha }) });
 }
 
@@ -227,7 +233,8 @@ const handlers: { [K in CommandName]: (args: Parameters<Commands[K]>[0]) => Retu
   restore_tip: ({ name }) => update({ tips: restoreTrashed(name) }),
   empty_trash: () => {
     const count = store.trash.length;
-    store = { ...store, trash: [], undo: store.undo.filter((e) => e.kind !== 'delete') };
+    // The undo entries stay, as in the backend: undoing such a delete is then refused with a message.
+    store = { ...store, trash: [] };
     return count;
   },
   dismiss_window_notice: () => {

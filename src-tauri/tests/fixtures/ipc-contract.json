@@ -1,0 +1,335 @@
+{
+  "board": {
+    "can_undo": true,
+    "last_sync": "2026-12-18T10:00:00",
+    "next_up": "2026-12-18-camera-ready",
+    "now": "2026-12-18T10:05:00",
+    "settings": {
+      "always_on_bottom": true,
+      "always_on_top": false,
+      "auto_update_check": true,
+      "autostart": true,
+      "board_hotkey": "Ctrl+Alt+Shift+Space",
+      "columns": 4,
+      "density": "comfortable",
+      "dock": "right",
+      "editor_command": "code",
+      "fit_height": true,
+      "folder": "C:\\Users\\me\\OneDrive\\Tasks",
+      "highlight_words": [],
+      "hotkey": "Ctrl+Shift+Space",
+      "language": "en",
+      "notify_new_tips": true,
+      "show_panel": true,
+      "theme": "dark",
+      "weather_location": "Nottingham",
+      "window_mode": "app",
+      "window_notice": false,
+      "window_opacity": 50
+    },
+    "tips": [
+      {
+        "body": "Upload the PDF.\n\n- [x] Fix Fig. 4\n- [ ] Upload\n",
+        "due": "2026-12-20 17:00",
+        "due_at": "2026-12-20T17:00:00",
+        "id": "2026-12-18-camera-ready",
+        "kind": "deadline",
+        "order": 2.5,
+        "path": "2026-12-18-camera-ready.md",
+        "pinned": true,
+        "priority": "high",
+        "project": "thesis",
+        "remind": [
+          "-1d"
+        ],
+        "remind_at": [
+          "2026-12-19T17:00:00"
+        ],
+        "sha": "stamp-1",
+        "shadowed": {
+          "id": 20240101
+        },
+        "stage": "doing",
+        "status": "open",
+        "tags": [
+          "ecce",
+          "paper"
+        ],
+        "title": "Submit camera-ready"
+      },
+      {
+        "body": "",
+        "done_at": "2026-12-17 09:30",
+        "id": "book-the-room",
+        "kind": "task",
+        "path": "book-the-room.md",
+        "priority": "normal",
+        "remind_at": [],
+        "sha": "stamp-2",
+        "stage": "todo",
+        "status": "done",
+        "title": "Book the room"
+      }
+    ]
+  },
+  "empty_trash": 3,
+  "settings": {
+    "always_on_bottom": true,
+    "always_on_top": false,
+    "auto_update_check": true,
+    "autostart": true,
+    "board_hotkey": "Ctrl+Alt+Shift+Space",
+    "columns": 4,
+    "density": "comfortable",
+    "dock": "right",
+    "editor_command": "code",
+    "fit_height": true,
+    "folder": "",
+    "highlight_words": [],
+    "hotkey": "Ctrl+Shift+Space",
+    "language": "en",
+    "notify_new_tips": true,
+    "show_panel": true,
+    "theme": "dark",
+    "weather_location": "Nottingham",
+    "window_mode": "app",
+    "window_notice": false,
+    "window_opacity": 50
+  },
+  "trash": [
+    {
+      "deleted_at": "2026-12-18T09:00:00",
+      "name": "old-note.md",
+      "title": "Old note"
+    }
+  ],
+  "undo_done": {
+    "state": {
+      "can_undo": false,
+      "last_sync": "2026-12-18T10:00:00",
+      "next_up": "2026-12-18-camera-ready",
+      "now": "2026-12-18T10:05:00",
+      "settings": {
+        "always_on_bottom": true,
+        "always_on_top": false,
+        "auto_update_check": true,
+        "autostart": true,
+        "board_hotkey": "Ctrl+Alt+Shift+Space",
+        "columns": 4,
+        "density": "comfortable",
+        "dock": "right",
+        "editor_command": "code",
+        "fit_height": true,
+        "folder": "C:\\Users\\me\\OneDrive\\Tasks",
+        "highlight_words": [],
+        "hotkey": "Ctrl+Shift+Space",
+        "language": "en",
+        "notify_new_tips": true,
+        "show_panel": true,
+        "theme": "dark",
+        "weather_location": "Nottingham",
+        "window_mode": "app",
+        "window_notice": false,
+        "window_opacity": 50
+      },
+      "tips": [
+        {
+          "body": "Upload the PDF.\n\n- [x] Fix Fig. 4\n- [ ] Upload\n",
+          "due": "2026-12-20 17:00",
+          "due_at": "2026-12-20T17:00:00",
+          "id": "2026-12-18-camera-ready",
+          "kind": "deadline",
+          "order": 2.5,
+          "path": "2026-12-18-camera-ready.md",
+          "pinned": true,
+          "priority": "high",
+          "project": "thesis",
+          "remind": [
+            "-1d"
+          ],
+          "remind_at": [
+            "2026-12-19T17:00:00"
+          ],
+          "sha": "stamp-1",
+          "shadowed": {
+            "id": 20240101
+          },
+          "stage": "doing",
+          "status": "open",
+          "tags": [
+            "ecce",
+            "paper"
+          ],
+          "title": "Submit camera-ready"
+        },
+        {
+          "body": "",
+          "done_at": "2026-12-17 09:30",
+          "id": "book-the-room",
+          "kind": "task",
+          "path": "book-the-room.md",
+          "priority": "normal",
+          "remind_at": [],
+          "sha": "stamp-2",
+          "stage": "todo",
+          "status": "done",
+          "title": "Book the room"
+        }
+      ]
+    },
+    "undone": "stage"
+  },
+  "undo_nothing": {
+    "state": {
+      "can_undo": false,
+      "last_sync": "2026-12-18T10:00:00",
+      "next_up": "2026-12-18-camera-ready",
+      "now": "2026-12-18T10:05:00",
+      "settings": {
+        "always_on_bottom": true,
+        "always_on_top": false,
+        "auto_update_check": true,
+        "autostart": true,
+        "board_hotkey": "Ctrl+Alt+Shift+Space",
+        "columns": 4,
+        "density": "comfortable",
+        "dock": "right",
+        "editor_command": "code",
+        "fit_height": true,
+        "folder": "C:\\Users\\me\\OneDrive\\Tasks",
+        "highlight_words": [],
+        "hotkey": "Ctrl+Shift+Space",
+        "language": "en",
+        "notify_new_tips": true,
+        "show_panel": true,
+        "theme": "dark",
+        "weather_location": "Nottingham",
+        "window_mode": "app",
+        "window_notice": false,
+        "window_opacity": 50
+      },
+      "tips": [
+        {
+          "body": "Upload the PDF.\n\n- [x] Fix Fig. 4\n- [ ] Upload\n",
+          "due": "2026-12-20 17:00",
+          "due_at": "2026-12-20T17:00:00",
+          "id": "2026-12-18-camera-ready",
+          "kind": "deadline",
+          "order": 2.5,
+          "path": "2026-12-18-camera-ready.md",
+          "pinned": true,
+          "priority": "high",
+          "project": "thesis",
+          "remind": [
+            "-1d"
+          ],
+          "remind_at": [
+            "2026-12-19T17:00:00"
+          ],
+          "sha": "stamp-1",
+          "shadowed": {
+            "id": 20240101
+          },
+          "stage": "doing",
+          "status": "open",
+          "tags": [
+            "ecce",
+            "paper"
+          ],
+          "title": "Submit camera-ready"
+        },
+        {
+          "body": "",
+          "done_at": "2026-12-17 09:30",
+          "id": "book-the-room",
+          "kind": "task",
+          "path": "book-the-room.md",
+          "priority": "normal",
+          "remind_at": [],
+          "sha": "stamp-2",
+          "stage": "todo",
+          "status": "done",
+          "title": "Book the room"
+        }
+      ]
+    },
+    "undone": null
+  },
+  "undo_refused": {
+    "error": "Can't undo: this task was changed since (in another app or on another PC), so it was left as it is.",
+    "state": {
+      "can_undo": false,
+      "last_sync": "2026-12-18T10:00:00",
+      "next_up": "2026-12-18-camera-ready",
+      "now": "2026-12-18T10:05:00",
+      "settings": {
+        "always_on_bottom": true,
+        "always_on_top": false,
+        "auto_update_check": true,
+        "autostart": true,
+        "board_hotkey": "Ctrl+Alt+Shift+Space",
+        "columns": 4,
+        "density": "comfortable",
+        "dock": "right",
+        "editor_command": "code",
+        "fit_height": true,
+        "folder": "C:\\Users\\me\\OneDrive\\Tasks",
+        "highlight_words": [],
+        "hotkey": "Ctrl+Shift+Space",
+        "language": "en",
+        "notify_new_tips": true,
+        "show_panel": true,
+        "theme": "dark",
+        "weather_location": "Nottingham",
+        "window_mode": "app",
+        "window_notice": false,
+        "window_opacity": 50
+      },
+      "tips": [
+        {
+          "body": "Upload the PDF.\n\n- [x] Fix Fig. 4\n- [ ] Upload\n",
+          "due": "2026-12-20 17:00",
+          "due_at": "2026-12-20T17:00:00",
+          "id": "2026-12-18-camera-ready",
+          "kind": "deadline",
+          "order": 2.5,
+          "path": "2026-12-18-camera-ready.md",
+          "pinned": true,
+          "priority": "high",
+          "project": "thesis",
+          "remind": [
+            "-1d"
+          ],
+          "remind_at": [
+            "2026-12-19T17:00:00"
+          ],
+          "sha": "stamp-1",
+          "shadowed": {
+            "id": 20240101
+          },
+          "stage": "doing",
+          "status": "open",
+          "tags": [
+            "ecce",
+            "paper"
+          ],
+          "title": "Submit camera-ready"
+        },
+        {
+          "body": "",
+          "done_at": "2026-12-17 09:30",
+          "id": "book-the-room",
+          "kind": "task",
+          "path": "book-the-room.md",
+          "priority": "normal",
+          "remind_at": [],
+          "sha": "stamp-2",
+          "stage": "todo",
+          "status": "done",
+          "title": "Book the room"
+        }
+      ]
+    },
+    "undone": null
+  }
+}
