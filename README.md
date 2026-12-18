@@ -178,8 +178,12 @@ npm run dev            # open http://localhost:1420
 
 ### Build from source
 
-Windows only: the app is built, tested and released for Windows 10 21H2+
-and Windows 11. Linux and macOS builds are not supported yet (see Roadmap).
+The app is built, tested and released for Windows 10 21H2+ and Windows 11.
+macOS (Apple Silicon, macOS 11+) builds from the same source with
+`npm run tauri build -- --bundles app`; it needs the Xcode command line tools
+instead of the C++ Build Tools and WebView2. The Mac app is unsigned, has no
+in-app updater yet, and widget mode has no see-through background. Linux is
+not supported yet (see Roadmap).
 
 Prerequisites:
 
@@ -341,7 +345,9 @@ disagree.
 
 ## Roadmap
 
-- [ ] Linux and macOS builds (Tauri makes this mostly a CI matrix change)
+- [x] macOS build (`.dmg` on each release, Apple Silicon)
+- [ ] Linux build
+- [ ] Signed and notarised macOS app with in-app updates
 - [ ] GitHub Issues as an alternative backend
 - [ ] Obsidian plugin that mirrors the task list in a side pane
 - [ ] Calendar `.ics` export of deadlines and events

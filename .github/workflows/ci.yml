@@ -146,3 +146,32 @@ jobs:
         run: |
           grep -q 'vindictive-cli.exe' src-tauri/target/debug/nsis/x64/installer.nsi
           grep -q 'vindictive-cli.exe' src-tauri/target/debug/wix/x64/main.wxs
+
+  macos:
+    name: Build check (macOS)
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@49933ea5288caeca8642d1e84afbd3f7d6820020 # v4.4.0
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+
+      - uses: dtolnay/rust-toolchain@b725eda525362e7cf34af9a7243cac1e3f01a7ec # stable branch
+        with:
+          toolchain: stable
+
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
+        with:
+          workspaces: src-tauri
+
+      - name: Install npm dependencies
+        run: npm ci
+
+      # Bundles the .app (no .dmg, no signing) so a macOS break shows up on
+      # the pull request rather than at release time.
+      - name: Build the macOS app
+        run: npm run tauri build -- --bundles app

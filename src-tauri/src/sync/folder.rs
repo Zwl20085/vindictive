@@ -264,12 +264,41 @@ pub fn default_folder(onedrive: Option<&str>, fallback: &Path) -> PathBuf {
         .join(DEFAULT_FOLDER_NAME)
 }
 
-/// The OneDrive root from the environment, personal account first.
+/// The OneDrive root from the environment, personal account first. On
+/// macOS, where OneDrive sets no variable, the File Provider folder under
+/// `~/Library/CloudStorage` (personal `OneDrive-Personal` first).
 pub fn onedrive_root() -> Option<String> {
     ["OneDriveConsumer", "OneDrive", "OneDriveCommercial"]
         .iter()
         .filter_map(|key| std::env::var(key).ok())
         .find(|p| !p.trim().is_empty())
+        .or_else(macos_onedrive_root)
+}
+
+#[cfg(target_os = "macos")]
+fn macos_onedrive_root() -> Option<String> {
+    let storage = dirs::home_dir()?.join("Library").join("CloudStorage");
+    let mut found: Vec<PathBuf> = std::fs::read_dir(storage)
+        .ok()?
+        .filter_map(|e| e.ok())
+        .filter(|e| e.file_name().to_string_lossy().starts_with("OneDrive"))
+        .map(|e| e.path())
+        .filter(|p| p.is_dir())
+        .collect();
+    // Personal account first, then the rest by name for a stable choice.
+    found.sort_by_key(|p| {
+        let name = p
+            .file_name()
+            .map(|n| n.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        (!name.ends_with("-Personal"), name)
+    });
+    found.first().map(|p| p.display().to_string())
+}
+
+#[cfg(not(target_os = "macos"))]
+fn macos_onedrive_root() -> Option<String> {
+    None
 }
 
 /// Move `tmp` over `path`, retrying while another program holds a handle.
