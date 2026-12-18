@@ -1,113 +1,117 @@
-/* Design tokens — docs/DESIGN.md */
+/* Design tokens and state utilities: docs/DESIGN.md. Components use these tokens only.
+   Colour values are plain #rrggbb so src/lib/contrast.test.ts can check every pair. */
 :root {
-  /* Metro: Segoe for everything that is read as UI. CJK falls through to YaHei / PingFang. */
-  --font: 'Segoe UI Variable Text', 'Segoe UI', 'Microsoft YaHei UI', 'Microsoft YaHei', 'PingFang SC', 'Noto Sans SC',
-    system-ui, -apple-system, sans-serif;
-  /* Evangelion title-card typography: a heavy Mincho-like serif for titles and the clock. */
-  --font-title: 'Sitka Display', 'Sitka Heading', Georgia, 'Times New Roman', 'Yu Mincho', 'MS Mincho', 'SimSun',
-    'Songti SC', 'Noto Serif SC', serif;
-  --font-mono: 'Cascadia Mono', Consolas, 'Segoe UI Mono', ui-monospace, monospace;
-  --weight-title: 700;
-  --weight-body: 400;
-  --weight-strong: 600;
+  /* Type. UI sans for everything read as UI; the heavy serif only for view headings and the Next-up title. */
+  --font: 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, 'Microsoft YaHei UI', 'Microsoft YaHei',
+    'PingFang SC', 'Noto Sans SC', sans-serif;
+  --font-display: 'Sitka Display', 'Sitka Heading', Georgia, 'Times New Roman', 'Yu Mincho', 'SimSun', 'Songti SC',
+    'Noto Serif SC', serif;
+  --font-mono: 'Cascadia Mono', Consolas, ui-monospace, monospace;
+  --fs-12: 12px;
+  --fs-13: 13px;
+  --fs-15: 15px;
+  --fs-17: 17px;
+  --fs-22: 22px;
+  --fs-32: 32px;
+  --w-regular: 400;
+  --w-medium: 600;
+  --w-bold: 700;
+  --lh-body: 1.4;
+  --lh-heading: 1.15;
 
-  /* Minimum tile unit; the board scales it up to fill the window width. */
-  --unit: 64px;
-  --gap: 6px;
-  --pad: 8px;
-  --chrome-h: 20px;
-  --panel-h: 52px;
-  --radius: 0;
+  /* Spacing: the 4 px scale, nothing else. */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 24px;
+  --sp-6: 32px;
+  --sp-7: 48px;
+  --gutter: var(--sp-6);
 
-  /* Dark Metro ground, warm off-white text, white edge. */
+  /* Shape. */
+  --r-control: 6px;
+  --r-row: 10px;
+  --r-panel: 14px;
+  --hit: 28px;
+
+  /* Layout. */
+  --sidebar-w: 300px;
+  --detail-w: 400px;
+  --nav-h: 56px;
+  --row-h: 44px;
+
+  /* Motion: one easing, three lengths. */
+  --ease: cubic-bezier(0.2, 0.8, 0.2, 1);
+  --dur-fast: 120ms;
+  --dur-panel: 180ms;
+  --dur-complete: 240ms;
+
+  /* Dark (default). Warm neutrals from the old board, a blue accent. */
   --bg: #111113;
-  --fg: #e8e6e1;
-  --fg-muted: #8f8d88;
-  --surface: #1a1a1d;
-  --surface-2: #26262a;
-  --edge: #ffffff;
-  --accent: #3c7dd9;
-  --error: #b8372f;
-  --ok: #4f9a3e;
-  --warn: #c9962b;
-  --overlay: rgb(17 17 19 / 0.94);
-
-  /* Highlight marks: a tint of the text colour itself, so they read on any ground. */
-  --hl-mix: 18%;
-  --hl-mix-soft: 10%;
-
-  /* Window background opacity (Settings). Backgrounds mix toward transparent; text stays solid. */
-  --alpha: 1;
-
-  --flip-ms: 240ms;
-  --press-ms: 160ms;
-  --enter-ms: 360ms;
-  --tilt-deg: 9deg;
-  --press-scale: 0.97;
-  /* Metro's exponential ease-out. */
-  --ease-out: cubic-bezier(0.1, 0.9, 0.2, 1);
-
+  --surface: #18181b;
+  --surface-raised: #212125;
+  --border: #2a2a2f;
+  --border-strong: #3e3e46;
+  --text: #ecebe7;
+  --text-muted: #b0aea8;
+  --text-faint: #8f8d88;
+  --accent: #6aa0ec;
+  --accent-fill: #2f6bcc;
+  --on-accent: #ffffff;
+  --accent-soft: #1b2638;
+  --danger: #f07a6e;
+  --warning: #e3ac4a;
+  --success: #6dbd78;
+  --urgency-overdue: #f07a6e;
+  --urgency-critical: #ee9150;
+  --urgency-soon: #e3ac4a;
+  --urgency-later: #6aa0ec;
+  --urgency-none: #8f8d88;
+  --kind-task: #6aa0ec;
+  --kind-deadline: #ee9150;
+  --kind-note: #b59ae8;
+  --kind-reading: #5fbfae;
+  --kind-event: #d98bb8;
+  --shadow-pop: 0 8px 24px #00000066;
+  --scrim: #000000;
   color-scheme: dark;
 }
 
-/* NERV: near-black with a violet bias and an orange edge. */
-:root[data-theme='nerv'] {
-  --bg: #0b0a0e;
-  --fg: #e6e1d8;
-  --fg-muted: #8a857d;
-  --surface: #15141a;
-  --surface-2: #1f1e26;
-  --edge: #e0762b;
-  --accent: #e0762b;
-  --overlay: rgb(11 10 14 / 0.94);
-  color-scheme: dark;
-}
-
-/* Cobalt: deep blue ground, white edge. */
-:root[data-theme='cobalt'] {
-  --bg: #0f1a2e;
-  --fg: #e4eaf4;
-  --fg-muted: #8a97ad;
-  --surface: #16233b;
-  --surface-2: #1f2f4d;
-  --edge: #ffffff;
-  --accent: #4c8dff;
-  --overlay: rgb(15 26 46 / 0.94);
-  color-scheme: dark;
-}
-
-/* Paper: warm off-white, for bright rooms. */
-:root[data-theme='paper'] {
-  --bg: #f5f0e6;
-  --fg: #2a2520;
-  --fg-muted: #7a7168;
-  --surface: #fbf8f1;
-  --surface-2: #e8e1d3;
-  /* A white edge disappears on a light ground: focus ring and underlines go dark. */
-  --edge: #1a1a1d;
-  --accent: #b0562a;
-  --overlay: rgb(245 240 230 / 0.94);
-  color-scheme: light;
-}
-
+/* Light: designed for paper-bright rooms, not an inversion. Surfaces get lighter as they rise. */
 :root[data-theme='light'] {
-  --bg: #f0efec;
-  --fg: #1c1c1e;
-  --fg-muted: #6a6966;
-  --surface: #ffffff;
-  --surface-2: #e2e1dd;
-  --edge: #1a1a1d;
-  --accent: #2b6cc4;
-  --overlay: rgb(240 239 236 / 0.94);
+  --bg: #f2f1ed;
+  --surface: #f9f8f5;
+  --surface-raised: #ffffff;
+  --border: #e0ded8;
+  --border-strong: #c4c1b9;
+  --text: #1c1c1e;
+  --text-muted: #55534f;
+  --text-faint: #6b6863;
+  --accent: #2459b3;
+  --accent-fill: #2459b3;
+  --on-accent: #ffffff;
+  --accent-soft: #e3ebf8;
+  --danger: #b8352a;
+  --warning: #8a5d00;
+  --success: #2c7436;
+  --urgency-overdue: #b8352a;
+  --urgency-critical: #a84a12;
+  --urgency-soon: #8a5d00;
+  --urgency-later: #2459b3;
+  --urgency-none: #6b6863;
+  --kind-task: #2459b3;
+  --kind-deadline: #a84a12;
+  --kind-note: #6b47b8;
+  --kind-reading: #17685c;
+  --kind-event: #9c3a72;
+  --shadow-pop: 0 8px 24px #1c1c1e29;
+  --scrim: #1c1c1e;
   color-scheme: light;
 }
 
-/* Tiles and the detail face keep their own (mostly dark) colour in every theme,
-   so on a light theme their edges (next-up, overdue, focus, chips) follow the
-   tile's text colour instead of the dark ground edge. */
-:root[data-theme='light'] :is(.tile, .detail),
-:root[data-theme='paper'] :is(.tile, .detail) {
-  --edge: var(--tile-fg, #ffffff);
+:root[data-density='compact'] {
+  --row-h: 36px;
 }
 
 *,
@@ -122,110 +126,173 @@ body {
   margin: 0;
 }
 
-/* Alpha variants of the ground and surfaces. */
-:root {
-  --bg-a: color-mix(in srgb, var(--bg) calc(var(--alpha) * 100%), transparent);
-  --surface-a: color-mix(in srgb, var(--surface) calc(var(--alpha) * 100%), transparent);
-  --surface-2-a: color-mix(in srgb, var(--surface-2) calc(var(--alpha) * 100%), transparent);
-}
-
-html {
-  background: transparent;
-}
-
 body {
-  background: var(--bg-a);
-  color: var(--fg);
+  background: var(--bg);
+  color: var(--text);
   font-family: var(--font);
-  font-weight: var(--weight-body);
-  font-size: clamp(13px, 4.4vw, 17px);
-  line-height: 1.35;
+  font-size: var(--fs-15);
+  font-weight: var(--w-regular);
+  line-height: var(--lh-body);
   overflow: hidden;
   -webkit-font-smoothing: antialiased;
-  user-select: none;
 }
 
 button,
 input,
-select {
+select,
+textarea {
   font: inherit;
   color: inherit;
-  border-radius: var(--radius);
 }
 
-button {
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+
+.num {
+  font-variant-numeric: tabular-nums;
+}
+
+.icon {
+  flex: 0 0 auto;
+  display: block;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip: rect(0 0 0 0);
+  white-space: nowrap;
+}
+
+/* ---- State utilities: rest, hover, active, focus-visible, disabled, selected, dragging ---- */
+
+:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+:focus:not(:focus-visible) {
+  outline: none;
+}
+
+/* A quiet control: icon or text button with a hover tint and a press. */
+.ctl {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-2);
+  min-height: var(--hit);
+  min-width: var(--hit);
+  padding: 0 var(--sp-2);
+  border: 1px solid transparent;
+  border-radius: var(--r-control);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: var(--fs-13);
   cursor: pointer;
+  transition:
+    background-color var(--dur-fast) var(--ease),
+    color var(--dur-fast) var(--ease),
+    transform var(--dur-fast) var(--ease);
 }
 
-button:focus-visible,
-input:focus-visible,
-select:focus-visible {
-  outline: 2px solid var(--edge);
+.ctl:hover {
+  background: var(--surface-raised);
+  color: var(--text);
+}
+
+.ctl:active {
+  transform: scale(0.97);
+}
+
+.ctl:disabled,
+.ctl[aria-disabled='true'] {
+  opacity: 0.45;
+  cursor: default;
+  transform: none;
+}
+
+.ctl.is-selected,
+.ctl[aria-pressed='true'],
+.ctl[aria-checked='true'] {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+/* The one accent-filled button a view may show. */
+.ctl-primary {
+  background: var(--accent-fill);
+  color: var(--on-accent);
+  font-weight: var(--w-medium);
+  padding: 0 var(--sp-4);
+}
+
+.ctl-primary:hover {
+  background: var(--accent-fill);
+  color: var(--on-accent);
+  filter: brightness(1.08);
+}
+
+/* Outlined secondary button. */
+.ctl-outline {
+  border-color: var(--border-strong);
+  color: var(--text);
+}
+
+.ctl-danger {
+  color: var(--danger);
+}
+
+.is-dragging {
+  opacity: 0.5;
+}
+
+.is-drop-target {
+  outline: 2px dashed var(--accent);
   outline-offset: -2px;
 }
 
+kbd {
+  display: inline-block;
+  min-width: 18px;
+  padding: 0 var(--sp-1);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-control);
+  background: var(--surface-raised);
+  color: var(--text-muted);
+  font-family: var(--font);
+  font-size: var(--fs-12);
+  line-height: 18px;
+  text-align: center;
+}
+
 ::-webkit-scrollbar {
-  width: 0;
-  height: 0;
+  width: 10px;
+  height: 10px;
 }
 
-.link-button {
-  background: none;
-  border: 0;
-  padding: 0;
-  color: var(--fg);
-  text-decoration: underline;
-  text-underline-offset: 2px;
-  text-align: left;
-  word-break: break-all;
+::-webkit-scrollbar-thumb {
+  background: var(--border-strong);
+  border: 3px solid transparent;
+  border-radius: 10px;
+  background-clip: padding-box;
 }
 
-.action {
-  background: none;
-  border: 0;
-  padding: 6px 8px;
-  color: var(--fg);
-  font-weight: var(--weight-body);
-  text-transform: uppercase;
-  letter-spacing: 0.06em;
-  font-size: clamp(11px, 3.6vw, 14px);
-  transition: transform var(--press-ms) var(--ease-out);
-}
-
-.action:hover {
-  /* Mixed from the text colour so it shows on light themes too. */
-  background: color-mix(in srgb, var(--fg) 8%, transparent);
-}
-
-.action:active {
-  transform: scale(var(--press-scale));
-}
-
-.action:disabled {
-  opacity: 0.5;
-  cursor: default;
-}
-
-.action-primary {
-  font-weight: var(--weight-strong);
-}
-
-.action-back {
-  margin-left: auto;
-  color: var(--fg-muted);
-}
-
-.action-danger {
-  color: var(--error);
-  font-weight: var(--weight-strong);
+::-webkit-scrollbar-track {
+  background: transparent;
 }
 
 @media (prefers-reduced-motion: reduce) {
   *,
   *::before,
   *::after {
-    animation-duration: 0.01ms !important;
-    animation-iteration-count: 1 !important;
-    transition-duration: 0.01ms !important;
+    animation: none !important;
+    transition: none !important;
   }
 }
