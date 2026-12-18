@@ -18,6 +18,8 @@ export interface DataActions {
   listTrash: () => Promise<TrashItem[]>;
   onRestore: (name: string) => Promise<void>;
   onEmptyTrash: () => Promise<number>;
+  /** Call `cb` after every board update (a delete elsewhere, a sync); returns the way to stop. */
+  onBoardChange: (cb: () => void) => () => void;
 }
 
 function when(naive: string | undefined): string {
@@ -108,6 +110,7 @@ function trashSection(actions: DataActions): HTMLElement {
   };
   box.append(el('div', { className: 'set-row' }, el('div', { className: 'set-text' }, el('span', { className: 'set-label', text: t('trash') }), el('span', { className: 'set-hint', text: t('trashHint') })), tools), list);
   refresh();
+  const stop = actions.onBoardChange(() => (box.isConnected ? refresh() : stop()));
   return box;
 }
 

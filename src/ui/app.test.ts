@@ -306,6 +306,17 @@ describe('search, settings, states', () => {
     await vi.waitFor(() => expect(toastText()).toContain('Restored'));
   });
 
+  it('Recently deleted follows a delete made while Settings is open', async () => {
+    resetMock();
+    const app = await boot();
+    app.openSettings();
+    await vi.waitFor(() => expect(document.querySelector('.trash-list')?.textContent).toContain('The trash is empty.'));
+    const victim = (await mockInvoke('get_state')).tips[0];
+    if (!victim) throw new Error('no sample task');
+    await mockInvoke('delete_tip', { id: victim.id });
+    await vi.waitFor(() => expect(document.querySelector('.trash-title')?.textContent).toBe(victim.title));
+  });
+
   it('an empty app greets once with a dismissible welcome card', async () => {
     resetMock([]);
     await boot();

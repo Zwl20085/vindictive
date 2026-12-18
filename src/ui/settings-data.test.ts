@@ -9,8 +9,18 @@ const items = (): TrashItem[] => [
   { name: 'a.md', title: '', deleted_at: '2026-12-10T09:00:00' },
 ];
 
-function setup(trash: TrashItem[]): { actions: DataActions; box: HTMLElement; state: { trash: TrashItem[] } } {
+interface Harness {
+  actions: DataActions;
+  box: HTMLElement;
+  state: { trash: TrashItem[] };
+  /** Fire a board update, as the backend's `board-updated` would. */
+  boardChanged: () => void;
+  watchers: Set<() => void>;
+}
+
+function setup(trash: TrashItem[]): Harness {
   const state = { trash };
+  const watchers = new Set<() => void>();
   const actions: DataActions = {
     onPickFolder: vi.fn(async () => null),
     onOpenFolder: vi.fn(async () => undefined),
@@ -23,11 +33,15 @@ function setup(trash: TrashItem[]): { actions: DataActions; box: HTMLElement; st
       state.trash = [];
       return n;
     }),
+    onBoardChange: (cb) => {
+      watchers.add(cb);
+      return () => watchers.delete(cb);
+    },
   };
   const box = document.createElement('div');
   box.append(...renderData({ folder: 'C:\\Tasks', editor_command: 'code' } as Settings, actions));
   document.body.replaceChildren(box);
-  return { actions, box, state };
+  return { actions, box, state, watchers, boardChanged: () => [...watchers].forEach((cb) => cb()) };
 }
 
 afterEach(() => setLocale('en'));
@@ -74,6 +88,22 @@ describe('Settings > Data: recently deleted', () => {
     expect(actions.onEmptyTrash).toHaveBeenCalledTimes(1);
     expect(box.querySelector('.trash-list')?.textContent).toContain('The trash is empty.');
     expect(empty().disabled).toBe(true);
+  });
+
+  it('refreshes when the board changes while Settings is open, and stops listening once gone', async () => {
+    const { box, state, boardChanged, watchers, actions } = setup(items());
+    await settle();
+    expect(box.querySelectorAll('.trash-item')).toHaveLength(2);
+    state.trash = [{ name: 'c.md', title: 'Call the lab', deleted_at: '2026-12-18T10:00:00' }, ...state.trash];
+    boardChanged();
+    await settle();
+    expect(box.querySelectorAll('.trash-item')).toHaveLength(3);
+    expect(box.querySelector('.trash-title')?.textContent).toBe('Call the lab');
+    box.remove();
+    const calls = (actions.listTrash as ReturnType<typeof vi.fn>).mock.calls.length;
+    boardChanged();
+    expect(watchers.size).toBe(0);
+    expect((actions.listTrash as ReturnType<typeof vi.fn>).mock.calls.length).toBe(calls);
   });
 
   it('a failing list says why in plain words', async () => {

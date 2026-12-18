@@ -337,7 +337,12 @@ export class App {
   }
 
   private appContext(): AppContext {
-    return { board: () => this.store.get().board, apply: (b) => this.applyBoard(b), controller: this.controller };
+    return {
+      board: () => this.store.get().board,
+      apply: (b) => this.applyBoard(b),
+      controller: this.controller,
+      watchBoard: (cb) => this.store.subscribe((state, previous) => (state.board !== previous.board ? cb() : undefined)),
+    };
   }
 
   private onKey(event: KeyboardEvent): void {

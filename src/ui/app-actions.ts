@@ -18,6 +18,8 @@ export interface AppContext {
   board: () => BoardState | undefined;
   apply: (board: BoardState) => void;
   controller: Controller;
+  /** Subscribe to board changes; returns the unsubscribe. */
+  watchBoard: (cb: () => void) => () => void;
 }
 
 export interface SettingsActions extends DataActions {
@@ -36,6 +38,7 @@ export function settingsActions(ctx: AppContext): SettingsActions {
     listTrash: () => call('list_trash'),
     onRestore: (name) => ctx.controller.restore(name),
     onEmptyTrash: () => call('empty_trash'),
+    onBoardChange: (cb) => ctx.watchBoard(cb),
   };
 }
 
