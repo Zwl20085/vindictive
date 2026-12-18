@@ -48,7 +48,8 @@
   --dur-complete: 240ms;
 
   /* Layers: what the shell's surfaces paint. Opaque here (app mode); in widget mode they follow the
-     opacity setting, and a cover (something that lies over the scrolling list) stays nearly solid. */
+     opacity setting, while a cover (sticky list header, drawer, floating panel: things that lie
+     over the scrolling list) stays solid in both modes. */
   --layer-bg: var(--bg);
   --layer-surface: var(--surface);
   --cover-bg: var(--bg);
@@ -127,13 +128,13 @@
 
 /* Desktop widget mode: the background may be see-through (Settings > Window); text stays solid.
    body paints the one see-through --bg; the sidebar shows it, surfaces mix theirs at the same
-   opacity, and covers (sticky header, drawer, floating panel) keep 92 % so rows never read through. */
+   opacity, and covers stay solid: at 92 % a row's light text still read through the header in the
+   real window, and backdrop-filter does not blur in the transparent WebView2 window. The sticky
+   list header becomes a bordered bar on --cover-surface (list.css): a toolbar, not a dark band. */
 :root[data-mode='widget'] {
   background: transparent;
   --layer-bg: transparent;
   --layer-surface: color-mix(in srgb, var(--surface) calc(var(--alpha, 1) * 100%), transparent);
-  --cover-bg: color-mix(in srgb, var(--bg) calc(max(0.92, var(--alpha, 1)) * 100%), transparent);
-  --cover-surface: color-mix(in srgb, var(--surface) calc(max(0.92, var(--alpha, 1)) * 100%), transparent);
 }
 
 :root[data-mode='widget'] body {

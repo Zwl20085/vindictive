@@ -87,11 +87,13 @@ describe('surfaces in widget mode', () => {
     expect(LAYERS.map((name) => decl(app, name))).toEqual(['var(--bg)', 'var(--surface)', 'var(--bg)', 'var(--surface)']);
   });
 
-  it('widget mode: layers follow the opacity setting; covers keep at least 92 % so nothing reads through them', () => {
+  it('widget mode: layers follow the opacity setting; covers (the sticky header too) stay solid', () => {
     const widget = block(css, ":root[data-mode='widget']");
     expect(decl(widget, '--layer-bg')).toBe('transparent');
     expect(decl(widget, '--layer-surface')).toMatch(/^color-mix\(in srgb, var\(--surface\) calc\(var\(--alpha, 1\) \* 100%\), transparent\)$/);
-    for (const name of ['--cover-bg', '--cover-surface']) expect(decl(widget, name)).toMatch(/max\(0\.92, var\(--alpha, 1\)\)/);
+    // Covers are not overridden: they stay the opaque --bg / --surface, so no row reads through them.
+    for (const name of ['--cover-bg', '--cover-surface']) expect(decl(widget, name)).toBeUndefined();
+    expect(decl(block(style('list.css'), ":root[data-mode='widget'] .list-header"), 'background')).toBe('var(--cover-surface)');
   });
 
   it('the sidebar, the sticky list header, the detail panel and the big surfaces paint layer tokens, not opaque ones', () => {
