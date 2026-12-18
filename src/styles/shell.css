@@ -243,7 +243,9 @@
 
 /* Below 1280 px the panel floats over the list from the right. */
 @media (max-width: 1279.98px) {
+  /* Out of the grid: an absolutely placed grid item would size to its (empty) area. */
   .detail-slot {
+    grid-area: auto;
     position: absolute;
     top: var(--nav-h);
     right: 0;
@@ -288,6 +290,7 @@
   }
 
   .sidebar {
+    grid-area: auto;
     position: absolute;
     top: var(--nav-h);
     left: 0;

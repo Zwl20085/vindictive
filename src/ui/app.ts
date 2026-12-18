@@ -59,8 +59,8 @@ export class App {
   });
   private readonly el = {
     app: el('div', { className: 'app' }),
-    brand: el('div', { className: 'brand-cell' }),
-    nav: el('div', { className: 'nav-slot' }),
+    brand: el('div', { className: 'brand-cell', 'data-tauri-drag-region': '' }),
+    nav: el('div', { className: 'nav-slot', 'data-tauri-drag-region': '' }),
     sidebar: el('aside', { className: 'sidebar' }),
     scrim: el('div', { className: 'scrim' }),
     banners: el('div', { className: 'banners' }),
@@ -117,6 +117,9 @@ export class App {
     const root = document.documentElement;
     root.dataset.theme = baseTheme(board.settings.theme);
     root.dataset.density = board.settings.density;
+    // Desktop widget mode keeps the see-through background setting; the app window is opaque.
+    root.dataset.mode = board.settings.window_mode;
+    root.style.setProperty('--alpha', String(Math.min(100, Math.max(20, board.settings.window_opacity || 100)) / 100));
     setLocale(board.settings.language);
     const selected = this.store.get().selected;
     const gone = selected !== undefined && !board.tips.some((tip) => tip.id === selected);

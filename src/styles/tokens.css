@@ -110,6 +110,15 @@
   color-scheme: light;
 }
 
+/* Desktop widget mode: the background may be see-through (Settings > Window); text stays solid. */
+:root[data-mode='widget'] {
+  background: transparent;
+}
+
+:root[data-mode='widget'] body {
+  background: color-mix(in srgb, var(--bg) calc(var(--alpha, 1) * 100%), transparent);
+}
+
 :root[data-density='compact'] {
   --row-h: 36px;
 }
@@ -199,6 +208,7 @@ p {
   background: transparent;
   color: var(--text-muted);
   font-size: var(--fs-13);
+  white-space: nowrap;
   cursor: pointer;
   transition:
     background-color var(--dur-fast) var(--ease),
