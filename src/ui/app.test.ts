@@ -72,6 +72,9 @@ describe('app shell', () => {
     expect($('.side-nav-item[aria-current="page"] .side-nav-overdue').textContent).toMatch(/^\d+$/);
     expect(document.querySelectorAll('.ledger-day')).toHaveLength(7);
     expect($('.ledger-day.is-today .tick')).toBeTruthy();
+    // A day with nothing due is marked quiet; a day with ticks is not.
+    expect(document.querySelector('.ledger-day.is-empty .tick')).toBeNull();
+    expect($('.ledger-day.is-today').classList.contains('is-empty')).toBe(false);
     expect($('.capture-input').getAttribute('placeholder')).toMatch(/Add a task/);
     expect($('.chip-default').textContent).toContain('Today');
   });
