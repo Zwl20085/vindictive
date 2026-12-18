@@ -9,6 +9,8 @@ conventional-commit history; the version a commit shipped in is the first
 
 ## [Unreleased]
 
+## [0.7.0] - 2026-12-18
+
 ### Added
 
 - Command line: `vindictive-cli.exe`, installed next to the app, with
