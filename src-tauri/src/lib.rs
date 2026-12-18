@@ -8,6 +8,7 @@ pub mod sync;
 use tauri::{Manager, WindowEvent};
 use tauri_plugin_global_shortcut::ShortcutState;
 
+use app::overrides::Overrides;
 use app::settings::Settings;
 use app::state::AppState;
 use app::storage::Storage;
@@ -57,11 +58,18 @@ pub fn run() {
                 .build(),
         )
         .setup(|app| {
-            let data_dir = app.path().app_data_dir()?;
+            let overrides = Overrides::from_process();
+            overrides.mark_process();
+            let data_dir = overrides.data_dir_or(app.path().app_data_dir()?);
+            if overrides.data_dir.is_some() {
+                log::info!("sandbox run: app data in {}", data_dir.display());
+            }
             // Managed first: the board window may ask for state right away.
             app.manage(AppState::load(Storage::new(data_dir)));
             let state = app.state::<AppState>();
-            if !state.settings().is_configured() {
+            if let Some(dir) = &overrides.tips_dir {
+                use_tips_dir_for_this_run(&state, dir);
+            } else if !state.settings().is_configured() {
                 choose_default_folder(app.handle(), &state);
             }
             let settings = state.settings();
@@ -155,6 +163,17 @@ pub fn run() {
 fn in_app_mode(app: &tauri::AppHandle) -> bool {
     app.try_state::<AppState>()
         .is_some_and(|state| !state.settings().is_widget())
+}
+
+/// `VINDICTIVE_TIPS_DIR`: the tips folder for this run, in memory only.
+fn use_tips_dir_for_this_run(state: &AppState, dir: &std::path::Path) {
+    match commands::ensure_folder(dir) {
+        Ok(path) => {
+            log::info!("tips folder for this run: {}", path.display());
+            state.with(|i| i.settings.folder = path.display().to_string());
+        }
+        Err(e) => log::warn!("{e}"),
+    }
 }
 
 /// First start (or first start after the GitHub era): use `Vindictive` in

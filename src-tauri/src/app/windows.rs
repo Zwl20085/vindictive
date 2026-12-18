@@ -305,6 +305,10 @@ pub fn dock_position(
 }
 
 pub fn apply_autostart(app: &AppHandle, enabled: bool) {
+    // A sandboxed run (VINDICTIVE_DATA_DIR) leaves the installed app's entry alone.
+    if super::overrides::is_sandbox() {
+        return;
+    }
     let manager = app.autolaunch();
     let result = if enabled {
         manager.enable()

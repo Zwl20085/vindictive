@@ -22,6 +22,27 @@ version: it is read as app mode with `window_notice: true` (the one-time
 notice), and every other key is kept as saved, so switching back to the
 desktop widget restores the old layer, dock and peek hotkey.
 
+## Running against other folders (tests, screenshots)
+
+Two environment variables point a run of the app away from your real data:
+
+| Variable | Effect |
+| --- | --- |
+| `VINDICTIVE_TIPS_DIR` | The tips folder for this run (the CLI reads the same variable). It replaces the folder in memory only; it reaches `settings.json` only if you save Settings during the run. |
+| `VINDICTIVE_DATA_DIR` | Where `settings.json`, `tips-cache.json`, `fired.json` and `window.json` live instead of `%APPDATA%\dev.zhangwentao.vindictive`. A run with it never registers or removes the Windows autostart entry. |
+
+Log files still go to `%LOCALAPPDATA%\dev.zhangwentao.vindictive\logs\`. To keep
+the WebView2 cache apart as well, set WebView2's own
+`WEBVIEW2_USER_DATA_FOLDER`. The single-instance lock is per app, so close an
+installed Vindictive first: a second copy only brings the first to the front.
+
+```powershell
+$env:VINDICTIVE_DATA_DIR = "$env:TEMP\vindictive-test\data"
+$env:VINDICTIVE_TIPS_DIR = "$env:TEMP\vindictive-test\tips"
+$env:WEBVIEW2_USER_DATA_FOLDER = "$env:TEMP\vindictive-test\webview"
+npm start
+```
+
 Images referenced in tips are files in the same tips folder or subfolders
 (e.g., `figures/plot.png` → `%OneDrive%\Vindictive\figures\plot.png`).
 

@@ -10,6 +10,7 @@ pub mod editor;
 pub mod foreground;
 pub mod hotkeys;
 pub mod notify;
+pub mod overrides;
 pub mod peek;
 pub mod scheduler;
 pub mod settings;
