@@ -73,7 +73,7 @@ mod tests {
 
     #[test]
     fn fences_are_exactly_three_dashes() {
-        // AGENT-PROTOCOL.md section 9: no trailing spaces on either fence.
+        // No trailing spaces on either fence.
         assert_eq!(
             split("--- \na: 1\n---\n"),
             Err(FrontmatterError::MissingOpen)

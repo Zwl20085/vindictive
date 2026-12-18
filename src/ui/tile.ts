@@ -1,8 +1,6 @@
 import type { Tip } from '../types';
-import { AGENT_BADGE, agentStateLabel } from '../lib/agent';
 import { locale, t } from '../lib/i18n';
 import { isRelativeSrc } from '../lib/markdown';
-import { displayKind, isQuestion, QUESTION_BADGE } from '../lib/question';
 import { countdown, parseNaive } from '../lib/time';
 import { spanFor, tileSize } from '../lib/tileSize';
 import { tileColor } from '../lib/tileColor';
@@ -53,9 +51,7 @@ function countdownText(tip: Tip, now: Date): string | undefined {
 }
 
 function ariaLabel(tip: Tip, cd: string | undefined, isNextUp: boolean): string {
-  const parts = [labelFor(displayKind(tip)), tip.title];
-  if (isQuestion(tip)) parts.unshift(t('question'));
-  if (tip.agent_state) parts.push(agentStateLabel(tip.agent_state));
+  const parts = [labelFor(tip.kind), tip.title];
   if (cd) parts.push(cd);
   if (isNextUp) parts.unshift(t('nextUp'));
   if (warningsOf(tip).length) parts.push(t('tileWarnings'));
@@ -67,36 +63,14 @@ function warningsOf(tip: Tip): string[] {
   return (tip.warnings ?? []).filter((w) => w.trim().length > 0);
 }
 
-/** The agent state badge: an emoji with its meaning in words for hover and screen readers. */
-function agentBadge(tip: Tip): HTMLElement | null {
-  if (!tip.agent_state) return null;
-  const words = agentStateLabel(tip.agent_state);
-  return el('span', {
-    className: 'tile-agent-badge',
-    role: 'img',
-    'aria-label': words,
-    title: words,
-    text: AGENT_BADGE[tip.agent_state],
-  });
-}
-
-/** The ❓ badge of a question tip, with the word for hover and screen readers. */
-function questionBadge(tip: Tip): HTMLElement | null {
-  if (!isQuestion(tip)) return null;
-  const words = t('question');
-  return el('span', { className: 'tile-question-badge', role: 'img', 'aria-label': words, title: words, text: QUESTION_BADGE });
-}
-
 function topRow(tip: Tip, cd: string | undefined, isNextUp: boolean): HTMLElement {
   return el(
     'span',
     { className: 'tile-top' },
     isNextUp ? el('span', { className: 'tile-next', text: t('next') }) : null,
-    questionBadge(tip),
-    agentBadge(tip),
     cd ? el('span', { className: 'tile-countdown', text: cd }) : null,
     warningsOf(tip).length ? el('span', { className: 'tile-warn', 'aria-hidden': 'true', text: '!' }) : null,
-    el('span', { className: 'tile-glyph', 'aria-hidden': 'true', text: KIND_GLYPH[displayKind(tip)] }),
+    el('span', { className: 'tile-glyph', 'aria-hidden': 'true', text: KIND_GLYPH[tip.kind] }),
   );
 }
 
@@ -186,8 +160,6 @@ export function renderTile(options: TileOptions): HTMLButtonElement {
   if (isNextUp) classes.push('tile-is-next');
   if (colour.overdue) classes.push('tile-overdue');
   if (tip.status === 'done') classes.push('tile-done');
-  if (tip.agent_state) classes.push(`tile-agent-${tip.agent_state}`);
-  if (isQuestion(tip)) classes.push('tile-question');
   if (enterIndex !== undefined) classes.push('tile-enter');
 
   const button = el(

@@ -1,12 +1,10 @@
 import type { Settings, Tip } from '../types';
-import { AGENT_BADGE, agentInfo, agentStateLabel } from '../lib/agent';
 import { locale, t } from '../lib/i18n';
 import { countdown, formatLocal, minutesUntilTomorrowMorning, parseNaive } from '../lib/time';
 import { DEADLINE_COLORS, KIND_COLORS, OVERDUE_COLOR, tileColor } from '../lib/tileColor';
 import { TILE_SIZES, tileSize, type TileSize } from '../lib/tileSize';
 import { isRelativeSrc, renderMarkdown, resolveImages, type ImageResolver } from '../lib/markdown';
 import { highlightNode, highlightText, wordsFor } from '../lib/highlight';
-import { displayKind, isQuestion, QUESTION_BADGE } from '../lib/question';
 import { el } from './dom';
 import { KIND_GLYPH, labelFor } from './glyphs';
 import type { VersionedResolver } from './images';
@@ -34,8 +32,6 @@ export interface DetailActions {
   onOpenLink: (url: string) => void;
   /** Show the tip's file in Explorer. */
   onReveal: (id: string) => void;
-  /** Open the agent's results folder (`agent.results`). */
-  onOpenResults: (id: string) => void;
   onBack: () => void;
   /** Figure resolver; the tip's sha is passed as the cache version. */
   resolveImage: VersionedResolver;
@@ -51,16 +47,7 @@ export interface DetailOptions {
 
 function subtitle(tip: Tip, now: Date): string {
   const due = parseNaive(tip.due_at);
-  return due ? `${countdown(due, now, locale())} · ${formatLocal(due, locale())}` : labelFor(displayKind(tip));
-}
-
-/** Kind glyph and label; a question tip leads with ❓ and the word. */
-function kindLine(tip: Tip): HTMLElement {
-  const kind = displayKind(tip);
-  const question = isQuestion(tip)
-    ? [el('span', { className: 'detail-question-badge', 'aria-hidden': 'true', text: QUESTION_BADGE }), ` ${t('question')} · `]
-    : [];
-  return el('span', { className: 'detail-kind' }, ...question, el('span', { 'aria-hidden': 'true', text: KIND_GLYPH[kind] }), ` ${labelFor(kind)}`);
+  return due ? `${countdown(due, now, locale())} · ${formatLocal(due, locale())}` : labelFor(tip.kind);
 }
 
 function header(tip: Tip, now: Date, words: readonly string[]): HTMLElement {
@@ -68,7 +55,7 @@ function header(tip: Tip, now: Date, words: readonly string[]): HTMLElement {
   return el(
     'header',
     { className: 'detail-header' },
-    kindLine(tip),
+    el('span', { className: 'detail-kind' }, el('span', { 'aria-hidden': 'true', text: KIND_GLYPH[tip.kind] }), ` ${labelFor(tip.kind)}`),
     el('h1', { className: 'detail-title' }, el('span', { className: 'detail-title-text' }, highlightText(tip.title, { words, auto: false }))),
     el('p', { className: 'detail-sub', text: sub }),
   );
@@ -102,28 +89,6 @@ function metaRows(tip: Tip, words: readonly string[]): HTMLElement | null {
   return rows.length ? el('ul', { className: 'detail-meta' }, ...rows) : null;
 }
 
-/** Agent state in words, where and when it last changed, and the results.
- *  None for a question tip, which is never an agent task. */
-function agentBlock(tip: Tip, onOpenResults: (id: string) => void): HTMLElement | null {
-  if (displayKind(tip) !== 'agent') return null;
-  const info = agentInfo(tip);
-  const state = tip.agent_state;
-  const at = parseNaive(info.at);
-  const rows = [
-    state ? metaRow(t('kind_agent'), `${AGENT_BADGE[state]} ${agentStateLabel(state)}`) : null,
-    info.host ? metaRow(t('agentHost'), info.host) : null,
-    info.at ? metaRow(t('agentAt'), at ? formatLocal(at, locale()) : info.at) : null,
-  ].filter((r): r is HTMLElement => !!r);
-  let open: HTMLButtonElement | null = null;
-  if (info.results) {
-    open = el('button', { className: 'link-button detail-agent-results', type: 'button', text: t('openResults'), title: info.results });
-    open.addEventListener('click', () => onOpenResults(tip.id));
-  }
-  if (!rows.length && !open) return null;
-  const classes = ['detail-agent', state ? `detail-agent-${state}` : ''].filter(Boolean).join(' ');
-  return el('section', { className: classes }, rows.length ? el('ul', { className: 'detail-meta' }, ...rows) : null, open);
-}
-
 function paperBlock(tip: Tip, onOpenLink: (url: string) => void): HTMLElement | null {
   const paper = tip.paper;
   const ref = tip.arxiv ? `arXiv:${tip.arxiv}` : tip.doi ? `doi:${tip.doi}` : undefined;
@@ -147,7 +112,6 @@ export const SWATCHES: readonly string[] = [
   KIND_COLORS.event,
   KIND_COLORS.note,
   KIND_COLORS.reading,
-  KIND_COLORS.agent,
   DEADLINE_COLORS.later,
   DEADLINE_COLORS.soon,
   DEADLINE_COLORS.critical,
@@ -365,7 +329,6 @@ export function renderDetail(options: DetailOptions): HTMLElement {
     ...[
       warningsBlock(tip),
       metaRows(tip, words),
-      agentBlock(tip, actions.onOpenResults),
       paperBlock(tip, actions.onOpenLink),
       figures(tip, resolve),
       body(tip, words, resolve, actions.onOpenLink),

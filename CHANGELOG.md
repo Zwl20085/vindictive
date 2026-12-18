@@ -9,6 +9,19 @@ conventional-commit history; the version a commit shipped in is the first
 
 ## [Unreleased]
 
+### Removed
+
+- Agent tips: `kind: agent`, the `agent` frontmatter map's badges (waiting,
+  running, finished, question, failed) and toasts, "Open results", the
+  prompt-only form layout and prompt-derived titles, and `>agent` in quick
+  capture and the add bar. The agent protocol document is gone with them. A
+  file with `kind: agent` still loads, as a task, and is written back as
+  `kind: task`; its `agent:` map is kept untouched like any unknown key.
+  Cached copies of such tips are re-read from their files before any write.
+- Question tips: the `questions/` subfolder is no longer read, so its files
+  leave the board (they stay on disk), along with the ❓ badge and the
+  "Questions only" filter in the strip menu.
+
 ## [0.6.1] - 2026-11-10
 
 ### Added

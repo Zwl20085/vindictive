@@ -3,10 +3,7 @@
  * outside Tauri. Every mutation produces new arrays; nothing is mutated.
  */
 import type { BoardState, Commands, Events, Settings, Tip, TipEdit, Weather } from '../types';
-import { agentInfo, withAgentState } from '../lib/agent';
 import { parseCapture } from '../lib/capture-hint';
-import { titleFromPrompt } from '../lib/prompt';
-import { isQuestion } from '../lib/question';
 import { MINUTE_MS, parseNaive, toNaive } from '../lib/time';
 import { urgencyOf } from '../lib/urgency';
 import { SAMPLE_SETTINGS, sampleTips } from './sample-tips';
@@ -16,7 +13,7 @@ type Listener = (payload: unknown) => void;
 
 const URGENCY_POINTS = { overdue: 1000, critical: 500, soon: 200, later: 50, none: 10 } as const;
 const PRIORITY_POINTS = { high: 30, normal: 10, low: 0 } as const;
-const KIND_POINTS = { deadline: 5, event: 3, task: 2, reading: 1, agent: 1, note: 0 } as const;
+const KIND_POINTS = { deadline: 5, event: 3, task: 2, reading: 1, note: 0 } as const;
 
 /** A small SVG "plot" so figure rendering can be exercised without a repo. */
 const PLACEHOLDER_SVG =
@@ -137,17 +134,12 @@ function resolveRemind(remind: readonly string[], dueAt: string | undefined): st
   return out;
 }
 
-/**
- * The mock's capture parser: `parseCapture` plus the resolved timestamps;
- * throws without a title. For an agent tip the text is the prompt: the whole
- * body, with the title derived from it (`render_capture` in commands.rs).
- */
+/** The mock's capture parser: `parseCapture` plus the resolved timestamps; throws without a title. */
 export function parseCaptureText(text: string, now = new Date()): Omit<Tip, 'id' | 'path'> {
   const parsed = parseCapture(text, now);
   if (!parsed.title) throw new Error('capture text has no title');
-  const agent = parsed.kind === 'agent';
   return {
-    title: agent ? titleFromPrompt(parsed.title) ?? parsed.title : parsed.title,
+    title: parsed.title,
     kind: parsed.kind ?? 'task',
     priority: parsed.priority ?? 'normal',
     status: 'open',
@@ -155,34 +147,26 @@ export function parseCaptureText(text: string, now = new Date()): Omit<Tip, 'id'
     due: parsed.due ?? undefined,
     due_at: resolveDue(parsed.due ?? undefined),
     location: parsed.location ?? undefined,
-    body: agent ? `${parsed.title}\n` : '',
+    body: '',
     remind_at: [],
   };
 }
 
-/** Simple stand-ins for the kind templates in `core/template.rs`. An agent
- *  tip's body is the agent's prompt, so it gets none. */
+/** Simple stand-ins for the kind templates in `core/template.rs`. */
 const TEMPLATE_BODIES: Readonly<Record<Tip['kind'], string>> = {
   task: '## Checklist\n\n- [ ] First step\n- [ ] Second step\n',
   deadline: '## Before the deadline\n\n- [ ] Draft\n- [ ] Review\n- [ ] Submit\n',
   note: '## Notes\n\n',
   reading: '## Summary\n\n## Takeaways\n\n- \n',
   event: '## Agenda\n\n- \n\n## Bring\n\n- \n',
-  agent: '',
 };
 
 const COLOR_RE = /^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i;
 const SIZES = new Set(['sm', 'md', 'wide']);
 
 /** The `TipEdit` fields as tip fields, checked the way `core/edit.rs` does (fewer checks). */
-function editFields(edit: TipEdit, question = false): Omit<Tip, 'id' | 'path' | 'status' | 'remind_at'> & { remind_at: string[] } {
-  const typed = edit.title.trim();
-  // As in core/edit.rs: an agent task left without a title takes it from the
-  // prompt; a question tip is never one, so it always needs a title.
-  const agentTask = edit.kind === 'agent' && !question;
-  const derived = !typed && agentTask ? titleFromPrompt(edit.body) : undefined;
-  if (!typed && agentTask && !derived) throw new Error('an agent tip needs a prompt (or a title)');
-  const title = typed || derived;
+function editFields(edit: TipEdit): Omit<Tip, 'id' | 'path' | 'status' | 'remind_at'> & { remind_at: string[] } {
+  const title = edit.title.trim();
   if (!title) throw new Error('a tip needs a title');
   const due = edit.due?.trim() || undefined;
   const dueAt = resolveDue(due);
@@ -216,8 +200,7 @@ function editFields(edit: TipEdit, question = false): Omit<Tip, 'id' | 'path' | 
   };
 }
 
-/** `base`, else `base-2`, `base-3`… whichever no tip uses yet (file names are
- *  ids; a question tip's id carries `questions/`, so it never takes a name). */
+/** `base`, else `base-2`, `base-3`… whichever no tip uses yet (file names are ids). */
 function uniqueId(base: string, taken: readonly Tip[]): string {
   const ids = new Set(taken.map((t) => t.id));
   if (!ids.has(base)) return base;
@@ -273,26 +256,7 @@ function complete(tip: Tip, now: Date): Tip {
 /** The mock's version of `core/edit.rs`: same rules, fewer checks. */
 function applyEdit(tip: Tip, base: string | null, edit: TipEdit): Tip {
   if ((tip.sha ?? null) !== base) throw new Error(`${tip.path} changed on disk since it was loaded; reloaded, please retry`);
-  return { ...tip, ...editFields(edit, isQuestion(tip)) };
-}
-
-/**
- * The mock's `agent::results_rel` (`core/agent.rs`): `agent.results` must be a
- * relative path under `agent/`, without `.`, `..`, a drive, a root or `:`.
- * Returns the cleaned `/`-separated path; throws what the backend refuses.
- * (The backend also requires an existing folder; the mock has no disk.)
- */
-export function agentResultsRel(results: string): string {
-  const cleaned = results.trim().replace(/\\/g, '/');
-  const refuse = (): Error => new Error(`refusing results path ${JSON.stringify(results)}: it must stay inside the tips folder`);
-  if (!cleaned) throw new Error('the agent has not recorded a results folder');
-  if (cleaned.startsWith('/') || cleaned.includes(':')) throw refuse();
-  const parts = cleaned.split('/').filter(Boolean);
-  if (parts.length === 0 || parts.some((p) => p === '.' || p === '..')) throw refuse();
-  if (parts.length < 2 || parts[0] !== 'agent') {
-    throw new Error(`refusing results path ${JSON.stringify(results)}: it must be a folder under agent/`);
-  }
-  return parts.join('/');
+  return { ...tip, ...editFields(edit) };
 }
 
 function mockWeather(location: string): Weather {
@@ -319,14 +283,12 @@ const handlers: { [K in CommandName]: (args: Parameters<Commands[K]>[0]) => Retu
     const until = toNaive(new Date(Date.now() + minutes * MINUTE_MS));
     return update({ tips: replaceTip(id, (t) => ({ ...t, snoozed_until: until, snoozed_until_at: until })) });
   },
-  // New tips and edits derive `agent_state` like the backend; the other
-  // writes change neither the kind nor the body, so it carries over.
-  create_tip: ({ text }) => update({ tips: [withAgentState(createTip(text, store.tips)), ...store.tips] }),
-  create_tip_full: ({ edit }) => update({ tips: [withAgentState(createTipFull(edit, store.tips)), ...store.tips] }),
+  create_tip: ({ text }) => update({ tips: [createTip(text, store.tips), ...store.tips] }),
+  create_tip_full: ({ edit }) => update({ tips: [createTipFull(edit, store.tips), ...store.tips] }),
   fit_window: () => undefined,
   set_color: ({ id, color }) => update({ tips: replaceTip(id, (t) => ({ ...t, color: color ?? undefined })) }),
   set_order: ({ id, order }) => update({ tips: replaceTip(id, (t) => ({ ...t, order: order ?? undefined })) }),
-  update_tip: ({ id, base, edit }) => update({ tips: replaceTip(id, (t) => withAgentState(applyEdit(t, base, edit))) }),
+  update_tip: ({ id, base, edit }) => update({ tips: replaceTip(id, (t) => applyEdit(t, base, edit)) }),
   set_size: ({ id, size }) => update({ tips: replaceTip(id, (t) => ({ ...t, size: size ?? undefined })) }),
   edit_local: ({ id }) => {
     const tip = store.tips.find((t) => t.id === id);
@@ -337,14 +299,6 @@ const handlers: { [K in CommandName]: (args: Parameters<Commands[K]>[0]) => Retu
     if (!store.tips.some((t) => t.id === id)) throw new Error(`no tip with id ${id}`);
   },
   open_folder: () => undefined,
-  open_agent_results: ({ id }) => {
-    const tip = store.tips.find((t) => t.id === id);
-    if (!tip) throw new Error(`tip ${id} not found`);
-    if (isQuestion(tip)) throw new Error('a question tip is not an agent task and has no results folder');
-    const results = agentInfo(tip).results;
-    if (!results) throw new Error('the agent has not recorded a results folder for this tip');
-    agentResultsRel(results);
-  },
   pick_folder: () => 'D:\\OneDrive\\Tips',
   delete_tip: ({ id }) => {
     if (!store.tips.some((t) => t.id === id)) throw new Error(`no tip with id ${id}`);

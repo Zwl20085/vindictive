@@ -1,6 +1,5 @@
 import type { Kind, Tip, Urgency } from '../types';
 import { parseNaive } from './time';
-import { displayKind } from './question';
 import { urgencyOf } from './urgency';
 
 export interface TileColor {
@@ -19,7 +18,6 @@ export const KIND_COLORS: Record<Exclude<Kind, 'deadline'>, string> = {
   event: '#2C5F58', // deep teal
   note: '#3A4356', // slate
   reading: '#8C4A22', // burnt orange
-  agent: '#34557A', // steel blue
 };
 
 export const DEADLINE_COLORS: Record<Exclude<Urgency, 'overdue'>, string> = {
@@ -85,7 +83,6 @@ export function tileColor(tip: Tip, now: Date): TileColor {
     return { bg, fg: foregroundFor(bg), overdue: urgency === 'overdue' };
   }
   if (urgency === 'overdue') return { bg: OVERDUE_COLOR, fg: LIGHT_FG, overdue: true };
-  const kind = displayKind(tip);
-  const bg = kind === 'deadline' ? DEADLINE_COLORS[urgency] : KIND_COLORS[kind];
+  const bg = tip.kind === 'deadline' ? DEADLINE_COLORS[urgency] : KIND_COLORS[tip.kind];
   return { bg, fg: foregroundFor(bg), overdue: false };
 }

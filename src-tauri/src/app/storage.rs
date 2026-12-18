@@ -46,7 +46,8 @@ impl Storage {
     }
 
     pub fn load_cache(&self) -> Vec<Tip> {
-        self.read(CACHE_FILE).unwrap_or_default()
+        let tips: Vec<Tip> = self.read(CACHE_FILE).unwrap_or_default();
+        tips.into_iter().map(forget_legacy_agent_stamp).collect()
     }
 
     pub fn save_cache(&self, tips: &[Tip]) -> Result<(), String> {
@@ -112,6 +113,24 @@ impl Storage {
     }
 }
 
+/// Keys of a 0.6.x cache entry for an agent tip. Today they land in
+/// `extra`, and `agent` there may be the old UI view, not the file's map.
+const LEGACY_AGENT_KEYS: [&str; 3] = ["agent", "agent_state", "agent_yaml"];
+
+/// A cached tip that may differ from its file loses its stamp: it cannot be
+/// written back (a write without a stamp is a conflict), and the first scan
+/// reads the file again.
+fn forget_legacy_agent_stamp(tip: Tip) -> Tip {
+    if LEGACY_AGENT_KEYS
+        .iter()
+        .any(|k| tip.front.extra.contains_key(*k))
+    {
+        Tip { sha: None, ..tip }
+    } else {
+        tip
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -135,6 +154,26 @@ mod tests {
         let fired: BTreeSet<String> = ["a@1".to_string()].into_iter().collect();
         st.save_fired(&fired).unwrap();
         assert_eq!(st.load_fired(), fired);
+    }
+
+    #[test]
+    fn legacy_agent_cache_entries_lose_their_stamp() {
+        let tmp = tempfile::tempdir().unwrap();
+        let st = Storage::new(tmp.path().to_path_buf());
+        // As 0.6.1 cached an agent tip, and a plain tip beside it.
+        let cache = r#"[
+          {"id":"survey","path":"survey.md","sha":"s1","title":"Survey","kind":"agent",
+           "priority":"normal","status":"open","body":"Prompt\n","remind_at":[],
+           "agent_state":"question","agent":{"v":1,"state":"question"},
+           "agent_yaml":"v: 1\nstate: question\n"},
+          {"id":"plain","path":"plain.md","sha":"s2","title":"Plain","kind":"task",
+           "priority":"normal","status":"open","body":"","remind_at":[]}
+        ]"#;
+        std::fs::write(tmp.path().join(CACHE_FILE), cache).unwrap();
+        let tips = st.load_cache();
+        assert_eq!(tips.len(), 2);
+        assert_eq!(tips[0].sha, None, "re-read from the file before any write");
+        assert_eq!(tips[1].sha.as_deref(), Some("s2"));
     }
 
     #[test]

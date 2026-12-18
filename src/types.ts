@@ -7,9 +7,7 @@
  * wall-clock time; never call `Date.parse` with a `Z`.
  */
 
-export type Kind = 'task' | 'deadline' | 'note' | 'reading' | 'event' | 'agent';
-/** Derived display state of an agent tip, see docs/AGENT-PROTOCOL.md section 5. */
-export type AgentState = 'queued' | 'running' | 'done' | 'question' | 'failed';
+export type Kind = 'task' | 'deadline' | 'note' | 'reading' | 'event';
 export type Priority = 'low' | 'normal' | 'high';
 export type Status = 'open' | 'done';
 export type Urgency = 'none' | 'later' | 'soon' | 'critical' | 'overdue';
@@ -23,26 +21,6 @@ export interface Paper {
   year?: number;
   venue?: string;
   url?: string;
-}
-
-/**
- * The keys of the `agent` frontmatter map the board reads (protocol
- * section 2). The backend sends only these, and only when they hold text,
- * finite numbers or booleans; the map itself stays in the backend.
- */
-export interface AgentMeta {
-  v?: number;
-  /** `running | done | question | failed`; absent = never handled. */
-  state?: string;
-  /** `sha256:<hex>` of the normalised body when the runner last wrote. */
-  hash?: string;
-  host?: string;
-  run?: string;
-  /** Naive local `YYYY-MM-DDTHH:MM:SS` of the last state change. */
-  at?: string;
-  /** Results folder relative to the tips folder. */
-  results?: string;
-  [key: string]: unknown;
 }
 
 export interface Tip {
@@ -79,16 +57,6 @@ export interface Tip {
   created?: string;
   /** Words or phrases to highlight on this tip's tile and body. */
   highlight?: string[];
-  /**
-   * Read-only view of the `agent` map: an `AgentMeta`, present when the
-   * file's `agent` value is a map. A hand-broken value is still kept in the
-   * file but shows up here as absent or partial, so read it through
-   * `src/lib/agent.ts`.
-   */
-  agent?: unknown;
-  /** The whole `agent` value as YAML text. Backend-internal (the offline
-   *  cache rebuilds the map from it); the UI never reads it. */
-  agent_yaml?: string;
 
   /** Markdown body. */
   body: string;
@@ -99,9 +67,6 @@ export interface Tip {
   snoozed_until_at?: string;
   /** Problems found reading the frontmatter, e.g. a `due` that does not parse. */
   warnings?: string[];
-  /** Derived by the backend for `kind: agent` tips; absent otherwise or when
-   *  `agent.v` is newer than this board understands. Never in the file. */
-  agent_state?: AgentState;
 }
 
 export interface Settings {
@@ -217,9 +182,6 @@ export interface Commands {
   reveal_tip: (args: { id: string }) => void;
   /** Open the tips folder in Explorer. */
   open_folder: () => void;
-  /** Open the folder `<tips folder>/<agent.results>` in Explorer; refused
-   *  unless it is an existing folder under `agent/` (files are never opened). */
-  open_agent_results: (args: { id: string }) => void;
   /** Folder picker; `null` when cancelled. */
   pick_folder: () => string | null;
   /** Set (`#rrggbb`) or clear (`null`) the tile colour override. */
