@@ -17,13 +17,13 @@
     "bump": "node scripts/bump-version.mjs"
   },
   "dependencies": {
-    "@tauri-apps/api": "^2.12.4",
-    "@tauri-apps/plugin-opener": "^2.7.2",
+    "@tauri-apps/api": "^2.13.0",
+    "@tauri-apps/plugin-opener": "^2.7.3",
     "dompurify": "^3.2.0",
     "marked": "^15.0.0"
   },
   "devDependencies": {
-    "@tauri-apps/cli": "^2.12.4",
+    "@tauri-apps/cli": "^2.13.1",
     "@vitest/coverage-v8": "^3.2.7",
     "jsdom": "^25.0.0",
     "typescript": "^5.6.0",
