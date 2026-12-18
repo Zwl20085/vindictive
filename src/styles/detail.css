@@ -320,8 +320,36 @@
   margin: 2px 0;
 }
 
+/* A task-list item carries its own box, so it gets no bullet. */
+.markdown li:has(> input[type='checkbox']) {
+  list-style: none;
+  margin-left: -18px;
+}
+
+/* Flat square box, as the rest of the board: no radius, no native chrome. */
 .markdown input[type='checkbox'] {
-  accent-color: var(--accent);
+  appearance: none;
+  width: 0.9em;
+  height: 0.9em;
+  margin: 0 0.45em 0 0;
+  vertical-align: -0.08em;
+  border: 2px solid var(--fg-muted);
+  background: transparent;
+}
+
+.markdown input[type='checkbox']:checked {
+  border-color: var(--accent);
+  background: var(--accent);
+}
+
+.markdown input[type='checkbox'].task-check {
+  cursor: pointer;
+}
+
+.markdown input[type='checkbox'].task-check:hover,
+.markdown input[type='checkbox'].task-check:focus-visible {
+  border-color: var(--fg);
+  outline: none;
 }
 
 .markdown img,
