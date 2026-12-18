@@ -11,7 +11,9 @@ use tauri_plugin_global_shortcut::ShortcutState;
 use app::settings::Settings;
 use app::state::AppState;
 use app::storage::Storage;
-use app::{commands, hotkeys, peek, scheduler, tip_actions, tray, update_check, windows};
+use app::{
+    commands, hotkeys, peek, scheduler, tip_actions, trash_actions, tray, update_check, windows,
+};
 use sync::folder;
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
@@ -101,7 +103,10 @@ pub fn run() {
             commands::mark_done,
             commands::reopen,
             commands::snooze,
-            commands::delete_tip,
+            trash_actions::delete_tip,
+            trash_actions::list_trash,
+            trash_actions::restore_tip,
+            trash_actions::empty_trash,
             commands::edit_local,
             commands::reveal_tip,
             commands::open_folder,

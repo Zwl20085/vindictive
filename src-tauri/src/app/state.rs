@@ -752,6 +752,44 @@ title: Fixed now
     }
 
     #[test]
+    fn trashed_tips_are_never_scanned_and_the_wipe_guard_holds() {
+        let folder = tempfile::tempdir().unwrap();
+        let data = tempfile::tempdir().unwrap();
+        let state = state_in(folder.path(), data.path());
+        write_tip(folder.path(), "a.md", "A");
+        write_tip(folder.path(), "b.md", "B");
+        state.sync_inner().unwrap();
+        let store = FolderStore::open(folder.path()).unwrap();
+        let at = now();
+        // Deleted from the app: the file goes to the trash and the tip off
+        // the board at once.
+        let stamp = state.tip("a").unwrap().sha.unwrap();
+        store.trash("a.md", &stamp, at).unwrap();
+        state.update_board(|b| b.remove("a"));
+        assert_eq!(state.sync_inner().unwrap(), (false, vec![]));
+        assert!(state.tip("a").is_none(), "the trashed copy is not read");
+        // Deleting the last tip leaves an empty listing and an empty board,
+        // so there is nothing for the two-scan guard to hold back.
+        let stamp = state.tip("b").unwrap().sha.unwrap();
+        store.trash("b.md", &stamp, at).unwrap();
+        state.update_board(|b| b.remove("b"));
+        assert_eq!(state.sync_inner().unwrap(), (false, vec![]));
+        assert!(!state.with(|i| i.pending_wipe));
+        assert!(state.with(|i| i.board.tips.is_empty()));
+        // Deleted elsewhere (the CLI) while the board still shows it: the
+        // trash folder does not count as content, and the guard still asks
+        // for a second empty scan.
+        store.restore("b.md").unwrap();
+        state.sync_inner().unwrap();
+        let stamp = state.tip("b").unwrap().sha.unwrap();
+        store.trash("b.md", &stamp, at).unwrap();
+        assert_eq!(state.sync_inner().unwrap(), (false, vec![]));
+        assert!(state.with(|i| i.pending_wipe));
+        assert!(state.sync_inner().unwrap().0);
+        assert!(state.with(|i| i.board.tips.is_empty()));
+    }
+
+    #[test]
     fn bulk_arrivals_are_not_announced() {
         let folder = tempfile::tempdir().unwrap();
         let data = tempfile::tempdir().unwrap();

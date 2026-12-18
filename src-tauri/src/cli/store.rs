@@ -39,6 +39,7 @@ impl From<FolderError> for CliError {
             FolderError::Exists(_) => "exists",
             FolderError::Changing(_) | FolderError::InUse(_) => "busy",
             FolderError::BadPath(_) => "bad_path",
+            FolderError::NotInTrash(_) => "not_found",
             FolderError::Io { .. } => "io",
         };
         CliError::new(code, e.to_string())

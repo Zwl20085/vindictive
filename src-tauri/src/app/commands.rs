@@ -247,39 +247,6 @@ pub async fn pick_folder(app: AppHandle) -> Result<Option<String>, String> {
         .map_err(|e| format!("cannot use that folder: {e}"))
 }
 
-/// Delete a tip's file and drop it from the board.
-#[tauri::command]
-pub async fn delete_tip(
-    app: AppHandle,
-    state: State<'_, AppState>,
-    id: String,
-) -> Result<BoardState, String> {
-    let tip = find(&state, &id)?;
-    let stamp = tip
-        .sha
-        .clone()
-        .ok_or("this tip has not been loaded from its file yet; try again in a moment")?;
-    let store = state.store()?;
-    log::info!("vindictive: delete {id}");
-    let path = tip.path.clone();
-    let deleted = tauri::async_runtime::spawn_blocking(move || {
-        store.delete(&path, &stamp).map_err(|e| e.to_string())
-    })
-    .await
-    .map_err(|e| format!("delete failed: {e}"))?;
-    match deleted {
-        Ok(()) => {
-            state.update_board(|board| board.remove(&id));
-            state.emit(&app);
-            Ok(state.snapshot())
-        }
-        Err(e) => {
-            let _ = state.sync(&app).await;
-            Err(e)
-        }
-    }
-}
-
 #[tauri::command]
 pub async fn create_tip(
     app: AppHandle,

@@ -2,19 +2,22 @@
 
 use std::collections::BTreeMap;
 use std::sync::Mutex;
-use std::time::Duration;
+use std::time::{Duration, Instant};
 
 use tauri::AppHandle;
 
 use super::notify;
 use super::settings::Language;
 use super::state::{now, AppState};
+use super::trash_actions;
 
 /// How often the tips folder is rescanned. A scan of an unchanged folder is
 /// one directory listing, so this can be short: edits made in an editor or
 /// arriving through OneDrive show up within a few seconds.
 const TICK: Duration = Duration::from_secs(3);
 const MAX_NEW_TIP_TITLES: usize = 3;
+/// How often trash entries past their 30 days are purged (also at startup).
+const PURGE_EVERY: Duration = Duration::from_secs(24 * 60 * 60);
 
 pub fn start(app: AppHandle) {
     tauri::async_runtime::spawn(async move {
@@ -24,9 +27,15 @@ pub fn start(app: AppHandle) {
         // Always send the first scan's board: a quiet scan emits nothing, and
         // the window may have asked for state before the backend was ready.
         AppState::from_app(&app).emit(&app);
+        trash_actions::purge(&AppState::from_app(&app)).await;
+        let mut purged_at = Instant::now();
         loop {
             tokio::time::sleep(TICK).await;
             tick(&app).await;
+            if purged_at.elapsed() >= PURGE_EVERY {
+                trash_actions::purge(&AppState::from_app(&app)).await;
+                purged_at = Instant::now();
+            }
         }
     });
 }

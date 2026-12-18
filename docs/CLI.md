@@ -43,7 +43,9 @@ ids (`candidates`). The CLI never guesses.
 | `done ID` | Completes the tip. A recurring tip moves to its next date, as on the board. |
 | `reopen ID` | Opens a completed tip again. |
 | `snooze ID WHEN` | Hides the tip until `30m`, `2h`, `1d` or `1w` from now, or until a date or time (`2026-10-15` means 09:00 that day). The time must be in the future. |
-| `delete ID` | Deletes the tip's file. |
+| `delete ID` | Moves the tip's file to the trash (`.trash/` in the tips folder, see [TIP-FORMAT](TIP-FORMAT.md#the-trash-trash)). Nothing in the trash is listed as a tip. |
+| `trash [--empty]` | Lists deleted tips, newest first, with the name to restore them by. `--empty` deletes everything in the trash for good. |
+| `restore NAME` | Moves a tip back from the trash, byte for byte (`.md` may be left off). If its name is taken by then, it gets the next free one (`name-2.md`). |
 | `check ID N [--off]` | Ticks (or unticks) the Nth task-list item (`- [ ]`) of the body, counting from 1. Items in code blocks do not count. Only that one character of the file changes. |
 | `pin ID`, `unpin ID` | Pins a tip (`pinned: true`, so it sorts right after the next one) or unpins it (removes the key). |
 | `stage ID todo\|doing\|blocked` | Moves a tip to a Board column (`stage:`; `todo` removes the key). A tip already there is not rewritten. |
@@ -72,7 +74,9 @@ With `--json`, every command prints exactly one line on stdout:
 | `next` | `{"tip":Tip\|null}` |
 | `show` | `{"tip":Tip}` with `body` |
 | `add`, `edit`, `done`, `reopen`, `snooze`, `check`, `pin`, `unpin`, `stage` | `{"tip":Tip}` as written |
-| `delete` | `{"id","path"}` |
+| `delete` | `{"id","path","trash"}` (`trash`: its name in the trash) |
+| `trash` | `{"items":[{"name","title","deleted_at"}…]}`, newest first; with `--empty`, `{"removed":n}` |
+| `restore` | `{"path","tip":Tip\|null}` (`tip` is null if the file is not a valid tip) |
 | `path` | `{"path","source":"flag"\|"env"\|"settings"\|"default","exists":bool}` |
 
 A `Tip` has `id`, `path`, `title`, `kind`, `priority`, `status`, `stage`
@@ -84,7 +88,8 @@ and `checklist` (`{"done":n,"total":m}`). `due` and the other plain fields
 hold the file's text. `due_at` is the resolved local time,
 `YYYY-MM-DDTHH:MM:SS`.
 
-Error codes: `usage` and `invalid` (what was typed is wrong), `not_found`,
+Error codes: `usage` and `invalid` (what was typed is wrong), `not_found`
+(also: a name that is not in the trash),
 `ambiguous`, `broken` (the file is not a valid tip), `conflict` (the file
 changed on disk since it was read; run the command again), `exists`, `busy`
 (another program holds the file), `no_folder`, `bad_path`, `io`.

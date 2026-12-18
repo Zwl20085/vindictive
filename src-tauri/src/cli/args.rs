@@ -43,8 +43,15 @@ pub enum Command {
     Reopen { id: String },
     /// Hide a tip until a time: 30m, 2h, 1d, 1w, or "2026-10-15 09:00".
     Snooze { id: String, when: String },
-    /// Delete a tip's file.
+    /// Move a tip's file to the trash (.trash/ in the tips folder).
     Delete { id: String },
+    /// List deleted tips, newest first; --empty deletes them for good.
+    Trash {
+        #[arg(long)]
+        empty: bool,
+    },
+    /// Bring a deleted tip back, by its name in the trash (see `trash`).
+    Restore { name: String },
     /// Tick (or with --off untick) the nth task-list item of the body, from 1.
     Check {
         id: String,

@@ -28,7 +28,7 @@ const SHARING_VIOLATION: i32 = 32;
 
 /// Serialises check-write-rename and delete within this process, so two
 /// quick actions on one tip cannot interleave.
-static WRITE_LOCK: Mutex<()> = Mutex::new(());
+pub(super) static WRITE_LOCK: Mutex<()> = Mutex::new(());
 /// Makes every temp file name unique.
 static TMP_COUNTER: AtomicU64 = AtomicU64::new(0);
 
@@ -44,6 +44,8 @@ pub enum FolderError {
     Changing(String),
     #[error("{0} is in use by another program (OneDrive or an editor); try again in a moment")]
     InUse(String),
+    #[error("{0} is not in the trash; it may have been restored or emptied already")]
+    NotInTrash(String),
     #[error("refusing path {0:?}: it must stay inside the tips folder")]
     BadPath(String),
     #[error("{what} {path}: {source}")]
@@ -208,7 +210,12 @@ impl FolderStore {
         }
     }
 
-    fn check_unchanged(&self, rel: &str, path: &Path, expected: Option<&str>) -> Result<()> {
+    pub(super) fn check_unchanged(
+        &self,
+        rel: &str,
+        path: &Path,
+        expected: Option<&str>,
+    ) -> Result<()> {
         let current = match std::fs::metadata(path) {
             Ok(meta) => Some(stamp_of(&meta)),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
@@ -255,7 +262,7 @@ fn replace(rel: &str, tmp: &Path, path: &Path) -> Result<()> {
 
 /// Run `op`, retrying a few times on "in use" errors. The error is
 /// `Err(Ok(InUse))` when it never got free, `Err(Err(io))` otherwise.
-fn retry_in_use(
+pub(super) fn retry_in_use(
     rel: &str,
     mut op: impl FnMut() -> std::io::Result<()>,
 ) -> std::result::Result<(), std::result::Result<FolderError, std::io::Error>> {
@@ -277,7 +284,7 @@ fn is_in_use(e: &std::io::Error) -> bool {
 }
 
 /// `.name.md.<pid>-<n>.tmp`, written by `write_text`.
-fn is_tmp_name(name: &str) -> bool {
+pub(super) fn is_tmp_name(name: &str) -> bool {
     name.starts_with('.') && name.ends_with(".tmp")
 }
 
@@ -377,7 +384,7 @@ fn is_computer_name_suffix(suffix: &str) -> bool {
 
 /// Write `text` to a new file and flush it to disk before it is renamed
 /// over the original, so a crash cannot leave an empty tip behind.
-fn write_durably(path: &Path, text: &str) -> std::io::Result<()> {
+pub(super) fn write_durably(path: &Path, text: &str) -> std::io::Result<()> {
     use std::io::Write;
     let mut file = std::fs::File::create(path)?;
     file.write_all(text.as_bytes())?;
@@ -405,7 +412,7 @@ fn file_name(path: &Path) -> String {
         .unwrap_or_default()
 }
 
-fn io(what: &'static str, path: &Path, source: std::io::Error) -> FolderError {
+pub(super) fn io(what: &'static str, path: &Path, source: std::io::Error) -> FolderError {
     FolderError::Io {
         what,
         path: path.to_path_buf(),

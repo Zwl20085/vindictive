@@ -87,6 +87,36 @@ Done is not a stage: it is `status: done`. Completing a task keeps its
 recurring task that rolls forward to its next date goes back to `todo`
 (the key is removed).
 
+## The trash (`.trash/`)
+
+Deleting a task in the app or with `vindictive-cli delete` does not erase
+its file. The file is moved, unchanged, into a `.trash` folder inside the
+tips folder, and a small text file `<name>.deleted` is written next to it:
+
+```text
+deleted_at: 2026-12-18T10:00:00
+original: 2026-10-01-camera-ready.md
+```
+
+`deleted_at` is the local time of the delete. `original` is the file's name
+in the tips folder; it differs from the name in the trash only when a file
+of the same name was already there (the second one becomes `name-2.md`).
+Lines the app does not know are ignored.
+
+- The folder scan only reads `*.md` files directly in the tips folder, so
+  nothing in `.trash/` is ever shown as a task, by the app or the CLI.
+- The trash is inside the tips folder on purpose: OneDrive carries it to
+  your other machines too.
+- Restoring (Undo, the trash list, or `vindictive-cli restore NAME`) moves
+  the file back byte for byte under its original name, or under the next
+  free name (`name-2.md`) if that one is taken by then.
+- Entries are removed for good 30 days after their `deleted_at`, checked when
+  the app starts and once a day. The file's own modified time is not used: a
+  move keeps the time from before the delete. A trashed file whose sidecar
+  is missing is kept until the trash is emptied.
+- Emptying the trash (Settings, or `vindictive-cli trash --empty`) deletes
+  everything in `.trash/` at once.
+
 ## Tile colour and size
 
 - `color` takes a hex colour, `#RGB` or `#RRGGBB` (case-insensitive, quote it
