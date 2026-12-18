@@ -20,8 +20,11 @@
 }
 
 .cal-month {
-  font-size: var(--fs-17);
+  font-family: var(--font-display);
+  font-stretch: var(--display-stretch);
+  font-size: var(--fs-22);
   font-weight: var(--w-medium);
+  line-height: var(--lh-heading);
 }
 
 .cal-count {
@@ -60,9 +63,11 @@
 .cal-weekday {
   padding: var(--sp-2) var(--sp-3);
   color: var(--text-faint);
+  font-family: var(--font-display);
   font-size: var(--fs-12);
   font-weight: var(--w-medium);
-  letter-spacing: 0.04em;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
 }
 
 .cal-cell {
@@ -103,15 +108,18 @@
   padding: 0 var(--sp-1);
   border-radius: var(--r-control);
   color: var(--text-muted);
+  font-family: var(--font-display);
+  font-variant-numeric: tabular-nums;
   font-size: var(--fs-13);
   line-height: 24px;
   text-align: center;
 }
 
+/* Today: the same ink-inverted date block as the week ledger. */
 .cal-cell[aria-current='date'] .cal-day {
-  background: var(--accent-soft);
-  color: var(--accent);
-  font-weight: var(--w-bold);
+  background: var(--accent-fill);
+  color: var(--on-accent);
+  font-weight: var(--w-medium);
 }
 
 .cal-chips {
@@ -124,15 +132,17 @@
   list-style: none;
 }
 
+/* A chip: ink text, the urgency as a 3 px edge on the left. No dot, no tint. */
 .cal-chip {
-  --chip: var(--kind-task);
+  --chip: var(--urgency-none);
   display: flex;
   align-items: center;
   gap: var(--sp-1);
   min-width: 0;
   min-height: 22px;
-  padding: 0 var(--sp-2) 0 var(--sp-1);
-  border-radius: var(--r-control);
+  padding: 0 var(--sp-2) 0 6px;
+  border-left: 3px solid var(--chip);
+  border-radius: 0 var(--r-control) var(--r-control) 0;
   background: var(--surface-raised);
   color: var(--text);
   font-size: var(--fs-12);
@@ -141,31 +151,23 @@
 
 .cal-chip:hover {
   outline: 1px solid var(--border-strong);
+  outline-offset: -1px;
 }
 
 .cal-chip.is-selected {
-  background: var(--accent-soft);
+  outline: 1px solid var(--text);
+  outline-offset: -1px;
 }
 
 .cal-chip[data-tone='overdue'] { --chip: var(--urgency-overdue); }
 .cal-chip[data-tone='critical'] { --chip: var(--urgency-critical); }
 .cal-chip[data-tone='soon'] { --chip: var(--urgency-soon); }
-.cal-chip[data-tone='deadline'] { --chip: var(--kind-deadline); }
-.cal-chip[data-tone='note'] { --chip: var(--kind-note); }
-.cal-chip[data-tone='reading'] { --chip: var(--kind-reading); }
-.cal-chip[data-tone='event'] { --chip: var(--kind-event); }
-
-.cal-dot {
-  flex: 0 0 auto;
-  width: 6px;
-  height: 6px;
-  border-radius: var(--r-control);
-  background: var(--chip);
-}
+.cal-chip[data-tone='later'] { --chip: var(--urgency-later); }
+.cal-chip[data-tone='done'] { --chip: var(--success); }
 
 .cal-time {
   flex: 0 0 auto;
-  color: var(--chip);
+  color: var(--text-muted);
 }
 
 .cal-title {
@@ -194,9 +196,10 @@
 .cal-agenda-day {
   padding-left: 0;
   color: var(--text-muted);
+  font-family: var(--font-display);
   font-size: var(--fs-12);
-  font-weight: var(--w-bold);
-  letter-spacing: 0.06em;
+  font-weight: var(--w-medium);
+  letter-spacing: 0.08em;
   text-transform: uppercase;
 }
 

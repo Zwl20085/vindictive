@@ -1,6 +1,6 @@
 /**
  * What every task item shares, whatever its shape (list row, board card,
- * calendar chip): the check ring and one set of gestures (click opens,
+ * calendar chip): the tickbox and one set of gestures (click opens,
  * right-click menu, drag carries the task id). Principle 9.
  */
 import { t } from '../lib/i18n';
@@ -16,11 +16,11 @@ import { withKey } from './shortcuts';
 /** Every focusable task item in the main column: rows, cards and calendar chips. */
 export const TASK_SELECTOR = '.row[data-id], .task-card[data-id], .cal-chip[data-id]';
 
-/** The check ring: coloured by urgency then priority; click = Done (or Reopen). `item` strikes and fades. */
-export function taskRing(tip: Tip, host: RowHost, item: HTMLElement): HTMLButtonElement {
+/** The tickbox: coloured by urgency then priority; click = Done (or Reopen). `item` strikes and fades. */
+export function taskTickbox(tip: Tip, host: RowHost, item: HTMLElement): HTMLButtonElement {
   const done = tip.status === 'done';
   const label = done ? t('reopen') : t('markDone');
-  const button = el('button', { type: 'button', className: 'ring', role: 'checkbox', 'aria-checked': String(done), 'aria-label': label, title: withKey(label, 'complete') }, icon('check'));
+  const button = el('button', { type: 'button', className: 'tickbox', role: 'checkbox', 'aria-checked': String(done), 'aria-label': label, title: withKey(label, 'complete') }, icon('check'));
   button.dataset.tone = toneOf(tip, host.now);
   button.addEventListener('click', (event) => {
     event.stopPropagation();

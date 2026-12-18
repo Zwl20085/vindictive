@@ -65,13 +65,19 @@ describe('nav', () => {
 });
 
 describe('task row', () => {
-  it('shows ring, title, steps, stage and the meta columns', () => {
+  it('shows tickbox, title, steps, stage and the meta columns', () => {
     const row = renderRow(tip({ priority: 'high', due: '2026-09-22 10:00', due_at: '2026-09-22T10:00:00', tags: ['lab', 'paper', 'x'], body: '- [x] a\n- [ ] b', stage: 'doing', location: 'Lab', pinned: true }), host());
-    expect(row.querySelector('.ring')?.getAttribute('role')).toBe('checkbox');
-    expect(row.querySelector('.ring')?.getAttribute('data-tone')).toBe('critical');
+    expect(row.querySelector('.tickbox')?.getAttribute('role')).toBe('checkbox');
+    expect(row.querySelector('.tickbox')?.getAttribute('data-tone')).toBe('critical');
     expect(row.querySelector('.row-title')?.getAttribute('title')).toBe('Call the lab');
     expect(row.querySelector('.steps')?.textContent).toBe('1/2');
-    expect(row.querySelector('.pill')?.textContent).toBe('In progress');
+    expect(row.querySelector('.steps .visually-hidden')?.textContent).toBe('1/2');
+    expect(row.querySelectorAll('.steps .progress-ticks .tick')).toHaveLength(2);
+    expect(row.querySelectorAll('.steps .tick.is-filled')).toHaveLength(1);
+    expect(row.querySelector('.steps .icon')).toBeNull();
+    expect(row.querySelector('.stage-chip')?.textContent).toBe('In progress');
+    expect(row.querySelector('.stage-chip')?.getAttribute('data-stage')).toBe('doing');
+    expect(row.querySelector('.stage-chip .tick')).toBeTruthy();
     expect(row.querySelector('.cell-due')?.textContent).toBe('Tomorrow 10:00');
     expect(row.querySelector('.cell-prio')?.textContent).toBe('High');
     expect(row.querySelector('.cell-tags')?.textContent).toBe('#lab+2');
@@ -96,11 +102,11 @@ describe('task row', () => {
     expect(h.open).toHaveBeenCalledTimes(1);
   });
 
-  it('a done row reopens from its ring and drags with the task id', () => {
+  it('a done row reopens from its tickbox and drags with the task id', () => {
     const h = host();
     const row = renderRow(tip({ status: 'done', done_at: '2026-09-21T09:00:00' }), h);
     expect(row.classList.contains('is-done')).toBe(true);
-    row.querySelector<HTMLButtonElement>('.ring')?.click();
+    row.querySelector<HTMLButtonElement>('.tickbox')?.click();
     expect(h.actions.reopen).toHaveBeenCalledWith('a');
     const data = new Map<string, string>();
     const event = new Event('dragstart') as DragEvent;

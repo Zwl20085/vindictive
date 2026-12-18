@@ -135,14 +135,14 @@ export class DetailPanel {
   private renderHead(tip: Tip): void {
     const host = this.host.rowHost();
     const done = tip.status === 'done';
-    const ring = el('button', { type: 'button', className: 'ring', role: 'checkbox', 'aria-checked': String(done), 'aria-label': done ? t('reopen') : t('markDone'), title: withKey(done ? t('reopen') : t('markDone'), 'complete') }, icon('check'));
-    ring.dataset.tone = toneOf(tip, host.now);
-    ring.addEventListener('click', () => completeWithMotion(null, tip, host));
+    const box = el('button', { type: 'button', className: 'tickbox', role: 'checkbox', 'aria-checked': String(done), 'aria-label': done ? t('reopen') : t('markDone'), title: withKey(done ? t('reopen') : t('markDone'), 'complete') }, icon('check'));
+    box.dataset.tone = toneOf(tip, host.now);
+    box.addEventListener('click', () => completeWithMotion(null, tip, host));
     const more = el('button', { type: 'button', className: 'ctl', 'aria-label': t('moreActions'), title: t('moreActions'), 'aria-haspopup': 'menu' }, icon('more'));
     more.addEventListener('click', () => showMenuAt(more, rowMenuItems(tip, host, more).filter((item) => !('label' in item) || item.label !== t('open')), t('moreActions')));
     const close = el('button', { type: 'button', className: 'ctl', 'aria-label': t('close'), title: withKey(t('close'), 'back') }, icon('close'));
     close.addEventListener('click', () => this.host.close());
-    mount(this.head, ring, el('span', { className: 'detail-label', text: done ? t('viewCompleted') : t('details') }), more, close);
+    mount(this.head, box, el('span', { className: 'detail-label', text: done ? t('viewCompleted') : t('details') }), more, close);
   }
 
   private propsHost() {

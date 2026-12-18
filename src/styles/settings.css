@@ -130,12 +130,12 @@
 }
 
 .segment:has(input:checked) {
-  background: var(--accent-soft);
-  color: var(--accent);
+  background: var(--accent-fill);
+  color: var(--on-accent);
 }
 
 .segment:has(input:focus-visible) {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--text);
   outline-offset: 1px;
 }
 
@@ -191,14 +191,39 @@
   cursor: pointer;
 }
 
+/* The chosen mode: an ink outline, and its square marker filled. */
 .mode-card:has(input:checked) {
-  border-color: var(--accent);
-  background: var(--accent-soft);
+  border-color: var(--text);
 }
 
 .mode-card input {
-  margin-top: 3px;
-  accent-color: var(--accent-fill);
+  appearance: none;
+  flex: 0 0 auto;
+  display: inline-grid;
+  place-content: center;
+  width: 16px;
+  height: 16px;
+  margin: 3px 0 0;
+  border: 1.5px solid var(--text-faint);
+  border-radius: var(--r-control);
+  cursor: pointer;
+}
+
+.mode-card input::after {
+  content: '';
+  width: 8px;
+  height: 8px;
+  background: var(--text);
+  transform: scale(0);
+  transition: transform var(--dur-fast) steps(2, end);
+}
+
+.mode-card input:checked {
+  border-color: var(--text);
+}
+
+.mode-card input:checked::after {
+  transform: scale(1);
 }
 
 .mode-text {

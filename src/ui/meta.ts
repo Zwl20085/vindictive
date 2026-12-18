@@ -1,5 +1,6 @@
 /** Small pieces of task metadata shared by the row, the Next-up card and the panel. */
 import { checklistProgress } from '../lib/checklist';
+import { progressSegments } from '../lib/progress';
 import { formatDateTime, kindLabel, t, tf, type StringKey } from '../lib/i18n';
 import { relativeDue } from '../lib/reldate';
 import { parseNaive } from '../lib/time';
@@ -31,19 +32,31 @@ export function priorityText(tip: Tip): HTMLElement | null {
   return span;
 }
 
-/** `2/4` with a tick icon, when the notes have a checklist. */
+/** Checklist progress in the tick grammar: one square per item, or a short bar past eight. */
+export function progressTicks(done: number, total: number): HTMLElement | null {
+  const shape = progressSegments(done, total);
+  if (shape.kind === 'none') return null;
+  if (shape.kind === 'bar') {
+    const bar = el('span', { className: 'progress-bar', 'aria-hidden': 'true' }, el('span', { className: 'progress-bar-fill' }));
+    bar.style.setProperty('--ratio', String(shape.ratio));
+    return bar;
+  }
+  return el('span', { className: 'progress-ticks', 'aria-hidden': 'true' }, ...shape.filled.map((on) => el('span', { className: `tick ${on ? 'is-filled' : 'is-hollow'}` })));
+}
+
+/** Checklist progress as ticks, with `2/4` kept for screen readers (and the tooltip in words). */
 export function checklistText(tip: Tip): HTMLElement | null {
   const { done, total } = checklistProgress(tip.body);
   if (!total) return null;
-  const span = el('span', { className: 'steps num', title: tf('checklistOf', { done, total }) }, icon('completed'), `${done}/${total}`);
+  const span = el('span', { className: 'steps', title: tf('checklistOf', { done, total }) }, progressTicks(done, total), el('span', { className: 'visually-hidden', text: `${done}/${total}` }));
   if (done === total) span.dataset.complete = 'true';
   return span;
 }
 
-/** "In progress" / "Blocked" pill for an open task off the To do column. */
-export function stagePill(tip: Tip): HTMLElement | null {
+/** "In progress" / "Blocked" as a micro-label chip for an open task off the To do column: a filled tick for doing, a hollow one for blocked. */
+export function stageChip(tip: Tip): HTMLElement | null {
   if (tip.status === 'done' || tip.stage === 'todo') return null;
-  const span = el('span', { className: 'pill', text: t(STAGE_LABEL[tip.stage]) });
+  const span = el('span', { className: 'stage-chip' }, el('span', { className: `tick ${tip.stage === 'doing' ? 'is-filled' : 'is-hollow'}`, 'aria-hidden': 'true' }), t(STAGE_LABEL[tip.stage]));
   span.dataset.stage = tip.stage;
   return span;
 }

@@ -61,6 +61,7 @@ function ledgerDay(day: Date, load: DayLoad, o: SidebarOptions): HTMLElement {
   );
   row.dataset.day = key;
   if (today) row.classList.add('is-today');
+  if (!load.ticks.length) row.classList.add('is-empty');
   if (o.activeDay === key) row.setAttribute('aria-current', 'date');
   row.addEventListener('click', () => o.onDay(key));
   dayDropTarget(row, key, o.onDropDay);

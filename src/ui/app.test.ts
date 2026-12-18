@@ -143,7 +143,7 @@ describe('task actions', () => {
     resetMock();
     await boot();
     const row = rows().find((r) => r.textContent?.includes('Confirm catering')) as HTMLElement;
-    row.querySelector<HTMLButtonElement>('.ring')?.click();
+    row.querySelector<HTMLButtonElement>('.tickbox')?.click();
     expect(row.classList.contains('is-completing')).toBe(true);
     await vi.waitFor(() => expect(rowTitles()).not.toContain('Confirm catering with the workshop venue'));
     expect(toastText()).toContain('Completed');

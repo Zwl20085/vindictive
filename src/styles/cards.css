@@ -116,11 +116,6 @@
   text-decoration: line-through var(--text-muted);
 }
 
-.nextup-card.is-completing .ring {
-  --tone: var(--success);
-  color: var(--bg);
-}
-
 .nextup-note {
   margin-top: var(--sp-1);
   color: var(--text-muted);
@@ -185,34 +180,6 @@
   gap: var(--sp-2);
   color: var(--text-faint);
   font-size: var(--fs-13);
-}
-
-/* Checklist progress in the tick grammar; a short bar past eight items. */
-.progress-ticks {
-  display: inline-flex;
-  gap: 2px;
-}
-
-.progress-bar {
-  display: inline-block;
-  width: 64px;
-  height: var(--tick);
-  border: 1px solid var(--text-faint);
-}
-
-.progress-bar-fill {
-  display: block;
-  height: 100%;
-  width: calc(var(--ratio, 0) * 100%);
-  background: var(--text);
-}
-
-.check {
-  width: 18px;
-  height: 18px;
-  margin: 0;
-  accent-color: var(--accent-fill);
-  cursor: pointer;
 }
 
 /* Narrow windows: lighter card, header tools under the label. */
@@ -312,8 +279,11 @@
 }
 
 .empty-title {
-  font-size: var(--fs-17);
+  font-family: var(--font-display);
+  font-stretch: var(--display-stretch);
+  font-size: var(--fs-22);
   font-weight: var(--w-medium);
+  line-height: var(--lh-heading);
 }
 
 .empty-body {
@@ -340,9 +310,9 @@
   border-bottom: 1px solid var(--border);
 }
 
-.skeleton-ring {
-  width: 20px;
-  height: 20px;
+.skeleton-box {
+  width: 18px;
+  height: 18px;
   border-radius: var(--r-control);
   background: var(--surface-raised);
 }
@@ -361,7 +331,7 @@
   margin-bottom: var(--sp-5);
   padding: var(--sp-5);
   border: 1px solid var(--border);
-  border-radius: var(--r-row);
+  border-radius: var(--r-panel);
   background: var(--layer-surface);
 }
 

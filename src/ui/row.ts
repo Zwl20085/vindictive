@@ -1,5 +1,5 @@
 /**
- * The task row, the same in every list: check ring (Done), title with its
+ * The task row, the same in every list: tickbox (Done), title with its
  * quiet extras, right-aligned meta in fixed columns, and a hover / focus
  * action strip. Right-click opens the same actions as a menu.
  */
@@ -7,11 +7,11 @@ import { t } from '../lib/i18n';
 import type { Tip } from '../types';
 import { el } from './dom';
 import { icon, type IconName } from './icons';
-import { checklistText, dueText, extraIcons, kindIcon, priorityText, stagePill, tagList } from './meta';
+import { checklistText, dueText, extraIcons, kindIcon, priorityText, stageChip, tagList } from './meta';
 import { showMenuAt } from './menu';
 import { isOverdue, moveToTomorrow, snoozeItems, type RowHost } from './row-actions';
 import { withKey, type ShortcutAction } from './shortcuts';
-import { taskRing, wireTaskGestures } from './task-item';
+import { taskTickbox, wireTaskGestures } from './task-item';
 
 function stripButton(name: IconName, label: string, action: ShortcutAction | undefined, onClick: (button: HTMLButtonElement) => void): HTMLButtonElement {
   const button = el('button', { type: 'button', className: 'ctl strip-btn', 'aria-label': label, title: action ? withKey(label, action) : label }, icon(name));
@@ -54,8 +54,8 @@ export function renderRow(tip: Tip, host: RowHost): HTMLElement {
   wireTaskGestures(row, tip, host);
   const title = el('span', { className: 'row-title', text: tip.title, title: tip.title });
   row.append(
-    taskRing(tip, host, row),
-    el('div', { className: 'row-main' }, title, kindIcon(tip), checklistText(tip), stagePill(tip)),
+    taskTickbox(tip, host, row),
+    el('div', { className: 'row-main' }, title, kindIcon(tip), checklistText(tip), stageChip(tip)),
     el('div', { className: 'row-meta' }, cell('extras', extraIcons(tip, host.lang)), cell('prio', priorityText(tip)), cell('due', dueText(tip, host.now, host.lang)), cell('tags', tagList(tip.tags))),
     strip(tip, host),
   );

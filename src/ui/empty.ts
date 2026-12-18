@@ -33,7 +33,7 @@ export function emptyState(options: EmptyOptions): HTMLElement {
 
 /** Three placeholder rows while the first state loads. */
 export function loadingState(): HTMLElement {
-  const bar = (): HTMLElement => el('li', { className: 'skeleton-row', 'aria-hidden': 'true' }, el('span', { className: 'skeleton-ring' }), el('span', { className: 'skeleton-bar' }));
+  const bar = (): HTMLElement => el('li', { className: 'skeleton-row', 'aria-hidden': 'true' }, el('span', { className: 'skeleton-box' }), el('span', { className: 'skeleton-bar' }));
   return el('div', { className: 'loading', role: 'status', 'aria-label': t('loading') }, el('p', { className: 'loading-text', text: t('loading') }), el('ul', { className: 'rows' }, bar(), bar(), bar()));
 }
 

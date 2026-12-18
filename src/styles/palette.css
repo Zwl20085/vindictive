@@ -58,9 +58,10 @@
 .palette-group {
   padding: var(--sp-3) var(--sp-2) var(--sp-1);
   color: var(--text-faint);
+  font-family: var(--font-display);
   font-size: var(--fs-12);
-  font-weight: var(--w-bold);
-  letter-spacing: 0.06em;
+  font-weight: var(--w-medium);
+  letter-spacing: 0.08em;
   text-transform: uppercase;
 }
 
@@ -74,9 +75,11 @@
   cursor: pointer;
 }
 
-.palette-option[aria-selected='true'] {
-  background: var(--accent-soft);
-  color: var(--accent);
+/* The current option is the selection: ink-inverted, its hint included. */
+.palette-option[aria-selected='true'],
+.palette-option[aria-selected='true'] .palette-hint {
+  background: var(--accent-fill);
+  color: var(--on-accent);
 }
 
 .palette-label {

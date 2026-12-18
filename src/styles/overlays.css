@@ -40,14 +40,21 @@
   outline: none;
 }
 
-.menu-item:hover,
-.menu-item:focus-visible {
+.menu-item:hover {
   background: var(--accent-soft);
 }
 
-.menu-item:focus-visible {
-  outline: 2px solid var(--accent);
-  outline-offset: -2px;
+/* The keyboard's current item is the selection: ink-inverted. */
+.menu-item:focus-visible,
+.menu-item:focus-visible .menu-icon {
+  background: var(--accent-fill);
+  color: var(--on-accent);
+}
+
+.menu-item:focus-visible kbd {
+  border-color: var(--on-accent);
+  background: transparent;
+  color: var(--on-accent);
 }
 
 .menu-icon {
@@ -57,7 +64,7 @@
 }
 
 .menu-item[aria-checked='true'] .menu-icon {
-  color: var(--accent);
+  color: var(--text);
 }
 
 .menu-label {
@@ -208,17 +215,19 @@ body:has(.capture[hidden]) .toast-region {
 .toast-action {
   min-height: var(--hit);
   padding: 0 var(--sp-2);
-  border: 0;
   border-radius: var(--r-control);
+  border: 1px solid var(--border-strong);
   background: transparent;
-  color: var(--accent);
+  color: var(--text);
   font-weight: var(--w-medium);
   white-space: nowrap;
   cursor: pointer;
 }
 
 .toast-action:hover {
-  background: var(--accent-soft);
+  border-color: var(--accent-fill);
+  background: var(--accent-fill);
+  color: var(--on-accent);
 }
 
 /* Shortcut sheet */
@@ -247,7 +256,11 @@ body:has(.capture[hidden]) .toast-region {
 
 .cheatsheet-title {
   margin-bottom: var(--sp-3);
-  font-size: var(--fs-17);
+  font-family: var(--font-display);
+  font-stretch: var(--display-stretch);
+  font-size: var(--fs-22);
+  font-weight: var(--w-medium);
+  line-height: var(--lh-heading);
 }
 
 .cheatsheet-table {
@@ -257,12 +270,17 @@ body:has(.capture[hidden]) .toast-region {
 }
 
 .cheatsheet-table td {
-  padding: var(--sp-1) 0;
-  vertical-align: top;
+  padding: 6px 0;
+  border-top: 1px solid var(--border);
+  vertical-align: middle;
+}
+
+.cheatsheet-table tr:first-child td {
+  border-top: 0;
 }
 
 .cheatsheet-keys {
-  width: 40%;
+  width: 36%;
   white-space: nowrap;
 }
 

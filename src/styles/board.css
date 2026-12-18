@@ -59,12 +59,15 @@
   background: var(--layer-surface);
 }
 
+/* Column head: micro-label and count in display numerals, the line under it a hairline. */
 .col-head {
   display: flex;
   align-items: flex-start;
   justify-content: space-between;
   gap: var(--sp-2);
-  padding: var(--sp-3) var(--sp-3) var(--sp-2) var(--sp-4);
+  margin: 0 var(--sp-2) var(--sp-2);
+  padding: var(--sp-3) var(--sp-2) var(--sp-2);
+  border-bottom: 1px solid var(--border);
 }
 
 .col-text {
@@ -72,13 +75,16 @@
 }
 
 .col-title {
-  font-size: var(--fs-15);
+  color: var(--text);
+  font-family: var(--font-display);
+  font-size: var(--fs-12);
   font-weight: var(--w-medium);
-  line-height: var(--lh-heading);
+  letter-spacing: 0.08em;
+  line-height: 18px;
+  text-transform: uppercase;
 }
 
 .col-sub {
-  margin-top: var(--sp-1);
   color: var(--text-faint);
   font-size: var(--fs-12);
 }
@@ -86,13 +92,12 @@
 .col-count {
   flex: 0 0 auto;
   min-width: 24px;
-  padding: 0 var(--sp-2);
-  border-radius: var(--r-control);
-  background: var(--surface-raised);
   color: var(--text-muted);
-  font-size: var(--fs-12);
-  line-height: 22px;
-  text-align: center;
+  font-family: var(--font-display);
+  font-size: var(--fs-17);
+  font-weight: var(--w-medium);
+  line-height: 18px;
+  text-align: right;
 }
 
 .col-cards {
@@ -102,7 +107,7 @@
   gap: var(--sp-2);
   min-height: 0;
   margin: 0;
-  padding: var(--sp-1) var(--sp-2) var(--sp-3);
+  padding: 0 var(--sp-2) var(--sp-2);
   overflow-y: auto;
   list-style: none;
 }
@@ -117,7 +122,7 @@
 }
 
 .board-col.is-drop-target {
-  outline-offset: -1px;
+  outline-offset: -2px;
   background: var(--accent-soft);
 }
 
@@ -137,7 +142,7 @@
   padding: var(--sp-2) var(--sp-3) var(--sp-3) var(--sp-2);
   border: 1px solid var(--border);
   border-radius: var(--r-row);
-  background: var(--surface-raised);
+  background: var(--layer-bg);
   cursor: pointer;
   transition:
     border-color var(--dur-fast) var(--ease),
@@ -148,9 +153,11 @@
   border-color: var(--border-strong);
 }
 
+/* Selected: the row's grammar, a raised tone and a square ink edge on the left. */
 .task-card.is-selected {
-  border-color: var(--accent);
+  border-color: var(--border-strong);
   background: var(--accent-soft);
+  box-shadow: inset 3px 0 0 var(--text);
 }
 
 .card-main {

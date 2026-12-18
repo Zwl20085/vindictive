@@ -7,29 +7,16 @@
 import { checklistProgress, firstLine, nextStep } from '../lib/checklist';
 import { countdown } from '../lib/countdown';
 import { spanUnits, t, tf } from '../lib/i18n';
-import { progressSegments } from '../lib/progress';
 import { parseNaive } from '../lib/time';
 import { toneOf, urgencyOfNaive } from '../lib/urgency';
 import type { Language, Tip } from '../types';
 import { el } from './dom';
 import { icon } from './icons';
-import { dueText, extraIcons, kindIcon, priorityText, stagePill, tagList } from './meta';
+import { dueText, extraIcons, kindIcon, priorityText, progressTicks, stageChip, tagList } from './meta';
 import { completeWithMotion, type RowHost } from './row-actions';
 import { withKey } from './shortcuts';
 
 const CARD_TAGS = 3;
-
-/** Checklist progress in the tick grammar: one square per item, or a bar past eight. */
-export function progressTicks(done: number, total: number): HTMLElement | null {
-  const shape = progressSegments(done, total);
-  if (shape.kind === 'none') return null;
-  if (shape.kind === 'bar') {
-    const bar = el('span', { className: 'progress-bar', 'aria-hidden': 'true' }, el('span', { className: 'progress-bar-fill' }));
-    bar.style.setProperty('--ratio', String(shape.ratio));
-    return bar;
-  }
-  return el('span', { className: 'progress-ticks', 'aria-hidden': 'true' }, ...shape.filled.map((on) => el('span', { className: `tick ${on ? 'is-filled' : 'is-hollow'}` })));
-}
 
 function countdownBlock(tip: Tip, now: Date, lang: Language): HTMLElement {
   const left = countdown(parseNaive(tip.due_at), now);
@@ -76,16 +63,16 @@ export function renderNextUp(tip: Tip, host: RowHost): HTMLElement {
   const card = el('article', { className: 'nextup-card', 'aria-label': tip.title });
   card.dataset.tone = tone;
   card.dataset.id = tip.id;
-  const ring = el('button', { type: 'button', className: 'ring ring-lg', role: 'checkbox', 'aria-checked': 'false', 'aria-label': t('markDone'), title: withKey(t('markDone'), 'complete') }, icon('check', 20));
-  ring.dataset.tone = tone;
-  ring.addEventListener('click', () => completeWithMotion(card, tip, host));
+  const box = el('button', { type: 'button', className: 'tickbox tickbox-lg', role: 'checkbox', 'aria-checked': 'false', 'aria-label': t('markDone'), title: withKey(t('markDone'), 'complete') }, icon('check', 20));
+  box.dataset.tone = tone;
+  box.addEventListener('click', () => completeWithMotion(card, tip, host));
   const title = el('button', { type: 'button', className: 'nextup-title', text: tip.title, title: tip.title });
   title.addEventListener('click', () => host.open(tip.id));
   const note = firstLine(tip.body);
-  const meta = el('div', { className: 'nextup-meta' }, priorityText(tip), dueText(tip, host.now, host.lang), stagePill(tip), kindIcon(tip), extraIcons(tip, host.lang), tagList(tip.tags, CARD_TAGS), tip.pinned ? el('span', { className: 'pinned-mark' }, icon('pin'), t('pinned')) : null);
+  const meta = el('div', { className: 'nextup-meta' }, priorityText(tip), dueText(tip, host.now, host.lang), stageChip(tip), kindIcon(tip), extraIcons(tip, host.lang), tagList(tip.tags, CARD_TAGS), tip.pinned ? el('span', { className: 'pinned-mark' }, icon('pin'), t('pinned')) : null);
   card.append(
     countdownBlock(tip, host.now, host.lang),
-    el('div', { className: 'nextup-body' }, el('div', { className: 'nextup-top' }, ring, el('div', { className: 'nextup-head' }, title, note ? el('p', { className: 'nextup-note', text: note }) : null, meta)), stepBlock(tip, host)),
+    el('div', { className: 'nextup-body' }, el('div', { className: 'nextup-top' }, box, el('div', { className: 'nextup-head' }, title, note ? el('p', { className: 'nextup-note', text: note }) : null, meta)), stepBlock(tip, host)),
   );
   return el('section', { className: 'nextup', 'aria-label': t('nextUp') }, el('h2', { className: 'block-label eyebrow', text: t('nextUp') }), card);
 }

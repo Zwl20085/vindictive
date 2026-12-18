@@ -31,40 +31,33 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  min-width: 40px;
+  align-self: center;
+  min-width: 36px;
+  height: 32px;
   padding: 0 var(--sp-2);
   border: 0;
+  border-radius: var(--r-row);
   background: transparent;
   color: var(--text-muted);
   cursor: pointer;
-  transition: color var(--dur-fast) var(--ease);
+  transition:
+    background-color var(--dur-fast) var(--ease),
+    color var(--dur-fast) var(--ease);
 }
 
 .tab:hover {
+  background: var(--surface-raised);
   color: var(--text);
 }
 
-.tab::after {
-  content: '';
-  position: absolute;
-  left: var(--sp-2);
-  right: var(--sp-2);
-  bottom: -1px;
-  height: 2px;
-  background: transparent;
-  transition: background-color var(--dur-fast) var(--ease);
-}
-
+/* The current view is ink-inverted, as in the sidebar list. */
 .tab[aria-current='page'] {
-  color: var(--text);
-}
-
-.tab[aria-current='page']::after {
-  background: var(--text);
+  background: var(--accent-fill);
+  color: var(--on-accent);
 }
 
 .tab:focus-visible {
-  outline-offset: -4px;
+  outline-offset: 2px;
 }
 
 .nav-end {
@@ -128,7 +121,6 @@
 
   .tab-settings {
     margin-left: auto;
-    align-self: stretch;
   }
 }
 

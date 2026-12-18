@@ -1,8 +1,10 @@
 import './styles/tokens.css';
+import './styles/base.css';
 import './styles/shell.css';
 import './styles/topbar.css';
 import './styles/sidebar.css';
 import './styles/clawd.css';
+import './styles/meta.css';
 import './styles/list.css';
 import './styles/cards.css';
 import './styles/tags.css';
@@ -10,6 +12,7 @@ import './styles/board.css';
 import './styles/calendar.css';
 import './styles/capture-bar.css';
 import './styles/detail.css';
+import './styles/notes.css';
 import './styles/overlays.css';
 import './styles/palette.css';
 import './styles/settings.css';

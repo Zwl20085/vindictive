@@ -1,225 +1,4 @@
-/* Lists: Next-up card, list header, sections, the task row, empty / loading / welcome states, tags. */
-
-/* ---- Check ring (rows, card, panel) ---- */
-.ring {
-  --tone: var(--border-strong);
-  flex: 0 0 auto;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: var(--hit);
-  height: var(--hit);
-  padding: 0;
-  border: 0;
-  border-radius: var(--r-control);
-  background: transparent;
-  color: transparent;
-  cursor: pointer;
-}
-
-.ring::before {
-  content: '';
-  position: absolute;
-  width: 20px;
-  height: 20px;
-  border: 2px solid var(--tone);
-  border-radius: var(--r-control);
-  transition: background-color var(--dur-fast) var(--ease);
-}
-
-.ring {
-  position: relative;
-}
-
-.ring .icon {
-  position: relative;
-  width: 12px;
-  height: 12px;
-}
-
-.ring:hover {
-  color: var(--tone);
-}
-
-.ring[data-tone='overdue'] {
-  --tone: var(--urgency-overdue);
-}
-
-.ring[data-tone='critical'] {
-  --tone: var(--urgency-critical);
-}
-
-.ring[data-tone='high'] {
-  --tone: var(--warning);
-}
-
-.ring[data-tone='normal'] {
-  --tone: var(--text-faint);
-}
-
-.ring[data-tone='low'] {
-  --tone: var(--border-strong);
-}
-
-.ring[data-tone='done'],
-.ring[aria-checked='true'] {
-  --tone: var(--success);
-  color: var(--bg);
-}
-
-.ring[aria-checked='true']::before {
-  background: var(--success);
-}
-
-.ring-lg::before {
-  width: 26px;
-  height: 26px;
-}
-
-.ring-lg {
-  width: 36px;
-  height: 36px;
-}
-
-.ring-lg .icon {
-  width: 16px;
-  height: 16px;
-}
-
-/* ---- Small meta pieces ---- */
-.due {
-  color: var(--text-muted);
-  font-size: var(--fs-13);
-  white-space: nowrap;
-}
-
-.due[data-urgency='overdue'] {
-  color: var(--urgency-overdue);
-}
-
-.due[data-urgency='critical'] {
-  color: var(--urgency-critical);
-}
-
-.due[data-urgency='soon'] {
-  color: var(--urgency-soon);
-}
-
-.due[data-urgency='later'] {
-  color: var(--urgency-later);
-}
-
-.prio {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--sp-1);
-  font-size: var(--fs-13);
-  white-space: nowrap;
-}
-
-.prio[data-priority='high'] {
-  color: var(--warning);
-}
-
-.prio[data-priority='low'] {
-  color: var(--text-faint);
-}
-
-.steps {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--sp-1);
-  color: var(--text-faint);
-  font-size: var(--fs-12);
-  white-space: nowrap;
-}
-
-.steps[data-complete='true'] {
-  color: var(--success);
-}
-
-.pill {
-  padding: 0 var(--sp-2);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--r-control);
-  color: var(--text-muted);
-  font-size: var(--fs-12);
-  line-height: 18px;
-  white-space: nowrap;
-}
-
-.pill[data-stage='doing'] {
-  border-color: var(--accent);
-  color: var(--accent);
-}
-
-.pill[data-stage='blocked'] {
-  border-color: var(--danger);
-  color: var(--danger);
-}
-
-.tags {
-  display: inline-flex;
-  gap: var(--sp-1);
-  min-width: 0;
-  overflow: hidden;
-}
-
-.tag {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--accent);
-  font-size: var(--fs-13);
-}
-
-.tag-more {
-  flex: 0 0 auto;
-  color: var(--text-faint);
-}
-
-.extras {
-  display: inline-flex;
-  gap: var(--sp-2);
-  color: var(--text-faint);
-}
-
-.kind {
-  display: inline-flex;
-}
-
-.extra-pin {
-  color: var(--accent);
-}
-
-.kind[data-kind='deadline'] {
-  color: var(--kind-deadline);
-}
-
-.kind[data-kind='note'] {
-  color: var(--kind-note);
-}
-
-.kind[data-kind='reading'] {
-  color: var(--kind-reading);
-}
-
-.kind[data-kind='event'] {
-  color: var(--kind-event);
-}
-
-.pinned-mark {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--sp-1);
-  color: var(--accent);
-  font-size: var(--fs-13);
-}
-
-.block-label {
-  margin-bottom: var(--sp-2);
-}
+/* Lists: the list header, sections and the task row. Tickbox and meta pieces: meta.css. */
 
 /* ---- List header ---- */
 .list-header {
@@ -235,7 +14,7 @@
   background: var(--cover-bg);
 }
 
-/* Widget mode: a bordered bar on the nearly solid surface cover, its text on the rows' ring line. */
+/* Widget mode: a bordered bar on the nearly solid surface cover, its text on the rows' tickbox line. */
 :root[data-mode='widget'] .list-header {
   padding-inline: var(--sp-3);
   border: 1px solid var(--border);
@@ -280,7 +59,7 @@
 
 .search:focus-within {
   background: var(--surface);
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--text);
   outline-offset: 0;
 }
 
@@ -312,15 +91,18 @@
 
 .section-label {
   color: var(--text-muted);
+  font-family: var(--font-display);
   font-size: var(--fs-12);
-  font-weight: var(--w-bold);
+  font-weight: var(--w-medium);
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
 
 .section-count {
   color: var(--text-faint);
+  font-family: var(--font-display);
   font-size: var(--fs-12);
+  font-variant-numeric: tabular-nums;
 }
 
 .section-head[data-tone='overdue'] .section-label,
@@ -373,6 +155,7 @@
   outline-offset: -2px;
 }
 
+/* Selected: a raised tone and a square ink edge on the left (the tick grammar's bar). */
 .row.is-selected {
   background: var(--accent-soft);
 }
@@ -384,8 +167,7 @@
   top: var(--sp-2);
   bottom: var(--sp-2);
   width: 3px;
-  border-radius: var(--r-control);
-  background: var(--accent);
+  background: var(--text);
 }
 
 .row-main {
@@ -418,32 +200,11 @@
   text-decoration-color: var(--text-muted);
 }
 
-.row.is-completing .ring {
-  --tone: var(--success);
-  color: var(--bg);
-}
-
-/* Completing is a stamp: the square fills in a short stepped snap, then the title strikes through. */
-.is-completing .ring::before {
-  animation: stamp var(--dur-fast) steps(3, end) both;
-}
-
 .is-completing .row-title,
 .is-completing .card-title,
 .is-completing .nextup-title {
   transition-duration: var(--dur-fast);
-  transition-delay: var(--dur-fast);
-}
-
-@keyframes stamp {
-  from {
-    background: transparent;
-    transform: scale(1.2);
-  }
-  to {
-    background: var(--success);
-    transform: scale(1);
-  }
+  transition-delay: var(--dur-complete);
 }
 
 .row-meta {
@@ -475,18 +236,26 @@
   width: 120px;
 }
 
+/* Hover actions: one hairline strip of square buttons, laid over the meta it replaces. */
 .row-strip {
   position: absolute;
   top: 50%;
   right: var(--sp-2);
   display: none;
   align-items: center;
-  gap: 2px;
-  padding: 2px;
-  border: 1px solid var(--border);
+  gap: 0;
+  border: 1px solid var(--border-strong);
   border-radius: var(--r-control);
   background: var(--surface-raised);
   transform: translateY(-50%);
+}
+
+.row-strip > .ctl {
+  border-radius: 0;
+}
+
+.row-strip > .ctl + .ctl {
+  border-left: 1px solid var(--border);
 }
 
 .row:hover .row-strip,
@@ -494,8 +263,15 @@
   display: flex;
 }
 
+/* Under the pointer the meta steps aside (still in the accessibility tree) so nothing reads
+   half-covered; a keyboard-focused row keeps its meta, the strip lies over its right end. */
+.row:hover .row-meta {
+  opacity: 0;
+}
+
 .strip-text {
   color: var(--text);
+  font-weight: var(--w-medium);
 }
 
 @container list (max-width: 720px) {
@@ -517,7 +293,7 @@
   }
 
   .row-main .kind,
-  .row-main .pill {
+  .row-main .stage-chip {
     display: none;
   }
 }

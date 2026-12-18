@@ -70,7 +70,7 @@ describe('Board view', () => {
     expect(cardIds('doing')).toContain('iemdc-abstract');
     expect(cardIds('blocked')).toEqual(['tie-revision']);
     const iemdc = card('iemdc-abstract');
-    expect(iemdc.querySelector('.ring')).toBeTruthy();
+    expect(iemdc.querySelector('.tickbox')).toBeTruthy();
     expect(iemdc.querySelector('.card-title')?.textContent).toBe('Submit the IEMDC 2027 abstract');
     expect(iemdc.querySelector('.prio')?.textContent).toContain('High');
     expect(iemdc.querySelector('.tags')?.textContent).toContain('#iemdc');

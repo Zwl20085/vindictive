@@ -2,7 +2,7 @@
  * The top bar. Wide windows navigate from the sidebar (side-nav.ts), so the bar
  * holds only a search field (opens the command palette) and Settings. Where the
  * sidebar folds away, the eight icon tabs (keys 1 to 8) and the sidebar toggle
- * come back as the fallback; the current tab is ink with a 2 px rule.
+ * come back as the fallback; the current tab is ink-inverted.
  */
 import { t, type StringKey } from '../lib/i18n';
 import { el } from './dom';

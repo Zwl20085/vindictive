@@ -67,7 +67,6 @@ function chip(tip: Tip, o: CalendarOptions): HTMLElement {
   const node = el('li', { className: 'cal-chip', tabindex: '-1', title: tip.title, 'aria-label': tip.title });
   wireTaskGestures(node, tip, o.host);
   node.dataset.tone = chipTone(tip, o.host.now);
-  node.append(el('span', { className: 'cal-dot', 'aria-hidden': 'true' }));
   if (at && dueHasTime(tip)) node.append(el('span', { className: 'cal-time num', text: formatClock(at) }));
   node.append(el('span', { className: 'cal-title', text: tip.title }));
   node.addEventListener('click', (event) => event.stopPropagation());

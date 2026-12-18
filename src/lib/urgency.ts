@@ -25,7 +25,7 @@ export function isSnoozed(tip: Tip, now: Date): boolean {
   return !!until && until > now;
 }
 
-/** Colour of a task's check ring: urgency when it is pressing, else priority. */
+/** Colour of a task's tickbox: urgency when it is pressing, else priority. */
 export type Tone = 'overdue' | 'critical' | 'high' | 'normal' | 'low' | 'done';
 
 export function toneOf(tip: Tip, now: Date): Tone {
