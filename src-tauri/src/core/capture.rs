@@ -2,19 +2,28 @@
 //!
 //! ```text
 //! Check coil temperature after run 3 #lab !high @tomorrow 09:00 ^"Lab 302"
+//! pay rent friday 5pm p1        明天下午3点开会        water plants every monday
 //! ```
 //! - `#tag`            adds a tag (repeatable)
-//! - `!high` / `!low`  sets priority
+//! - `!high` / `!low`  sets priority; also `!!`, `p1` / `p2` / `p3`
 //! - `@today`, `@tomorrow`, `@2026-10-15`, optionally followed by `HH:MM`
 //! - `^location`       sets location; quote it for spaces
 //! - `>kind`           one of task, deadline, note, reading, event
 //! - a bare arXiv id / URL or DOI sets `arxiv` / `doi` and kind reading
+//! - plain-word dates, times and repeats in English and Chinese
+//!   (`core/plainword`); the rules for when a word counts are in
+//!   docs/TIP-FORMAT.md, and `src/lib/capture-hint.ts` mirrors this file.
+//!
+//! Quoted text is never read as a plain word, and a leading backslash
+//! (`\tomorrow`) keeps a word as written.
 
 use std::sync::LazyLock;
 
-use chrono::{Duration, NaiveDateTime, NaiveTime};
+use chrono::{Duration, NaiveDate, NaiveDateTime, NaiveTime};
 use regex::Regex;
 
+use super::plainword::{self, en, zh, Effect};
+use super::recur;
 use super::timeparse::{format_dt, parse_datetime};
 use super::tip::{FrontMatter, Kind, Priority};
 
@@ -23,55 +32,63 @@ use super::tip::{FrontMatter, Kind, Priority};
 const DEFAULT_CAPTURE_TIME: (u32, u32) = (23, 59);
 
 pub fn parse(input: &str, now: NaiveDateTime) -> Option<FrontMatter> {
-    let tokens = tokenize(input);
+    let today = now.date();
     let mut front = FrontMatter {
         created: Some(format_dt(now)),
         ..Default::default()
     };
-    let mut title_words: Vec<String> = Vec::new();
-    let mut pending_date: Option<NaiveDateTime> = None;
+    let tokens = tokenize(input);
+    // Per token, what it adds to the title (`None`: nothing).
+    let mut title: Vec<Option<String>> = vec![None; tokens.len()];
+    // Words the English matchers may read, in order; `None` is a word they
+    // must not read (quoted, escaped, Chinese), which ends a phrase.
+    let mut slots: Vec<(usize, Option<String>)> = Vec::new();
+    let mut hits: Vec<Hit> = Vec::new();
 
-    for tok in tokens {
-        if let Some(tag) = tok.strip_prefix('#').filter(|t| !t.is_empty()) {
-            front.tags.push(tag.to_string());
-        } else if let Some(p) = tok.strip_prefix('!') {
-            match p.to_ascii_lowercase().as_str() {
-                "high" | "h" => front.priority = Priority::High,
-                "low" | "l" => front.priority = Priority::Low,
-                _ => title_words.push(tok),
+    for (i, tok) in tokens.iter().enumerate() {
+        match classify(tok, now, &mut front) {
+            Class::Literal(text) => {
+                title[i] = Some(text);
+                slots.push((i, None));
             }
-        } else if let Some(loc) = tok.strip_prefix('^').filter(|l| !l.is_empty()) {
-            front.location = Some(loc.to_string());
-        } else if let Some(k) = tok.strip_prefix('>') {
-            match parse_kind(k) {
-                Some(kind) => front.kind = kind,
-                None => title_words.push(tok),
+            Class::Sigil(effects) => {
+                if !effects.is_empty() {
+                    hits.push(Hit::at(i, 0, effects));
+                }
             }
-        } else if let Some(d) = tok.strip_prefix('@') {
-            match parse_date_word(d, now) {
-                Some(dt) => pending_date = Some(dt),
-                None => title_words.push(tok),
+            Class::Word if tok.text.chars().any(zh::is_cjk) => {
+                let found = zh::scan(&tok.text, today);
+                let rest = zh::leftover(&tok.text, &found);
+                for h in found {
+                    hits.push(Hit::at(i, h.start, h.effects));
+                }
+                if let Some(rest) = rest {
+                    title[i] = Some(rest);
+                    slots.push((i, None));
+                }
             }
-        } else if let Some(t) = pending_date.is_some().then(|| parse_time(&tok)).flatten() {
-            pending_date = pending_date.map(|d| d.date().and_time(t));
-        } else if let Some(id) = arxiv_id(&tok) {
-            front.arxiv = Some(id);
-            front.kind = Kind::Reading;
-        } else if let Some(doi) = doi(&tok) {
-            front.doi = Some(doi);
-            front.kind = Kind::Reading;
-        } else {
-            title_words.push(tok);
+            Class::Word => {
+                title[i] = Some(tok.text.clone());
+                slots.push((i, Some(en::norm(&tok.text))));
+            }
         }
     }
+    let (taken, found) = english_hits(&slots, today);
+    for i in taken {
+        title[i] = None;
+    }
+    hits.extend(found.into_iter().map(|(i, effects)| Hit::at(i, 0, effects)));
 
-    if let Some(due) = pending_date {
+    let (due, repeat) = resolve(hits, now);
+    if let Some(due) = due {
         front.due = Some(format_dt(due));
         if front.kind == Kind::Task {
             front.kind = Kind::Deadline;
         }
     }
-    front.title = title_words.join(" ").trim().to_string();
+    front.repeat = repeat;
+    front.title = title.into_iter().flatten().collect::<Vec<_>>().join(" ");
+    front.title = front.title.trim().to_string();
     if front.title.is_empty() {
         front.title = front
             .arxiv
@@ -83,25 +100,247 @@ pub fn parse(input: &str, now: NaiveDateTime) -> Option<FrontMatter> {
     (!front.title.is_empty()).then_some(front)
 }
 
-fn tokenize(input: &str) -> Vec<String> {
-    let mut out = Vec::new();
-    let mut cur = String::new();
-    let mut in_quotes = false;
-    for c in input.chars() {
-        match c {
-            '"' => in_quotes = !in_quotes,
-            c if c.is_whitespace() && !in_quotes => {
-                if !cur.is_empty() {
-                    out.push(std::mem::take(&mut cur));
-                }
-            }
-            c => cur.push(c),
+/// A recognised phrase and where it starts (token, byte in token), which
+/// orders phrases for "the last one wins".
+struct Hit {
+    pos: (usize, usize),
+    effects: Vec<Effect>,
+}
+
+impl Hit {
+    fn at(token: usize, byte: usize, effects: Vec<Effect>) -> Hit {
+        Hit {
+            pos: (token, byte),
+            effects,
         }
     }
-    if !cur.is_empty() {
+}
+
+/// A token as typed: `text` without quote marks.
+struct Token {
+    text: String,
+    /// The token opens with a quote: it is title text, whatever it says.
+    lead_quote: bool,
+    has_quote: bool,
+}
+
+enum Class {
+    /// Goes into the title as is.
+    Literal(String),
+    /// A marker, applied to `front`; the date effects of an `@date`.
+    Sigil(Vec<Effect>),
+    /// An ordinary word: plain-word phrases may read it.
+    Word,
+}
+
+const QUOTES: [char; 3] = ['"', '\u{201c}', '\u{201d}'];
+
+fn tokenize(input: &str) -> Vec<Token> {
+    let mut out = Vec::new();
+    let mut cur = Token {
+        text: String::new(),
+        lead_quote: false,
+        has_quote: false,
+    };
+    let mut raw_len = 0;
+    let mut in_quotes = false;
+    for c in input.chars() {
+        if c.is_whitespace() && !in_quotes {
+            if !cur.text.is_empty() {
+                out.push(cur);
+            }
+            cur = Token {
+                text: String::new(),
+                lead_quote: false,
+                has_quote: false,
+            };
+            raw_len = 0;
+            continue;
+        }
+        if QUOTES.contains(&c) {
+            in_quotes = !in_quotes;
+            cur.has_quote = true;
+            cur.lead_quote |= raw_len == 0;
+        } else {
+            cur.text.push(c);
+        }
+        raw_len += 1;
+    }
+    if !cur.text.is_empty() {
         out.push(cur);
     }
     out
+}
+
+/// Full-width markers typed under a Chinese IME count as their ASCII form.
+fn normalise_marker(text: &str) -> String {
+    let mut chars = text.chars();
+    let first = match chars.next() {
+        Some('＃') => '#',
+        Some('！') => '!',
+        Some('＠') => '@',
+        Some('＾') => '^',
+        Some('＞') => '>',
+        _ => return text.to_string(),
+    };
+    std::iter::once(first).chain(chars).collect()
+}
+
+fn classify(tok: &Token, now: NaiveDateTime, front: &mut FrontMatter) -> Class {
+    if let Some(rest) = tok.text.strip_prefix('\\').filter(|r| !r.is_empty()) {
+        return Class::Literal(rest.to_string());
+    }
+    if tok.lead_quote {
+        return Class::Literal(tok.text.clone());
+    }
+    let text = normalise_marker(&tok.text);
+    if let Some(tag) = text.strip_prefix('#').filter(|t| !t.is_empty()) {
+        front.tags.push(tag.to_string());
+        return Class::Sigil(Vec::new());
+    }
+    if let Some(p) = priority(&text) {
+        front.priority = p;
+        return Class::Sigil(Vec::new());
+    }
+    if let Some(loc) = text.strip_prefix('^').filter(|l| !l.is_empty()) {
+        front.location = Some(loc.to_string());
+        return Class::Sigil(Vec::new());
+    }
+    if let Some(kind) = text.strip_prefix('>').and_then(parse_kind) {
+        front.kind = kind;
+        return Class::Sigil(Vec::new());
+    }
+    if let Some(dt) = text.strip_prefix('@').and_then(|d| parse_date_word(d, now)) {
+        let mut effects = vec![Effect::Date(dt.date())];
+        if dt.time() != default_time() {
+            effects.push(Effect::Time(dt.time()));
+        }
+        return Class::Sigil(effects);
+    }
+    if let Some(id) = arxiv_id(&text) {
+        front.arxiv = Some(id);
+        front.kind = Kind::Reading;
+        return Class::Sigil(Vec::new());
+    }
+    if let Some(d) = doi(&text) {
+        front.doi = Some(d);
+        front.kind = Kind::Reading;
+        return Class::Sigil(Vec::new());
+    }
+    if tok.has_quote {
+        return Class::Literal(tok.text.clone());
+    }
+    Class::Word
+}
+
+fn priority(text: &str) -> Option<Priority> {
+    let lower = text.to_lowercase();
+    match lower.as_str() {
+        "!high" | "!h" | "!!" | "!！" | "p1" => Some(Priority::High),
+        "!low" | "!l" | "p3" => Some(Priority::Low),
+        "p2" => Some(Priority::Normal),
+        _ => None,
+    }
+}
+
+/// Plain-word phrases among `slots`: the tokens they take (connectors
+/// included) and, per phrase, the token it starts at and its effects. First
+/// the run of phrases that ends the line, read from the right, where weak
+/// phrases count; then strong phrases anywhere before it. An `at` / `on` /
+/// `by` just before a phrase goes with it.
+fn english_hits(
+    slots: &[(usize, Option<String>)],
+    today: NaiveDate,
+) -> (Vec<usize>, Vec<(usize, Vec<Effect>)>) {
+    let words: Vec<Option<String>> = slots.iter().map(|(_, w)| w.clone()).collect();
+    let is_connector = |k: usize| words[k].as_deref().is_some_and(en::is_connector);
+    let mut taken = vec![false; words.len()];
+    let mut found: Vec<(usize, Vec<Effect>)> = Vec::new();
+
+    let mut end = words.len();
+    while let Some((start, hit)) = phrase_ending_at(&words[..end], today) {
+        taken[start..end].iter_mut().for_each(|t| *t = true);
+        found.push((slots[start].0, hit.effects));
+        end = start;
+        if end > 0 && is_connector(end - 1) {
+            end -= 1;
+            taken[end] = true;
+        }
+    }
+    let mut j = 0;
+    while j < end {
+        match en::longest_at(&words[..end], j, today, true) {
+            Some(hit) => {
+                if j > 0 && !taken[j - 1] && is_connector(j - 1) {
+                    taken[j - 1] = true;
+                }
+                taken[j..j + hit.len].iter_mut().for_each(|t| *t = true);
+                found.push((slots[j].0, hit.effects));
+                j += hit.len;
+            }
+            None => j += 1,
+        }
+    }
+    let tokens = (0..words.len())
+        .filter(|&k| taken[k])
+        .map(|k| slots[k].0)
+        .collect();
+    (tokens, found)
+}
+
+/// The longest phrase that ends exactly at the end of `words`.
+fn phrase_ending_at(words: &[Option<String>], today: NaiveDate) -> Option<(usize, en::Hit)> {
+    let end = words.len();
+    (end.saturating_sub(en::MAX_WORDS)..end).find_map(|start| {
+        en::longest_at(words, start, today, false)
+            .filter(|h| start + h.len == end)
+            .map(|h| (start, h))
+    })
+}
+
+/// The last date and the last time win, separately; a repeat takes the time
+/// as its own and, without a date, starts at its first occurrence.
+fn resolve(mut hits: Vec<Hit>, now: NaiveDateTime) -> (Option<NaiveDateTime>, Option<String>) {
+    hits.sort_by_key(|h| h.pos);
+    let (mut date, mut time, mut evening, mut rule) = (None, None, false, None);
+    for effect in hits.into_iter().flat_map(|h| h.effects) {
+        match effect {
+            Effect::Date(d) => (date, evening) = (Some(d), false),
+            Effect::Evening(d) => (date, evening) = (Some(d), true),
+            Effect::Time(t) => time = Some(t),
+            Effect::Repeat(r) => rule = Some(r),
+        }
+    }
+    let evening_time = plainword::hm(plainword::EVENING.0, plainword::EVENING.1);
+    let time = time.or(evening.then_some(evening_time).flatten());
+    if let Some(rule) = rule {
+        let repeat = match time {
+            Some(t) => format!("{rule} at {}", t.format("%H:%M")),
+            None => rule,
+        };
+        let due = match date {
+            Some(d) => Some(d.and_time(time.unwrap_or_else(default_time))),
+            None => recur::next_occurrence(&repeat, now),
+        };
+        return (due, Some(repeat));
+    }
+    if let Some(d) = date {
+        return (Some(d.and_time(time.unwrap_or_else(default_time))), None);
+    }
+    let due = time.and_then(|t| {
+        let today = now.date().and_time(t);
+        if today > now {
+            Some(today)
+        } else {
+            today.checked_add_signed(Duration::days(1))
+        }
+    });
+    (due, None)
+}
+
+fn default_time() -> NaiveTime {
+    NaiveTime::from_hms_opt(DEFAULT_CAPTURE_TIME.0, DEFAULT_CAPTURE_TIME.1, 0)
+        .unwrap_or(NaiveTime::MIN)
 }
 
 fn parse_kind(k: &str) -> Option<Kind> {
@@ -131,16 +370,6 @@ fn parse_date_word(d: &str, now: NaiveDateTime) -> Option<NaiveDateTime> {
         ),
         other => parse_datetime(other, DEFAULT_CAPTURE_TIME),
     }
-}
-
-/// `HH:MM` as a valid clock time. Anything else, `25:99` included, is not a
-/// time and stays in the title rather than failing the whole capture.
-fn parse_time(tok: &str) -> Option<NaiveTime> {
-    let looks_like_time =
-        tok.len() == 5 && tok.as_bytes()[2] == b':' && tok[..2].parse::<u8>().is_ok();
-    looks_like_time
-        .then(|| NaiveTime::parse_from_str(tok, "%H:%M").ok())
-        .flatten()
 }
 
 /// Extract an arXiv identifier from a bare id or an arxiv.org URL.
@@ -263,5 +492,80 @@ mod tests {
         assert_eq!(f.due.as_deref(), Some("2026-10-03 23:59"));
         let f = parse("@today 24:00", now).expect("the bad time is the title");
         assert_eq!(f.title, "24:00");
+    }
+
+    /// The vectors shared with `src/lib/capture-hint.test.ts`.
+    const VECTORS: &str = include_str!("../../../src/lib/capture-vectors.json");
+
+    fn field<'a>(case: &'a serde_json::Value, key: &str) -> Option<&'a str> {
+        case.get(key).and_then(|v| v.as_str())
+    }
+
+    fn check_vector(case: &serde_json::Value, default_now: &str) -> Result<(), String> {
+        let input = field(case, "input").ok_or("no input")?;
+        let now = dt(field(case, "now").unwrap_or(default_now));
+        let title = field(case, "title").ok_or("no title")?;
+        let Some(f) = parse(input, now) else {
+            return title
+                .is_empty()
+                .then_some(())
+                .ok_or(format!("no tip, expected title {title:?}"));
+        };
+        let mut wrong = Vec::new();
+        let mut expect = |what: &str, got: Option<String>, want: Option<String>| {
+            if got != want {
+                wrong.push(format!("{what}: got {got:?}, want {want:?}"));
+            }
+        };
+        expect("title", Some(f.title.clone()), Some(title.to_string()));
+        expect("due", f.due.clone(), field(case, "due").map(String::from));
+        expect(
+            "repeat",
+            f.repeat.clone(),
+            field(case, "repeat").map(String::from),
+        );
+        let priority = format!("{:?}", f.priority).to_lowercase();
+        let want_priority = field(case, "priority").unwrap_or("normal");
+        expect("priority", Some(priority), Some(want_priority.into()));
+        if let Some(tags) = case.get("tags").and_then(|t| t.as_array()) {
+            let want: Vec<&str> = tags.iter().filter_map(|t| t.as_str()).collect();
+            expect("tags", Some(f.tags.join("|")), Some(want.join("|")));
+        }
+        if let Some(loc) = field(case, "location") {
+            expect("location", f.location.clone(), Some(loc.into()));
+        }
+        if let Some(kind) = field(case, "kind") {
+            expect(
+                "kind",
+                Some(format!("{:?}", f.kind).to_lowercase()),
+                Some(kind.into()),
+            );
+        }
+        if title.is_empty() {
+            wrong.push("a tip was made, expected none".into());
+        }
+        if let Some(rule) = f.repeat.as_deref() {
+            if recur::parse(rule).is_none() {
+                wrong.push(format!("repeat {rule:?} is not valid recur grammar"));
+            }
+        }
+        wrong.is_empty().then_some(()).ok_or(wrong.join("; "))
+    }
+
+    #[test]
+    fn shared_vectors() {
+        let doc: serde_json::Value = serde_json::from_str(VECTORS).expect("vectors parse");
+        let default_now = doc["defaultNow"].as_str().expect("defaultNow");
+        let cases = doc["cases"].as_array().expect("cases");
+        assert!(cases.len() >= 80, "keep at least 80 shared vectors");
+        let failures: Vec<String> = cases
+            .iter()
+            .filter_map(|case| {
+                check_vector(case, default_now)
+                    .err()
+                    .map(|e| format!("{}: {e}", case["name"]))
+            })
+            .collect();
+        assert!(failures.is_empty(), "\n{}", failures.join("\n"));
     }
 }

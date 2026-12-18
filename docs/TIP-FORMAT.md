@@ -214,6 +214,94 @@ Check coil temperature after run 3 #lab !high @tomorrow 09:30 ^"Lab 302"
 | `^location`    | location, quote for spaces                           |
 | `>kind`        | `>task` `>deadline` `>note` `>reading` `>event`      |
 | arXiv id / URL, DOI | becomes a reading tip and fetches metadata      |
+| `p1` `p2` `p3`, `!!` | priority high / normal / low; `!!` is high     |
+
+### Plain words
+
+Beside the markers, the line understands dates, times and repeats written
+as words, in English and Chinese:
+
+```
+pay rent friday 5pm p1          Call mom tomorrow at 9am       Buy gifts dec 24
+Standup every weekday at 9:30   Renew visa in 2 weeks          Hike this weekend
+明天下午3点开会                  下周五 答辩                     每周一 例会
+```
+
+| Kind     | English                                                        | Chinese |
+| -------- | -------------------------------------------------------------- | ------- |
+| day      | `today` `tomorrow` `tonight` (20:00), `monday`…`sunday` and `mon`…`sun`, `next friday`, `this friday`, `next week`, `this weekend`, `next weekend`, `in 3 days`, `in 2 weeks`, `dec 24`, `24 dec`, `dec 24 2027`, `12/24`, `2026-12-24` | `今天` `明天` `后天` `大后天` `今晚` (20:00), `周一`…`周日` / `星期一`…`星期日` / `礼拜X`, `下周X`, `下周`, `这周末` / `周末`, `下周末`, `3天后`, `两周后`, `12月24日`, `2027年1月5日` |
+| time     | `5pm` `5:30pm` `5 pm` `17:00` `9:30`, `at 5`, `noon` `midnight` | `上午` `下午` `晚上` `中午` `早上` `凌晨` + `3点` / `3点半` / `3点15分` / `三点` / `3:30`; `15点`, `15:30` |
+| priority | `p1` `p2` `p3` `!!`                                            |         |
+| repeat   | `every day`, `every weekday`, `every monday`, `every month on the 15th`, `every year on mar 15` | `每天`, `每个工作日`, `每周一`, `每月15号`, `每年3月15日` |
+
+What the words mean:
+
+- A weekday is the next day with that name, **today included** (`friday` on
+  a Friday is today). `next friday` is the Friday of the following week
+  (weeks run Monday to Sunday); `next week` is that week's Monday. `this
+  weekend` is this week's Saturday, or today on a Sunday. Note that the
+  marker `@nextweek` keeps its old meaning, seven days from today.
+- A month and day without a year is the first such date from today on, so
+  late in December `jan 5` is next year's; `feb 29` waits for a leap year;
+  an impossible day (`feb 30`) is not a date.
+- A date without a time is due at 23:59, as before. A time without a date
+  is today, or tomorrow if that time has already passed (the current
+  minute counts as passed). `tonight` is today at 20:00 unless a time is
+  also given.
+- After `at`, a one-digit hour from 1 to 7 with no am/pm is the afternoon:
+  `at 5` is 17:00, `at 5:30` is 17:30. Written `05:30` or `5:30am` it is
+  morning, and a clock time with no `at` reads as a 24-hour clock (`9:30`
+  is 09:30). `12am` is 00:00, `12pm` is 12:00.
+- A repeat is written to `repeat` in the grammar above (`every monday` →
+  `weekly on mon`, `每月15号` → `monthly on 15`), with a time if one is
+  given (`weekly on mon at 08:00`). With no date, the tip is due at the
+  rule's first occurrence after now.
+
+### When a word is not read
+
+The line never guesses. A word that could be read two ways stays in the
+title, and you can remove a wrong chip or quote the word.
+
+1. **Strong and weak phrases.** These are read anywhere in the line:
+   `today`, `tomorrow`, `tonight`, ISO dates (`2026-12-24`), clock times
+   (`17:00`, `9:30`, `5pm`, `5 pm`, `at 5:30`), and every Chinese phrase.
+   Everything else (weekday names, `next …`, `this …`, `in N days`, month
+   names with a day, `12/24`, `at 5`, `noon`, `midnight`, and English
+   `every …` repeats) is read **only at the end of the line**: as a run of
+   phrases that the line ends with, ignoring markers such as `#tag` or
+   `!high` after them. So `pay rent friday 5pm #home` is due Friday 17:00,
+   while `monday blues article`, `every day review` and `results in 3 days
+   of data` keep their words.
+2. **Words that are also ordinary words** need more than their spelling:
+   `may` (and every month name) only with a day number (`may 3`, never
+   `may need to call Sam`); `sat`, `sun` and `wed` only right after `on`
+   or `by` (`call Sam on sat`), or as `next sat`, `this sat`, `every sat`
+   (`sat with the team`, `watch the sun` stay). A numeric date `a/b` is
+   read only when one number is above 12, so it has a single reading
+   (`12/24` and `24/12` are Dec 24; `3/4` stays).
+3. **Chinese** is found inside a run of text, since it has no spaces. A
+   phrase is not read when the character before it makes it the end of
+   another word: `说明天气` (说明), `如今天`, `然后天`; a weekday after a
+   number or `每` / `上` / `这` / `本` / `下` / `个` (`一周一次`, `上周一`),
+   or followed by `次` / `遍` / `回` / `趟` / `共` / `个` (`每周一次`). A
+   bare hour `3点` is not read (03:00, 15:00, or "three points"): write
+   `下午3点`, `15点` or `15:00`.
+4. **Quotes and backslash.** Text in quotes is never read as a date, time,
+   priority or repeat, and the quote marks are dropped from the title
+   (`Read "Tomorrow never dies" tonight`). A leading backslash keeps one
+   word as written, markers included: `\tomorrow`, `\#hashtag`, `\p1`.
+5. **The last one wins.** If the line has several dates, the last one is
+   the day; if several times, the last one is the time; the same for
+   priority, location and kind. `@tomorrow call mom friday` is due Friday.
+   Every recognised phrase leaves the title, including the ones that lost.
+6. **Tidy title.** What remains, single-spaced, is the title. An `at`,
+   `on` or `by` directly before a removed English phrase goes with it
+   (`Meet Sam at 17:00 about budget` → `Meet Sam about budget`). Before a
+   marker or a Chinese phrase it stays, as it always has.
+
+The parser lives in `src-tauri/src/core/capture.rs` and `core/plainword/`;
+the capture bar's live chips come from `src/lib/capture-hint.ts`. Both are
+tested against the same cases in `src/lib/capture-vectors.json`.
 
 ## Time semantics
 
