@@ -1,9 +1,17 @@
-<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024">
+<svg xmlns="http://www.w3.org/2000/svg" width="1024" height="1024" viewBox="0 0 1024 1024" shape-rendering="crispEdges">
   <title>Vindictive</title>
-  <!-- 2x2 mosaic, 40px gutters; the red tile is nudged up-left to read as "next" -->
-  <rect x="64" y="64" width="428" height="428" fill="#2D89EF"/>
-  <rect x="532" y="64" width="428" height="428" fill="#00ABA9"/>
-  <rect x="64" y="532" width="428" height="428" fill="#DA532C"/>
-  <rect x="500" y="500" width="460" height="460" fill="#EE1111"/>
-  <rect x="500" y="500" width="24" height="460" fill="#FFFFFF"/>
+  <!-- The tick mark (src/ui/brand.ts): a V of nine ticks on a 5 x 5 grid, ink on graphite,
+       the deadline tick at the point in the overdue hue. 24-unit grid scaled by 25. -->
+  <rect width="1024" height="1024" rx="112" fill="#121416"/>
+  <g transform="translate(212 212) scale(25)" fill="#e8eaec">
+    <rect x="0" y="0" width="4" height="4"/>
+    <rect x="20" y="0" width="4" height="4"/>
+    <rect x="0" y="5" width="4" height="4"/>
+    <rect x="20" y="5" width="4" height="4"/>
+    <rect x="5" y="10" width="4" height="4"/>
+    <rect x="15" y="10" width="4" height="4"/>
+    <rect x="5" y="15" width="4" height="4"/>
+    <rect x="15" y="15" width="4" height="4"/>
+    <rect x="10" y="20" width="4" height="4" fill="#f0766a"/>
+  </g>
 </svg>
