@@ -5,6 +5,7 @@
 use tauri::{AppHandle, State};
 
 use super::state::{now, AppState, BoardState};
+use super::undo::{UndoAction, UndoEntry, UndoKind};
 use crate::core::tip::Tip;
 use crate::sync::folder::FolderStore;
 use crate::sync::trash::TrashItem;
@@ -42,6 +43,14 @@ pub async fn trash_tip(app: &AppHandle, state: &AppState, id: &str) -> Result<St
     match trashed {
         Ok(name) => {
             let id = id.to_string();
+            state.with(|i| {
+                i.undo.push(UndoEntry {
+                    kind: UndoKind::Delete,
+                    action: UndoAction::Restore {
+                        trash_name: name.clone(),
+                    },
+                })
+            });
             state.update_board(|board| board.remove(&id));
             state.emit(app);
             Ok(name)

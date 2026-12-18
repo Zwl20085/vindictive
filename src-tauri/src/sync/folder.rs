@@ -150,10 +150,28 @@ impl FolderStore {
         let path = self.resolve(rel)?;
         let _guard = WRITE_LOCK.lock().unwrap_or_else(|p| p.into_inner());
         self.check_unchanged(rel, &path, expected)?;
+        self.write_checked(rel, &path, text)
+    }
+
+    /// Like `write_text` over an existing file, also returning the text the
+    /// file had just before (read under the same lock, after the stamp
+    /// check): `(previous text, new stamp)`. Used to record an undo step.
+    pub fn replace_text(&self, rel: &str, text: &str, expected: &str) -> Result<(String, String)> {
+        let path = self.resolve(rel)?;
+        let _guard = WRITE_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+        self.check_unchanged(rel, &path, Some(expected))?;
+        let previous = std::fs::read_to_string(&path).map_err(|e| io("cannot read", &path, e))?;
+        let stamp = self.write_checked(rel, &path, text)?;
+        Ok((previous, stamp))
+    }
+
+    /// Write through a temp file and rename; the caller holds `WRITE_LOCK`
+    /// and has checked the stamp.
+    fn write_checked(&self, rel: &str, path: &Path, text: &str) -> Result<String> {
         let n = TMP_COUNTER.fetch_add(1, Ordering::Relaxed);
         let tmp = path.with_file_name(format!(
             ".{}.{}-{n}.tmp",
-            file_name(&path),
+            file_name(path),
             std::process::id()
         ));
         let result = write_durably(&tmp, text)
@@ -161,7 +179,7 @@ impl FolderStore {
             // A rename keeps the temp file's time and length, so this is the
             // stamp of the new file even if something touches it right after.
             .and_then(|()| self.stamp(&tmp))
-            .and_then(|stamp| replace(rel, &tmp, &path).map(|()| stamp));
+            .and_then(|stamp| replace(rel, &tmp, path).map(|()| stamp));
         if result.is_err() {
             let _ = std::fs::remove_file(&tmp);
         }
@@ -545,6 +563,27 @@ mod tests {
             .filter(Result::is_ok)
             .count();
         assert_eq!(ok, 1, "exactly one write wins; the rest see a conflict");
+    }
+
+    #[test]
+    fn replace_text_returns_the_previous_text_and_checks_the_stamp() {
+        let (s, _dir) = store();
+        let first = s.write_text("a.md", "one\r\n", None).unwrap();
+        let (previous, second) = s.replace_text("a.md", "two", &first).unwrap();
+        assert_eq!(previous, "one\r\n");
+        assert_eq!(
+            s.read_text("a.md").unwrap(),
+            ("two".to_string(), second.clone())
+        );
+        assert!(matches!(
+            s.replace_text("a.md", "three", &first),
+            Err(FolderError::Conflict(_))
+        ));
+        assert!(matches!(
+            s.replace_text("new.md", "x", &second),
+            Err(FolderError::Conflict(_))
+        ));
+        assert_eq!(s.read_text("a.md").unwrap().0, "two");
     }
 
     #[test]

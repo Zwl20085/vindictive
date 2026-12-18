@@ -5,6 +5,8 @@
 use tauri::{AppHandle, State};
 
 use super::state::{AppState, BoardState};
+use super::trash_actions::restore_from_trash;
+use super::undo::{self, UndoAction, UndoKind, UndoReply};
 use crate::core::checklist;
 use crate::core::tip::{FrontMatter, Stage, Tip};
 use crate::sync::folder::FolderError;
@@ -28,7 +30,9 @@ pub async fn set_pinned(
             ..tip.front.clone()
         };
         let message = if pinned { "pin" } else { "unpin" };
-        state.save_tip(&app, tip.with_front(front), message).await?;
+        state
+            .save_tip_undoable(&app, tip.with_front(front), UndoKind::Pin, message)
+            .await?;
     }
     Ok(state.snapshot())
 }
@@ -48,7 +52,9 @@ pub async fn set_stage(
             stage,
             ..tip.front.clone()
         };
-        state.save_tip(&app, tip.with_front(front), "stage").await?;
+        state
+            .save_tip_undoable(&app, tip.with_front(front), UndoKind::Stage, "stage")
+            .await?;
     }
     Ok(state.snapshot())
 }
@@ -68,9 +74,80 @@ pub async fn check_item(
     let tip = find(&state, &id)?;
     let (tip, text) = checked_text(&state, &tip, base.as_deref(), n, done)?;
     if let Some(text) = text {
-        state.save_tip_text(&app, tip, &text, "check").await?;
+        state
+            .save_tip_text_undoable(&app, tip, &text, UndoKind::Check, "check")
+            .await?;
     }
     Ok(state.snapshot())
+}
+
+/// Take back the newest change of this session. Refused, with a plain
+/// message in `error`, when the file changed since; the entry is dropped
+/// then, since it can never apply.
+#[tauri::command]
+pub async fn undo(app: AppHandle, state: State<'_, AppState>) -> Result<UndoReply, String> {
+    let Some(entry) = state.with(|i| i.undo.pop()) else {
+        return Ok(UndoReply {
+            state: state.snapshot(),
+            undone: None,
+            error: None,
+        });
+    };
+    log::info!("vindictive: undo {:?}", entry.kind);
+    let result = match entry.action {
+        UndoAction::Rewrite {
+            path,
+            before,
+            written,
+        } => rewrite_back(&app, &state, path, before, written).await,
+        UndoAction::Restore { trash_name } => restore_from_trash(&app, &state, &trash_name)
+            .await
+            .map(|_| ())
+            .map_err(|e| undo::restore_failed(&e)),
+    };
+    let (undone, error) = match result {
+        Ok(()) => (Some(entry.kind), None),
+        Err(e) => {
+            log::warn!("undo refused: {e}");
+            (None, Some(e))
+        }
+    };
+    Ok(UndoReply {
+        state: state.snapshot(),
+        undone,
+        error,
+    })
+}
+
+async fn rewrite_back(
+    app: &AppHandle,
+    state: &AppState,
+    path: String,
+    before: String,
+    written: String,
+) -> Result<(), String> {
+    let store = state.store()?;
+    let back = tauri::async_runtime::spawn_blocking(move || {
+        undo::rewrite_back(&store, &path, &before, &written)
+    })
+    .await
+    .map_err(|e| format!("Can't undo: {e}"))?;
+    match back {
+        Ok(Some(tip)) => {
+            state.update_board(|board| board.upsert(tip));
+            state.emit(app);
+            Ok(())
+        }
+        Ok(None) => {
+            let _ = state.sync(app).await;
+            Ok(())
+        }
+        Err(e) => {
+            // Show the file as it is now.
+            let _ = state.sync(app).await;
+            Err(e)
+        }
+    }
 }
 
 /// The tip and file text with item `n` set, or `None` when it already was.

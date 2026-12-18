@@ -15,6 +15,7 @@ pub mod storage;
 pub mod tip_actions;
 pub mod trash_actions;
 pub mod tray;
+pub mod undo;
 pub mod update_check;
 pub mod updater;
 pub mod windows;

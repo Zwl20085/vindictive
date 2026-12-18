@@ -11,6 +11,7 @@ use tauri_plugin_dialog::DialogExt;
 
 use super::settings::{Dock, Language, Settings};
 use super::state::{now, AppState, BoardState};
+use super::undo::UndoKind;
 use super::{editor, hotkeys, windows};
 use crate::core::capture;
 use crate::core::edit::{self, TipEdit};
@@ -46,7 +47,9 @@ pub async fn mark_done(
 ) -> Result<BoardState, String> {
     let tip = find(&state, &id)?;
     let done = tip.complete(now());
-    state.save_tip(&app, done, "done").await?;
+    state
+        .save_tip_undoable(&app, done, UndoKind::Done, "done")
+        .await?;
     Ok(state.snapshot())
 }
 
@@ -57,7 +60,9 @@ pub async fn reopen(
     id: String,
 ) -> Result<BoardState, String> {
     let tip = find(&state, &id)?;
-    state.save_tip(&app, tip.reopen(), "reopen").await?;
+    state
+        .save_tip_undoable(&app, tip.reopen(), UndoKind::Reopen, "reopen")
+        .await?;
     Ok(state.snapshot())
 }
 
@@ -76,7 +81,7 @@ pub async fn snooze(
     let tip = find(&state, &id)?;
     let until = now() + Duration::minutes(minutes);
     state
-        .save_tip(&app, tip.snooze_until(until), "snooze")
+        .save_tip_undoable(&app, tip.snooze_until(until), UndoKind::Snooze, "snooze")
         .await?;
     Ok(state.snapshot())
 }
@@ -101,7 +106,7 @@ pub async fn set_color(
     let mut front = tip.front.clone();
     front.color = color;
     state
-        .save_tip(&app, tip.with_front(front), "colour")
+        .save_tip_undoable(&app, tip.with_front(front), UndoKind::Edit, "colour")
         .await?;
     Ok(state.snapshot())
 }
@@ -121,7 +126,9 @@ pub async fn set_size(
     let tip = find(&state, &id)?;
     let mut front = tip.front.clone();
     front.size = size;
-    state.save_tip(&app, tip.with_front(front), "size").await?;
+    state
+        .save_tip_undoable(&app, tip.with_front(front), UndoKind::Edit, "size")
+        .await?;
     Ok(state.snapshot())
 }
 
@@ -141,7 +148,9 @@ pub async fn set_order(
     let tip = find(&state, &id)?;
     let mut front = tip.front.clone();
     front.order = order;
-    state.save_tip(&app, tip.with_front(front), "move").await?;
+    state
+        .save_tip_undoable(&app, tip.with_front(front), UndoKind::Edit, "move")
+        .await?;
     Ok(state.snapshot())
 }
 
@@ -159,7 +168,9 @@ pub async fn update_tip(
     let tip = find(&state, &id)?;
     check_base(&tip, base.as_deref())?;
     let edited = edit::apply(&tip, edit)?;
-    state.save_tip(&app, edited, "edit").await?;
+    state
+        .save_tip_undoable(&app, edited, UndoKind::Edit, "edit")
+        .await?;
     Ok(state.snapshot())
 }
 
@@ -415,7 +426,11 @@ pub async fn save_settings(
         return Err(e);
     }
     if folder_changed {
-        state.with(|i| i.broken.clear());
+        state.with(|i| {
+            i.broken.clear();
+            // Entries name files of the old folder.
+            i.undo.clear();
+        });
         state.replace_board(Default::default());
     }
     windows::apply_settings(&app, &previous, &clean);

@@ -117,6 +117,7 @@ pub fn run() {
             tip_actions::set_pinned,
             tip_actions::set_stage,
             tip_actions::check_item,
+            tip_actions::undo,
             commands::update_tip,
             commands::fit_window,
             commands::create_tip,
