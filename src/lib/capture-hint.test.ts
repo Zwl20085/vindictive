@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { CAPTURE_HINT, captureChips, describeCapture, parseCapture, removeChip, resolveCaptureDate } from './capture-hint';
+import { CAPTURE_HINT, captureChips, captureParts, describeCapture, parseCapture, parseCaptureLine, removeChip, resolveCaptureDate } from './capture-hint';
+import vectors from './capture-vectors.json';
 
 describe('describeCapture', () => {
   it('summarises the full syntax', () => {
@@ -49,7 +50,9 @@ describe('parseCapture', () => {
   });
   it('keeps an impossible date, a stray time and unknown markers in the title', () => {
     expect(parseCapture('a @2026-02-30', now)).toEqual({ title: 'a @2026-02-30' });
-    expect(parseCapture('call at 09:30', now)).toEqual({ title: 'call at 09:30' });
+    // 0.8: `at 09:30` is a plain-word time (passed at noon, so tomorrow); an impossible one stays.
+    expect(parseCapture('call at 09:30', now)).toEqual({ title: 'call', due: '2026-10-15 09:30' });
+    expect(parseCapture('call at 29:30', now)).toEqual({ title: 'call at 29:30' });
     expect(parseCapture('a @today 25:00', now)).toEqual({ title: 'a 25:00', due: '2026-10-14' });
     expect(parseCapture('Ask about !budget @noon >thing', now)).toEqual({ title: 'Ask about !budget @noon >thing' });
   });
@@ -97,5 +100,114 @@ describe('captureChips', () => {
     if (!due) throw new Error('no due chip');
     expect(removeChip(text, due)).toBe('Check coil ^"Lab 302"');
     expect(captureChips('plain words @alice', now)).toEqual([]);
+  });
+});
+
+interface Vector {
+  name: string;
+  input: string;
+  now?: string;
+  title: string;
+  due?: string;
+  priority?: string;
+  repeat?: string;
+  tags?: string[];
+  location?: string;
+  kind?: string;
+}
+
+/** `YYYY-MM-DD HH:MM` as a local Date. */
+function at(s: string): Date {
+  const [d, t] = s.split(' ');
+  const [y, mo, day] = (d ?? '').split('-').map(Number);
+  const [h, mi] = (t ?? '').split(':').map(Number);
+  return new Date(y ?? 0, (mo ?? 1) - 1, day ?? 1, h ?? 0, mi ?? 0);
+}
+
+describe('shared capture vectors (same file as core/capture.rs)', () => {
+  const cases = vectors.cases as Vector[];
+  it('has at least 80 cases', () => {
+    expect(cases.length).toBeGreaterThanOrEqual(80);
+  });
+  it.each(cases.map((c) => [c.name, c] as const))('%s', (_name, c) => {
+    const line = parseCaptureLine(c.input, at(c.now ?? vectors.defaultNow));
+    expect(line.title).toBe(c.title);
+    expect(line.due ?? null).toBe(c.due ?? null);
+    expect(line.repeat ?? null).toBe(c.repeat ?? null);
+    expect(line.priority).toBe(c.priority ?? 'normal');
+    if (c.tags) expect(line.tags).toEqual(c.tags);
+    if (c.location) expect(line.location).toBe(c.location);
+    if (c.kind) expect(line.kind).toBe(c.kind);
+  });
+});
+
+describe('captureParts', () => {
+  const now = new Date(2026, 11, 18, 15, 0); // Fri 18 Dec 2026
+  const typed = (text: string, spans: readonly (readonly [number, number])[]): string[] => spans.map(([a, b]) => text.slice(a, b));
+
+  it('gives each part its kind, value and where it was typed', () => {
+    const text = 'Pay rent friday 5pm #home p1';
+    const parts = captureParts(text, now);
+    expect(parts.map((p) => [p.kind, p.value, typed(text, p.spans)])).toEqual([
+      ['tag', 'home', ['#home']],
+      ['due', '2026-12-18 17:00', ['friday', '5pm']],
+      ['priority', 'high', ['p1']],
+    ]);
+  });
+  it('spans the connector and Chinese phrases inside a word', () => {
+    const text = 'meet Sam at 5';
+    expect(typed(text, captureParts(text, now)[0]?.spans ?? [])).toEqual(['at', '5']);
+    const zh = '明天下午3点开会';
+    const due = captureParts(zh, now).find((p) => p.kind === 'due');
+    expect(due?.value).toBe('2026-12-19 15:00');
+    expect(typed(zh, due?.spans ?? [])).toEqual(['明天', '下午3点']);
+  });
+  it('returns the repeat, and its first occurrence as the due part', () => {
+    const text = 'Water plants every monday 8am';
+    const parts = captureParts(text, now);
+    expect(parts.map((p) => [p.kind, p.value])).toEqual([
+      ['repeat', 'weekly on mon at 08:00'],
+      ['due', '2026-12-21 08:00'],
+    ]);
+    expect(captureChips(text, now).map((c) => c.kind)).toEqual(['due']);
+  });
+  it('a date without a time shows as the date only, as before', () => {
+    expect(captureParts('Call mom tomorrow', now)).toEqual([{ kind: 'due', value: '2026-12-19', spans: [[9, 17]] }]);
+  });
+});
+
+describe('removeChip with spans', () => {
+  const now = new Date(2026, 11, 18, 15, 0);
+  it('removes a plain-word due and its connector', () => {
+    const text = 'meet Sam at 5 #work';
+    const due = captureChips(text, now).find((c) => c.kind === 'due');
+    if (!due) throw new Error('no due chip');
+    expect(removeChip(text, due)).toBe('meet Sam #work');
+  });
+  it('cuts Chinese phrases out of a word without adding spaces', () => {
+    const text = 'go 明天 下午3点开会';
+    const due = captureChips(text, now).find((c) => c.kind === 'due');
+    if (!due) throw new Error('no due chip');
+    expect(removeChip(text, due)).toBe('go 开会');
+    expect(removeChip('明天下午3点开会', captureChips('明天下午3点开会', now)[0] ?? due)).toBe('开会');
+  });
+  it('removes a repeat part', () => {
+    const text = 'Standup every weekday at 9:30 #team';
+    const repeat = captureParts(text, now).find((p) => p.kind === 'repeat');
+    if (!repeat) throw new Error('no repeat part');
+    expect(removeChip(text, repeat)).toBe('Standup at 9:30 #team');
+  });
+});
+
+describe('describeCapture with plain words', () => {
+  it('shows the words that set the due date and the repeat', () => {
+    const now = new Date(2026, 11, 18, 15, 0);
+    expect(describeCapture('Pay rent friday 5pm p1', now)).toBe('Pay rent · high · due friday 5pm');
+    expect(describeCapture('今晚9点看电影', now)).toBe('看电影 · due 今晚9点');
+    expect(describeCapture('Gym every sat 7am', now)).toBe('Gym · repeat weekly on sat at 07:00');
+  });
+  it('parseCapture carries the repeat', () => {
+    const now = new Date(2026, 11, 18, 15, 0);
+    expect(parseCapture('每月15号 交房租', now)).toEqual({ title: '交房租', due: '2027-01-15 09:00', repeat: 'monthly on 15' });
   });
 });
