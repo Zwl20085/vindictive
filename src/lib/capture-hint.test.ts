@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { CAPTURE_HINT, describeCapture, parseCapture, resolveCaptureDate } from './capture-hint';
+import { CAPTURE_HINT, captureChips, describeCapture, parseCapture, removeChip, resolveCaptureDate } from './capture-hint';
 
 describe('describeCapture', () => {
   it('summarises the full syntax', () => {
@@ -75,5 +75,27 @@ describe('resolveCaptureDate', () => {
     expect(resolveCaptureDate('tomorrow', now)).toBe('2026-02-01');
     expect(resolveCaptureDate('2026-13-01', now)).toBeUndefined();
     expect(resolveCaptureDate('noon', now)).toBeUndefined();
+  });
+});
+
+describe('captureChips', () => {
+  const now = new Date(2026, 9, 14, 12, 0);
+  it('finds every part the backend will read, the last single value winning', () => {
+    const text = 'Check coil #lab !low @today ^"Lab 302" >note !high @tomorrow 9:30 #thermal';
+    expect(captureChips(text, now).map((c) => [c.kind, c.value])).toEqual([
+      ['tag', 'lab'],
+      ['tag', 'thermal'],
+      ['priority', 'high'],
+      ['due', '2026-10-15 09:30'],
+      ['place', 'Lab 302'],
+      ['type', 'note'],
+    ]);
+  });
+  it('removes a chip and keeps the rest of the line, quotes included', () => {
+    const text = 'Check coil @tomorrow 9:30 ^"Lab 302"';
+    const due = captureChips(text, now).find((c) => c.kind === 'due');
+    if (!due) throw new Error('no due chip');
+    expect(removeChip(text, due)).toBe('Check coil ^"Lab 302"');
+    expect(captureChips('plain words @alice', now)).toEqual([]);
   });
 });

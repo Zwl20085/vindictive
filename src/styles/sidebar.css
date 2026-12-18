@@ -1,0 +1,267 @@
+/* Sidebar: clock / weather / Clawd, week strip, daily plan. */
+.sidebar > * + * {
+  border-top: 1px solid var(--border);
+}
+
+.eyebrow {
+  color: var(--text-faint);
+  font-size: var(--fs-12);
+  font-weight: var(--w-medium);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+/* Clock left, weather right, Clawd pacing on his own strip below. */
+.panel {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-areas:
+    'time weather'
+    'clawd clawd';
+  gap: var(--sp-2) var(--sp-3);
+  padding: var(--sp-4) var(--sp-5) var(--sp-3);
+}
+
+.panel-time {
+  grid-area: time;
+}
+
+.panel-weather {
+  grid-area: weather;
+}
+
+.panel .clawd-track {
+  grid-area: clawd;
+  height: 30px;
+}
+
+.panel .clawd-walker {
+  width: calc(100% - var(--clawd-width));
+}
+
+.panel[hidden] {
+  display: none;
+}
+
+.panel-time,
+.panel-weather {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  min-width: 0;
+}
+
+.panel-weather {
+  align-items: flex-end;
+  text-align: right;
+}
+
+.panel-hm,
+.panel-temp {
+  font-family: var(--font-display);
+  font-weight: var(--w-bold);
+  font-size: var(--fs-32);
+  line-height: 1;
+}
+
+.panel-now {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.panel-glyph {
+  display: inline-flex;
+  color: var(--text-muted);
+}
+
+.panel-date,
+.panel-weather-detail {
+  color: var(--text-muted);
+  font-size: var(--fs-12);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 100%;
+}
+
+.panel[data-weather='error'] .panel-weather-detail {
+  color: var(--danger);
+}
+
+.week,
+.plan {
+  padding: var(--sp-4) var(--sp-5);
+}
+
+.week-head,
+.plan-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-2);
+}
+
+.week-range {
+  margin-top: var(--sp-1);
+  font-size: var(--fs-13);
+  font-weight: var(--w-medium);
+}
+
+.week-nav {
+  display: flex;
+}
+
+.week-days {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  gap: var(--sp-1);
+  margin-top: var(--sp-3);
+}
+
+.week-day {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 2px;
+  min-height: 64px;
+  padding: var(--sp-1) 0;
+  border: 1px solid transparent;
+  border-radius: var(--r-row);
+  background: transparent;
+  color: var(--text);
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease);
+}
+
+.week-day:hover {
+  background: var(--surface-raised);
+}
+
+.week-initial {
+  color: var(--text-faint);
+  font-size: var(--fs-12);
+}
+
+.week-num {
+  font-size: var(--fs-15);
+  font-weight: var(--w-medium);
+  line-height: 24px;
+  min-width: 28px;
+  border-radius: var(--r-control);
+}
+
+.week-count {
+  min-height: 16px;
+  color: var(--accent);
+  font-size: var(--fs-12);
+  font-weight: var(--w-medium);
+}
+
+.week-day.is-today .week-num {
+  background: var(--accent-fill);
+  color: var(--on-accent);
+}
+
+.week-day[aria-current='date'] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.plan-total {
+  color: var(--text-faint);
+  font-size: var(--fs-12);
+}
+
+.plan-list {
+  list-style: none;
+  margin: var(--sp-3) 0 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+}
+
+.plan-day {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  width: 100%;
+  padding: var(--sp-2);
+  border: 1px solid transparent;
+  border-radius: var(--r-row);
+  background: transparent;
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease);
+}
+
+.plan-day:hover {
+  background: var(--surface-raised);
+}
+
+.plan-day.is-today {
+  background: var(--accent-soft);
+}
+
+.plan-day[aria-current='date'] {
+  border-color: var(--accent);
+}
+
+.plan-badge {
+  flex: 0 0 auto;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  width: 40px;
+  height: 40px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-control);
+  font-weight: var(--w-medium);
+  line-height: 1.1;
+}
+
+.plan-month {
+  color: var(--text-faint);
+  font-size: var(--fs-12);
+  font-weight: var(--w-regular);
+}
+
+.plan-text {
+  flex: 1 1 auto;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.plan-name {
+  font-weight: var(--w-medium);
+}
+
+.plan-day.is-today .plan-name {
+  color: var(--accent);
+}
+
+.plan-sub {
+  color: var(--text-muted);
+  font-size: var(--fs-13);
+}
+
+.plan-count {
+  flex: 0 0 auto;
+  min-width: var(--hit);
+  padding: 2px var(--sp-2);
+  border-radius: var(--r-control);
+  background: var(--surface-raised);
+  color: var(--text-muted);
+  font-size: var(--fs-12);
+  font-weight: var(--w-medium);
+  text-align: center;
+}
+
+.plan-day.is-today .plan-count {
+  background: var(--surface-raised);
+  color: var(--accent);
+}

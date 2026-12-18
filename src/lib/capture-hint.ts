@@ -114,6 +114,79 @@ export function resolveCaptureDate(word: string, now: Date = new Date()): string
   return `${m[1]}-${m[2]}-${m[3]}`;
 }
 
+/** A token as typed (`raw`, quotes kept) and as read (`value`, quotes dropped). */
+interface RawToken {
+  raw: string;
+  value: string;
+}
+
+function rawTokens(input: string): RawToken[] {
+  const out: RawToken[] = [];
+  let raw = '';
+  let value = '';
+  let quoted = false;
+  const push = (): void => {
+    if (raw) out.push({ raw, value });
+    raw = '';
+    value = '';
+  };
+  for (const c of input) {
+    if (/\s/.test(c) && !quoted) {
+      push();
+      continue;
+    }
+    raw += c;
+    if (c === '"' || c === '“' || c === '”') quoted = !quoted;
+    else value += c;
+  }
+  push();
+  return out;
+}
+
+export type ChipKind = 'tag' | 'priority' | 'due' | 'place' | 'type';
+
+/** A recognised part of the capture line, shown as a removable chip. */
+export interface CaptureChip {
+  kind: ChipKind;
+  /** What the chip says: `lab`, `high`, `2026-10-15 09:00`, `Lab 302`, `note`. */
+  value: string;
+  /** Indices of the tokens it came from (see `removeChip`). */
+  tokens: readonly number[];
+}
+
+/**
+ * The parts of a capture line the backend will read, by the same rules as
+ * `parseCapture`; the last date, priority, place and type win, as there.
+ */
+export function captureChips(text: string, now: Date = new Date()): CaptureChip[] {
+  const chips: CaptureChip[] = [];
+  const single = new Map<ChipKind, CaptureChip>();
+  const tokens = rawTokens(text);
+  tokens.forEach(({ value }, index) => {
+    const tok = normaliseMarker(value);
+    const rest = tok.slice(1);
+    const lower = rest.toLowerCase();
+    const marker = tok.charAt(0);
+    const due = single.get('due');
+    if (marker === '#' && rest) chips.push({ kind: 'tag', value: rest, tokens: [index] });
+    else if (marker === '!' && ['high', 'h', 'low', 'l'].includes(lower)) single.set('priority', { kind: 'priority', value: lower.startsWith('h') ? 'high' : 'low', tokens: [index] });
+    else if (marker === '^' && rest) single.set('place', { kind: 'place', value: rest, tokens: [index] });
+    else if (marker === '>' && KIND_WORDS[lower]) single.set('type', { kind: 'type', value: KIND_WORDS[lower] as string, tokens: [index] });
+    else if (marker === '@' && resolveCaptureDate(rest, now)) single.set('due', { kind: 'due', value: resolveCaptureDate(rest, now) as string, tokens: [index] });
+    else if (due && due.tokens.length === 1 && clockTime(tok)) single.set('due', { ...due, value: `${due.value} ${clockTime(tok)}`, tokens: [...due.tokens, index] });
+  });
+  return [...chips, ...single.values()];
+}
+
+/** `text` without the tokens of `chip`, single-spaced. */
+export function removeChip(text: string, chip: CaptureChip): string {
+  const drop = new Set(chip.tokens);
+  return rawTokens(text)
+    .filter((_, index) => !drop.has(index))
+    .map((t) => t.raw)
+    .join(' ');
+}
+
 /** `9:30` → `09:30`; `undefined` for anything that is not a clock time. */
 function clockTime(word: string): string | undefined {
   if (!TIME_RE.test(word)) return undefined;

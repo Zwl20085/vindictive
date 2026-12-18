@@ -1,364 +1,17 @@
 /**
- * Tiny string table for the two UI languages. `setLocale` is called whenever
- * settings arrive; every renderer reads through `t()` so a language switch
- * takes effect on the next render.
+ * The two UI languages. `setLocale` is called whenever settings arrive; every
+ * renderer reads through `t()` so a language switch takes effect on the next
+ * render. The tables live in `strings-en.ts` / `strings-zh.ts`; the Chinese
+ * one is typed against the English keys, so a missing string fails the build.
  */
 import type { Kind, Language } from '../types';
+import { EN, type StringKey } from './strings-en';
+import { ZH } from './strings-zh';
 
+export type { StringKey } from './strings-en';
 export const LOCALES: readonly Language[] = ['en', 'zh'];
 
-const STRINGS = {
-  en: {
-    appName: 'vindictive',
-    next: 'NEXT',
-    overdue: 'overdue',
-    kind_task: 'Task',
-    kind_deadline: 'Deadline',
-    kind_note: 'Note',
-    kind_reading: 'Reading',
-    kind_event: 'Event',
-    nextUp: 'Next up',
-    search: 'Search',
-    searchPlaceholder: 'Search title, text, tags, place',
-    clearSearch: 'Clear search',
-    filterKinds: 'Filter by kind',
-    filterTags: 'Filter by tag',
-    noMatches: 'No tips match. Esc clears the search.',
-    menuSearch: 'Search…',
-    menuShortcuts: 'Keyboard shortcuts',
-    pin: 'Pin',
-    unpin: 'Unpin',
-    pinned: 'Pinned',
-    checklistDone: 'items done',
-    shortcutsTitle: 'Keyboard shortcuts',
-    shortcutsClose: 'Esc or ? closes this list.',
-    keyNew: 'New tip',
-    keySearch: 'Search and filter',
-    keyHelp: 'Show this list',
-    keyOpen: 'Open the focused tile',
-    keyEdit: 'Edit the focused tile',
-    keyComplete: 'Done, or reopen a done tile',
-    keyPin: 'Pin or unpin',
-    keyDelete: 'Delete (asks first)',
-    keyFocus: 'Move between tiles',
-    keyMove: 'Move the focused tile',
-    keyBack: 'Back; clear the search',
-    keyCapture: 'Quick capture, from any app',
-    keyPeek: 'Show the board, from any app',
-    emptyReady: 'Nothing to do. Add a tip with the hotkey, or drop a Markdown file into the tips folder.',
-    emptyNoFolder: 'Tips live as Markdown files in a folder you choose. Put it in OneDrive to sync between PCs.',
-    chooseFolder: 'Choose tips folder',
-    tipsFolder: 'Tips folder',
-    folderHint: 'Pick a folder inside OneDrive and every PC signed in to the same OneDrive shares the same tips. Only you can see them.',
-    folderRequired: 'choose a tips folder',
-    browse: 'Browse',
-    openFolder: 'Open tips folder',
-    showInFolder: 'Show in folder',
-    syncing: 'Syncing…',
-    syncError: 'Sync error',
-    synced: 'Synced',
-    notSynced: 'Not synced yet',
-    menuSync: 'Reload tips folder',
-    menuSettings: 'Settings',
-    menuDockLeft: 'Dock left',
-    menuDockRight: 'Dock right',
-    menuFree: 'Free',
-    menuQuit: 'Quit',
-    where: 'where',
-    repeat: 'repeat',
-    tags: 'tags',
-    snoozed: 'snoozed',
-    figures: 'figures',
-    warningsHeading: 'Parse warnings',
-    tileWarnings: 'has parse warnings',
-    boardLabel: 'Tips',
-    paperNotFetched: 'metadata not fetched yet',
-    done: 'Done',
-    reopen: 'Reopen',
-    snooze1h: 'Snooze 1h',
-    tomorrow: 'Tomorrow',
-    back: 'Back',
-    close: 'Close',
-    settings: 'Settings',
-    hotkey: 'Capture hotkey',
-    boardHotkey: 'Peek hotkey (blank = off)',
-    hotkeysClash: 'the peek hotkey must be different from the capture hotkey',
-    autoUpdateCheck: 'Check for updates in the background',
-    dock: 'Dock',
-    theme: 'Theme',
-    language: 'Language',
-    columns: 'Columns',
-    weatherLocation: 'Weather city (blank = off)',
-    showPanel: 'Show clock and weather panel',
-    alwaysOnTop: 'Always on top',
-    alwaysOnBottom: 'Always on bottom',
-    layerConflict: 'always on top and always on bottom cannot both be on',
-    autostart: 'Start with Windows',
-    notifyNew: 'Toast when a new tip arrives',
-    save: 'Save',
-    saved: 'Saved',
-    weatherOff: 'weather off',
-    weatherLoading: 'weather…',
-    weatherUnavailable: 'weather unavailable',
-    high: 'H',
-    low: 'L',
-    captureHint: '#tag  !high/!low  @today @tomorrow @2026-10-15 09:00  ^"Lab 302"  >note  arXiv/DOI',
-    capturePlaceholder: 'What next?',
-    captureSaved: 'Saved',
-    dark: 'dark',
-    light: 'light',
-    nerv: 'NERV',
-    cobalt: 'cobalt',
-    paper: 'paper',
-    delete: 'Delete',
-    deleteConfirm: 'Delete?',
-    deleteTip: 'Delete tip',
-    cancel: 'Cancel',
-    addTip: 'New tip',
-    edit: 'Edit',
-    openInEditor: 'Open in editor',
-    editTip: 'Edit tip',
-    fieldTitle: 'Title',
-    fieldKind: 'Kind',
-    fieldPriority: 'Priority',
-    prio_low: 'Low',
-    prio_normal: 'Normal',
-    prio_high: 'High',
-    fieldDueDate: 'Due date (blank = none)',
-    fieldDueTime: 'Time (optional)',
-    fieldLocation: 'Location',
-    fieldTags: 'Tags (space or comma separated)',
-    fieldBody: 'Notes (Markdown)',
-    editHint: 'Ctrl+Enter saves · Esc cancels',
-    titleRequired: 'a tip needs a title',
-    timeNeedsDate: 'pick a date for that time',
-    tooLong: 'is too long',
-    badChoice: 'unknown',
-    editorCommand: 'Editor command (blank = default app)',
-    openedIn: 'Opened',
-    fitHeight: 'Window height follows the tiles',
-    windowOpacity: 'Window opacity % (backgrounds only)',
-    customColour: 'Pick any colour',
-    tile: 'Tile',
-    size: 'Size',
-    colour: 'Colour',
-    auto: 'Auto',
-    sizeSm: 'Small',
-    sizeMd: 'Medium',
-    sizeWide: 'Wide',
-    en: 'English',
-    zh: '中文',
-    left: 'left',
-    right: 'right',
-    free: 'free',
-    clawdCelebrating: 'one down!',
-    clawdSleeping: 'zzz',
-    clawdWorried: '{n} overdue',
-    clawdRelaxed: 'all done',
-    clawdWalking: '{n} to do',
-    panelLabel: 'Clock and weather',
-    invalidDock: 'invalid dock',
-    invalidTheme: 'invalid theme',
-    invalidLanguage: 'invalid language',
-    hotkeyRequired: 'enter a capture hotkey',
-    discardHint: 'Unsaved changes: press Esc again to discard',
-    tipGone: 'This tip was removed or renamed on disk. Your text is kept; saving will report a conflict.',
-    create: 'Create',
-    newTip: 'New tip',
-    moreFields: 'More…',
-    moreOptions: 'More',
-    fieldRemind: 'Remind (-1d, -2h or a date)',
-    fieldRepeat: 'Repeat',
-    fieldLinks: 'Links (one per line)',
-    fieldImages: 'Figures (one per line)',
-    fieldColor: 'Tile colour (blank = auto)',
-    fieldSize: 'Tile size',
-    fieldHighlight: 'Highlight (comma separated)',
-    sizeDefault: 'Default',
-    highlightWords: 'Highlight words (comma separated)',
-    highlightWordsHint: 'Shown with a mark on tiles and in notes',
-    badRemind: 'not a reminder (use -1d, -2h or YYYY-MM-DD HH:MM)',
-    badColor: 'not a colour (use #rrggbb)',
-    remindNeedsDue: 'counts from the due date; set one first',
-    highlightTooShort: 'too short to highlight (at least 2 characters)',
-  },
-  zh: {
-    appName: '复仇者',
-    next: '下一项',
-    overdue: '已逾期',
-    kind_task: '任务',
-    kind_deadline: '截止',
-    kind_note: '笔记',
-    kind_reading: '阅读',
-    kind_event: '日程',
-    nextUp: '下一项',
-    search: '搜索',
-    searchPlaceholder: '搜索标题、正文、标签、地点',
-    clearSearch: '清除搜索',
-    filterKinds: '按类型筛选',
-    filterTags: '按标签筛选',
-    noMatches: '没有符合的事项。按 Esc 清除搜索。',
-    menuSearch: '搜索…',
-    menuShortcuts: '键盘快捷键',
-    pin: '置顶',
-    unpin: '取消置顶',
-    pinned: '已置顶',
-    checklistDone: '项已完成',
-    shortcutsTitle: '键盘快捷键',
-    shortcutsClose: '按 Esc 或 ? 关闭。',
-    keyNew: '新建事项',
-    keySearch: '搜索与筛选',
-    keyHelp: '显示此列表',
-    keyOpen: '打开所选磁贴',
-    keyEdit: '编辑所选磁贴',
-    keyComplete: '完成，或重新打开已完成的磁贴',
-    keyPin: '置顶或取消置顶',
-    keyDelete: '删除（先确认）',
-    keyFocus: '在磁贴间移动',
-    keyMove: '移动所选磁贴',
-    keyBack: '返回；清除搜索',
-    keyCapture: '快速记录（任何程序中）',
-    keyPeek: '显示看板（任何程序中）',
-    emptyReady: '暂无事项。用快捷键新增，或把 Markdown 文件放进事项文件夹。',
-    emptyNoFolder: '事项以 Markdown 文件保存在你选择的文件夹中。放在 OneDrive 里即可在多台电脑间同步。',
-    chooseFolder: '选择事项文件夹',
-    tipsFolder: '事项文件夹',
-    folderHint: '选择 OneDrive 中的文件夹，登录同一 OneDrive 的每台电脑都会看到同样的事项，且只有你自己可见。',
-    folderRequired: '请选择事项文件夹',
-    browse: '浏览',
-    openFolder: '打开事项文件夹',
-    showInFolder: '在文件夹中显示',
-    syncing: '同步中…',
-    syncError: '同步错误',
-    synced: '已同步',
-    notSynced: '尚未同步',
-    menuSync: '重新读取事项文件夹',
-    menuSettings: '设置',
-    menuDockLeft: '停靠左侧',
-    menuDockRight: '停靠右侧',
-    menuFree: '自由位置',
-    menuQuit: '退出',
-    where: '地点',
-    repeat: '重复',
-    tags: '标签',
-    snoozed: '推迟至',
-    figures: '图表',
-    warningsHeading: '解析警告',
-    tileWarnings: '有解析警告',
-    boardLabel: '事项',
-    paperNotFetched: '尚未获取文献信息',
-    done: '完成',
-    reopen: '重新打开',
-    snooze1h: '推迟 1 小时',
-    tomorrow: '明天',
-    back: '返回',
-    close: '关闭',
-    settings: '设置',
-    hotkey: '快速记录快捷键',
-    boardHotkey: '查看面板快捷键（留空关闭）',
-    hotkeysClash: '查看面板快捷键必须与快速记录快捷键不同',
-    autoUpdateCheck: '在后台检查更新',
-    dock: '停靠',
-    theme: '主题',
-    language: '语言',
-    columns: '列数',
-    weatherLocation: '天气城市（留空关闭）',
-    showPanel: '显示时钟与天气面板',
-    alwaysOnTop: '窗口置顶',
-    alwaysOnBottom: '窗口置底',
-    layerConflict: '窗口置顶与窗口置底不能同时开启',
-    autostart: '开机启动',
-    notifyNew: '新事项到达时弹出通知',
-    save: '保存',
-    saved: '已保存',
-    weatherOff: '天气未开启',
-    weatherLoading: '获取天气…',
-    weatherUnavailable: '天气不可用',
-    high: '高',
-    low: '低',
-    captureHint: '#标签  !high/!low  @today @tomorrow @2026-10-15 09:00  ^"实验室302"  >note  arXiv/DOI',
-    capturePlaceholder: '接下来做什么？',
-    captureSaved: '已保存',
-    dark: '深色',
-    light: '浅色',
-    nerv: 'NERV',
-    cobalt: '钴蓝',
-    paper: '纸白',
-    delete: '删除',
-    deleteConfirm: '确认删除？',
-    deleteTip: '删除事项',
-    cancel: '取消',
-    addTip: '新事项',
-    edit: '编辑',
-    openInEditor: '在编辑器中打开',
-    editTip: '编辑事项',
-    fieldTitle: '标题',
-    fieldKind: '类型',
-    fieldPriority: '优先级',
-    prio_low: '低',
-    prio_normal: '普通',
-    prio_high: '高',
-    fieldDueDate: '截止日期（留空表示无）',
-    fieldDueTime: '时间（可选）',
-    fieldLocation: '地点',
-    fieldTags: '标签（空格或逗号分隔）',
-    fieldBody: '正文（Markdown）',
-    editHint: 'Ctrl+Enter 保存 · Esc 取消',
-    titleRequired: '请填写标题',
-    timeNeedsDate: '请先为该时间选择日期',
-    tooLong: '太长',
-    badChoice: '未知的',
-    editorCommand: '编辑器命令（留空用默认程序）',
-    openedIn: '已打开',
-    fitHeight: '窗口高度随磁贴自适应',
-    windowOpacity: '窗口透明度 %（仅背景）',
-    customColour: '自定义颜色',
-    tile: '磁贴',
-    size: '大小',
-    colour: '颜色',
-    auto: '自动',
-    sizeSm: '小',
-    sizeMd: '中',
-    sizeWide: '宽',
-    en: 'English',
-    zh: '中文',
-    left: '左',
-    right: '右',
-    free: '自由',
-    clawdCelebrating: '完成一项！',
-    clawdSleeping: 'zzz',
-    clawdWorried: '{n} 项逾期',
-    clawdRelaxed: '全部完成',
-    clawdWalking: '{n} 项待办',
-    panelLabel: '时钟与天气',
-    invalidDock: '无效的停靠方式',
-    invalidTheme: '无效的主题',
-    invalidLanguage: '无效的语言',
-    hotkeyRequired: '请填写快速记录快捷键',
-    discardHint: '有未保存的修改：再按一次 Esc 放弃',
-    tipGone: '此事项已在磁盘上被删除或改名。已保留你的输入；保存时会提示冲突。',
-    create: '创建',
-    newTip: '新事项',
-    moreFields: '更多…',
-    moreOptions: '更多',
-    fieldRemind: '提醒（-1d、-2h 或日期）',
-    fieldRepeat: '重复',
-    fieldLinks: '链接（每行一个）',
-    fieldImages: '图表（每行一个）',
-    fieldColor: '磁贴颜色（留空为自动）',
-    fieldSize: '磁贴大小',
-    fieldHighlight: '高亮（逗号分隔）',
-    sizeDefault: '默认',
-    highlightWords: '高亮词（逗号分隔）',
-    highlightWordsHint: '在磁贴和正文中加标记显示',
-    badRemind: '不是有效的提醒（请用 -1d、-2h 或 YYYY-MM-DD HH:MM）',
-    badColor: '不是有效的颜色（请用 #rrggbb）',
-    remindNeedsDue: '相对截止时间计算，请先设置截止日期',
-    highlightTooShort: '太短，无法高亮（至少 2 个字符）',
-  },
-} as const;
-
-export type StringKey = keyof (typeof STRINGS)['en'];
+const STRINGS: Readonly<Record<Language, Readonly<Record<StringKey, string>>>> = { en: EN, zh: ZH };
 
 let current: Language = 'en';
 
@@ -368,9 +21,7 @@ export function isLanguage(value: unknown): value is Language {
 
 export function setLocale(lang: Language | undefined): void {
   current = isLanguage(lang) ? lang : 'en';
-  if (typeof document !== 'undefined') {
-    document.documentElement.lang = current === 'zh' ? 'zh-CN' : 'en';
-  }
+  if (typeof document !== 'undefined') document.documentElement.lang = current === 'zh' ? 'zh-CN' : 'en';
 }
 
 export function locale(): Language {
@@ -379,7 +30,17 @@ export function locale(): Language {
 
 /** Look up a UI string in the active language, falling back to English. */
 export function t(key: StringKey, lang: Language = current): string {
-  return STRINGS[lang][key] ?? STRINGS.en[key];
+  return STRINGS[lang][key] || EN[key];
+}
+
+/** `t` with `{name}` placeholders filled in. */
+export function tf(key: StringKey, vars: Readonly<Record<string, string | number>>, lang: Language = current): string {
+  return t(key, lang).replace(/\{(\w+)\}/g, (whole, name: string) => (name in vars ? String(vars[name]) : whole));
+}
+
+/** "1 task" / "3 tasks" (任务 has no plural). */
+export function countTasks(n: number, lang: Language = current): string {
+  return n === 1 ? t('oneTask', lang) : tf('nTasks', { n }, lang);
 }
 
 /** Every key of one language's table (for the parity test). */
@@ -389,8 +50,8 @@ export function stringKeys(lang: Language): string[] {
 
 /** Translate `key` if it is in the table, else return it unchanged (e.g. a raw option value). */
 export function tOr(key: string, lang: Language = current): string {
-  const from = (table: Record<string, string>): string | undefined => (Object.prototype.hasOwnProperty.call(table, key) ? table[key] : undefined);
-  return from(STRINGS[lang]) ?? from(STRINGS.en) ?? key;
+  const table = STRINGS[lang] as Readonly<Record<string, string>>;
+  return Object.prototype.hasOwnProperty.call(table, key) ? (table[key] ?? key) : key;
 }
 
 export function kindLabel(kind: Kind, lang: Language = current): string {
@@ -401,26 +62,65 @@ const WEEKDAYS = {
   en: ['SUN', 'MON', 'TUE', 'WED', 'THU', 'FRI', 'SAT'],
   zh: ['周日', '周一', '周二', '周三', '周四', '周五', '周六'],
 } as const;
-
+const WEEKDAYS_LONG = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const WEEKDAYS_SHORT = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const MONTHS_EN = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+const MONTHS_LONG = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
 
+const pad = (n: number): string => String(n).padStart(2, '0');
+
+/** `MON` / `周一`. */
 export function weekday(date: Date, lang: Language = current): string {
   return WEEKDAYS[lang][date.getDay()] ?? '';
+}
+
+/** `Monday` / `周一`. */
+export function weekdayLong(date: Date, lang: Language = current): string {
+  return lang === 'zh' ? weekday(date, lang) : (WEEKDAYS_LONG[date.getDay()] ?? '');
+}
+
+/** One-letter week strip label: `M` / `一`. */
+export function weekdayInitial(date: Date, lang: Language = current): string {
+  return lang === 'zh' ? weekday(date, lang).slice(1) : (WEEKDAYS_SHORT[date.getDay()] ?? '').charAt(0);
+}
+
+/** `Oct 15` / `10月15日`, with the year when it is not `thisYear`. */
+export function monthDay(date: Date, lang: Language = current, thisYear?: number): string {
+  const year = thisYear !== undefined && date.getFullYear() !== thisYear ? date.getFullYear() : undefined;
+  if (lang === 'zh') return `${year ? `${year}年` : ''}${date.getMonth() + 1}月${date.getDate()}日`;
+  return `${MONTHS_EN[date.getMonth()]} ${date.getDate()}${year ? `, ${year}` : ''}`;
+}
+
+/** `SEP` / `9月` for the date badges in the sidebar. */
+export function monthShort(date: Date, lang: Language = current): string {
+  return lang === 'zh' ? `${date.getMonth() + 1}月` : (MONTHS_EN[date.getMonth()] ?? '').toUpperCase();
+}
+
+/** View heading for a day: `Monday, September 21` / `9月21日 周一`. */
+export function longDate(date: Date, lang: Language = current): string {
+  if (lang === 'zh') return `${date.getMonth() + 1}月${date.getDate()}日 ${weekday(date, lang)}`;
+  return `${WEEKDAYS_LONG[date.getDay()]}, ${MONTHS_LONG[date.getMonth()]} ${date.getDate()}`;
+}
+
+/** `September 15–21, 2026` / `2026年9月15日–21日` for the week strip. */
+export function weekRange(first: Date, last: Date, lang: Language = current): string {
+  if (lang === 'zh') {
+    const end = first.getMonth() === last.getMonth() ? `${last.getDate()}日` : `${last.getMonth() + 1}月${last.getDate()}日`;
+    return `${first.getFullYear()}年${first.getMonth() + 1}月${first.getDate()}日–${end}`;
+  }
+  const end = first.getMonth() === last.getMonth() ? `${last.getDate()}` : `${MONTHS_LONG[last.getMonth()]} ${last.getDate()}`;
+  return `${MONTHS_LONG[first.getMonth()]} ${first.getDate()}–${end}, ${last.getFullYear()}`;
 }
 
 /** Panel date line: `2026-09-28 MON` or `2026年9月28日 周一`. */
 export function formatPanelDate(date: Date, lang: Language = current): string {
   const y = date.getFullYear();
-  const m = date.getMonth() + 1;
-  const d = date.getDate();
-  if (lang === 'zh') return `${y}年${m}月${d}日 ${weekday(date, lang)}`;
-  const pad = (n: number): string => String(n).padStart(2, '0');
-  return `${y}-${pad(m)}-${pad(d)} ${weekday(date, lang)}`;
+  if (lang === 'zh') return `${y}年${date.getMonth() + 1}月${date.getDate()}日 ${weekday(date, lang)}`;
+  return `${y}-${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${weekday(date, lang)}`;
 }
 
-/** Human date for the detail view: `Oct 15, 23:59` or `10月15日 23:59`. */
+/** `Oct 15, 23:59` or `10月15日 23:59`. */
 export function formatDateTime(date: Date, lang: Language = current): string {
-  const pad = (n: number): string => String(n).padStart(2, '0');
   const hm = `${pad(date.getHours())}:${pad(date.getMinutes())}`;
   if (lang === 'zh') return `${date.getMonth() + 1}月${date.getDate()}日 ${hm}`;
   return `${MONTHS_EN[date.getMonth()]} ${date.getDate()}, ${hm}`;

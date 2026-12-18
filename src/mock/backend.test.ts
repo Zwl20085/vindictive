@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { toNaive } from '../lib/time';
 import type { TipEdit } from '../types';
-import { mockInvoke, nextOccurrence, parseCaptureText } from './backend';
+import { mockInvoke, nextOccurrence, parseCaptureText, resetMock } from './backend';
 
 const now = new Date(2026, 9, 14, 12, 0, 0); // Wed 14 Oct 2026
 
@@ -159,7 +159,10 @@ describe('mock pin and checklist', () => {
     if (!last) throw new Error('no open tips in the sample');
     const pinned = await mockInvoke('set_pinned', { id: last.id, pinned: true });
     expect(pinned.tips[0]?.id).toBe(pinned.next_up);
-    expect(pinned.tips[1]).toMatchObject({ id: last.id, pinned: true });
+    const firstUnpinned = pinned.tips.findIndex((t, i) => i > 0 && !t.pinned);
+    const at = pinned.tips.findIndex((t) => t.id === last.id);
+    expect(pinned.tips[at]?.pinned).toBe(true);
+    expect(at).toBeLessThan(firstUnpinned);
     const unpinned = await mockInvoke('set_pinned', { id: last.id, pinned: false });
     expect(unpinned.tips.find((t) => t.id === last.id)?.pinned).toBeUndefined();
   });
@@ -173,5 +176,96 @@ describe('mock pin and checklist', () => {
     const after = await mockInvoke('check_item', { id: tip.id, base: tip.sha ?? null, n: 2, done: true });
     expect(after.tips.find((t) => t.id === tip.id)?.body).toBe('- [ ] a\n- [x] b\n');
     await expect(mockInvoke('check_item', { id: tip.id, base: tip.sha ?? null, n: 1, done: true })).rejects.toThrow(/changed on disk/);
+  });
+});
+
+describe('mock 0.8 contract: stage, trash, undo', () => {
+  const first = async (): Promise<string> => {
+    const state = await mockInvoke('get_state');
+    const tip = state.tips.find((t) => t.status === 'open' && !t.repeat);
+    if (!tip) throw new Error('no open tip');
+    return tip.id;
+  };
+
+  it('every tip has a stage; set_stage moves it and is undoable', async () => {
+    resetMock();
+    const start = await mockInvoke('get_state');
+    expect(start.can_undo).toBe(false);
+    expect(start.tips.every((t) => ['todo', 'doing', 'blocked'].includes(t.stage))).toBe(true);
+    const id = await first();
+    const moved = await mockInvoke('set_stage', { id, stage: 'blocked' });
+    expect(moved.tips.find((t) => t.id === id)?.stage).toBe('blocked');
+    expect(moved.can_undo).toBe(true);
+    const undone = await mockInvoke('undo');
+    expect(undone.undone).toBe('stage');
+    expect(undone.state.tips.find((t) => t.id === id)?.stage).not.toBe('blocked');
+    await expect(mockInvoke('set_stage', { id, stage: 'later' as never })).rejects.toThrow(/stage/);
+  });
+
+  it('done keeps the stage for a later reopen; undo reopens', async () => {
+    resetMock();
+    const id = await first();
+    await mockInvoke('set_stage', { id, stage: 'doing' });
+    const done = await mockInvoke('mark_done', { id });
+    expect(done.tips.find((t) => t.id === id)).toMatchObject({ status: 'done', stage: 'doing' });
+    const back = await mockInvoke('undo');
+    expect(back.undone).toBe('done');
+    expect(back.state.tips.find((t) => t.id === id)?.status).toBe('open');
+  });
+
+  it('delete moves to the trash; undo and restore bring it back; empty_trash clears it', async () => {
+    resetMock();
+    const id = await first();
+    const gone = await mockInvoke('delete_tip', { id });
+    expect(gone.tips.some((t) => t.id === id)).toBe(false);
+    const trash = await mockInvoke('list_trash');
+    expect(trash[0]).toMatchObject({ name: `${id}.md` });
+    const undone = await mockInvoke('undo');
+    expect(undone.undone).toBe('delete');
+    expect(undone.state.tips.some((t) => t.id === id)).toBe(true);
+    expect(await mockInvoke('list_trash')).toEqual([]);
+    await mockInvoke('delete_tip', { id });
+    const restored = await mockInvoke('restore_tip', { name: `${id}.md` });
+    expect(restored.tips.some((t) => t.id === id)).toBe(true);
+    await mockInvoke('delete_tip', { id });
+    expect(await mockInvoke('empty_trash')).toBe(1);
+    expect(await mockInvoke('list_trash')).toEqual([]);
+    await expect(mockInvoke('restore_tip', { name: 'nope.md' })).rejects.toThrow(/trash/);
+  });
+
+  it('undoes the newest entry first; an empty stack undoes nothing', async () => {
+    resetMock();
+    const id = await first();
+    const pinned = await mockInvoke('set_pinned', { id, pinned: true });
+    const sha = pinned.tips.find((t) => t.id === id)?.sha ?? null;
+    await mockInvoke('check_item', { id, base: sha, n: 1, done: true }).catch(() => undefined);
+    await mockInvoke('set_color', { id, color: '#123456' });
+    const first1 = await mockInvoke('undo');
+    expect(first1.undone).toBe('edit');
+    resetMock();
+    const empty = await mockInvoke('undo');
+    expect(empty).toMatchObject({ undone: null });
+    expect(empty.error).toBeUndefined();
+  });
+
+  it('undo of an entry whose file changed elsewhere reports an error', async () => {
+    resetMock();
+    const id = await first();
+    await mockInvoke('set_pinned', { id, pinned: true });
+    await mockInvoke('delete_tip', { id });
+    await mockInvoke('empty_trash');
+    // The delete entry was dropped with the trash; the pin entry now points at a missing file.
+    const result = await mockInvoke('undo');
+    expect(result.undone).toBeNull();
+    expect(result.error).toMatch(/changed/);
+  });
+
+  it('settings carry window mode, the one-time notice and density', async () => {
+    resetMock();
+    const state = await mockInvoke('get_state');
+    expect(state.settings).toMatchObject({ window_mode: 'app', density: 'comfortable' });
+    await mockInvoke('save_settings', { settings: { ...state.settings, window_notice: true } });
+    const settings = await mockInvoke('dismiss_window_notice');
+    expect(settings.window_notice).toBe(false);
   });
 });

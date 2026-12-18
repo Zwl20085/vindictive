@@ -1,12 +1,15 @@
 import './styles/tokens.css';
-import './styles/chrome.css';
-import './styles/panel.css';
+import './styles/shell.css';
+import './styles/sidebar.css';
 import './styles/clawd.css';
-import './styles/board.css';
-import './styles/tile.css';
+import './styles/list.css';
+import './styles/cards.css';
+import './styles/capture-bar.css';
 import './styles/detail.css';
+import './styles/overlays.css';
 import './styles/settings.css';
 import { on } from './api';
+import { t } from './lib/i18n';
 import { App } from './ui/app';
 import { showError } from './ui/errors';
 
@@ -14,8 +17,8 @@ function boot(): void {
   const root = document.getElementById('app');
   if (!root) throw new Error('#app root element missing');
   const app = new App(root);
-  app.start().catch((error) => showError('startup', error));
-  on('open-settings', () => app.openSettings()).catch((error) => showError('event subscription', error));
+  app.start().catch((error) => showError(t('errLoad'), error));
+  on('open-settings', () => app.openSettings()).catch((error) => showError(t('errAction'), error));
 }
 
 boot();

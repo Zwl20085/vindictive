@@ -31,3 +31,9 @@ export function mount(node: Element, ...children: Child[]): void {
     if (child) node.append(child);
   }
 }
+
+/** Run `fn` after the next layout (`requestAnimationFrame` where there is one). */
+export function afterLayout(fn: () => void): void {
+  if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => fn());
+  else setTimeout(fn, 0);
+}

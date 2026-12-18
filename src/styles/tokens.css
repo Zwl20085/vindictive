@@ -161,6 +161,10 @@ p {
   display: block;
 }
 
+[hidden] {
+  display: none !important;
+}
+
 .visually-hidden {
   position: absolute;
   width: 1px;

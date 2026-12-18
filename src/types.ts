@@ -14,6 +14,13 @@ export type Urgency = 'none' | 'later' | 'soon' | 'critical' | 'overdue';
 export type Dock = 'left' | 'right' | 'free';
 export type Theme = 'dark' | 'light' | 'nerv' | 'cobalt' | 'paper';
 export type Language = 'en' | 'zh';
+/** Board column of an open task; `todo` when the key is absent. Done keeps the stored stage. */
+export type Stage = 'todo' | 'doing' | 'blocked';
+/** `app`: a normal window. `widget`: the always-on-bottom desktop board with the peek hotkey. */
+export type WindowMode = 'app' | 'widget';
+export type Density = 'comfortable' | 'compact';
+/** What an `undo` call reverted. */
+export type UndoKind = 'done' | 'reopen' | 'delete' | 'snooze' | 'edit' | 'stage' | 'pin' | 'check';
 
 export interface Paper {
   title: string;
@@ -59,6 +66,8 @@ export interface Tip {
   highlight?: string[];
   /** Pinned: on the board right after the next tip. Absent means false. */
   pinned?: boolean;
+  /** Board column, always present in JSON (`todo` when the file has no `stage`). */
+  stage: Stage;
 
   /** Markdown body. */
   body: string;
@@ -104,6 +113,12 @@ export interface Settings {
   auto_update_check: boolean;
   /** Words or phrases highlighted on every tile and body, in addition to a tip's own `highlight`. */
   highlight_words: string[];
+  /** Normal app window (default) or the desktop widget. */
+  window_mode: WindowMode;
+  /** True until the one-time "now a normal window" notice is dismissed. */
+  window_notice: boolean;
+  /** List row height: 44 px comfortable, 36 px compact. */
+  density: Density;
 }
 
 /** The fields of the in-app edit form; see `src-tauri/src/core/edit.rs`. */
@@ -159,6 +174,25 @@ export interface BoardState {
   settings: Settings;
   /** Backend local time at the moment the state was produced. */
   now: string;
+  /** The session undo stack has an entry. */
+  can_undo: boolean;
+}
+
+/** A task in `<folder>/.trash/`. */
+export interface TrashItem {
+  /** File name inside `.trash/`; the key for `restore_tip`. */
+  name: string;
+  title: string;
+  /** Naive local timestamp of the deletion. */
+  deleted_at: string;
+}
+
+export interface UndoResult {
+  state: BoardState;
+  /** What was undone; `null` when the stack was empty. */
+  undone: UndoKind | null;
+  /** Plain message when the undo was refused (the file changed since). */
+  error?: string;
 }
 
 /**
@@ -172,8 +206,20 @@ export interface Commands {
   mark_done: (args: { id: string }) => BoardState;
   reopen: (args: { id: string }) => BoardState;
   snooze: (args: { id: string; minutes: number }) => BoardState;
-  /** Delete the tip's file (OneDrive keeps it in its recycle bin for a while). */
+  /** Move the tip's file to `.trash/` (undoable). */
   delete_tip: (args: { id: string }) => BoardState;
+  /** Move an open task to a board column. */
+  set_stage: (args: { id: string; stage: Stage }) => BoardState;
+  /** Revert the newest entry of the session undo stack. */
+  undo: () => UndoResult;
+  /** Tasks in `.trash/`, newest first. */
+  list_trash: () => TrashItem[];
+  /** Move a trashed task back (a name clash gets a unique name). */
+  restore_tip: (args: { name: string }) => BoardState;
+  /** Delete everything in `.trash/`; returns how many files went. */
+  empty_trash: () => number;
+  /** The one-time window-mode notice was read. */
+  dismiss_window_notice: () => Settings;
   /** Save the in-app edit form. `base` is the `sha` the form was opened on;
    *  if the file changed since, the save fails as a conflict. */
   update_tip: (args: { id: string; base: string | null; edit: TipEdit }) => BoardState;

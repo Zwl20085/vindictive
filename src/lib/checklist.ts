@@ -12,6 +12,8 @@ interface Item {
   /** Index in the text of the mark between the brackets. */
   mark: number;
   done: boolean;
+  /** The item's text after the box. */
+  text: string;
 }
 
 function scan(body: string): Item[] {
@@ -32,7 +34,7 @@ function scan(body: string): Item[] {
       continue;
     }
     const match = ITEM_RE.exec(line);
-    if (match) found.push({ mark: start + match[0].lastIndexOf('[') + 1, done: match[1] !== ' ' });
+    if (match) found.push({ mark: start + match[0].lastIndexOf('[') + 1, done: match[1] !== ' ', text: line.slice(match[0].length).trim() });
   }
   return found;
 }
@@ -49,6 +51,30 @@ export function setChecklistItem(body: string, n: number, done: boolean): string
   if (!item) throw new Error(`item ${n} does not exist: the text has ${items.length} task-list item(s)`);
   if (item.done === done) return body;
   return body.slice(0, item.mark) + (done ? 'x' : ' ') + body.slice(item.mark + 1);
+}
+
+export interface ChecklistEntry {
+  /** 1-based, as `setChecklistItem` and `check_item` count. */
+  n: number;
+  done: boolean;
+  text: string;
+}
+
+/** The first unticked item: the task's "next step". */
+export function nextStep(body: string): ChecklistEntry | undefined {
+  const index = scan(body).findIndex((item) => !item.done);
+  const item = index >= 0 ? scan(body)[index] : undefined;
+  return item ? { n: index + 1, done: false, text: item.text } : undefined;
+}
+
+/** The first line of the notes that reads as prose (not a heading, list item, image or HTML), Markdown marks stripped. */
+export function firstLine(body: string): string {
+  for (const raw of body.split('\n')) {
+    const line = raw.trim();
+    if (!line || /^(#|[-*+]\s|\d+[.)]\s|!\[|<|```|~~~|>)/.test(line)) continue;
+    return line.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*_`]+/g, '').trim();
+  }
+  return '';
 }
 
 export interface ChecklistProgress {

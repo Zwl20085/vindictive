@@ -1,82 +1,45 @@
-import type { Dock, Language, Settings, Theme } from '../types';
+/**
+ * Settings, as a page in the main column. Every control saves itself when it
+ * changes (text fields on Enter or leaving the field); there is no Save
+ * button. Files, folders and the trash appear only here, under Data.
+ */
 import { isLanguage, LOCALES, t, tOr } from '../lib/i18n';
-import { clampColumns, MAX_COLUMNS, MIN_COLUMNS } from './board';
+import { splitPhrases } from '../lib/edit';
+import type { Density, Dock, Language, Settings, Theme, WindowMode } from '../types';
 import { el } from './dom';
-import { DISCARD_CONFIRM_MS, readHighlights } from './edit-form';
 import { errorMessage } from './errors';
+import { renderData, type DataActions } from './settings-data';
 
 export const MAX_WEATHER_LOCATION_CHARS = 80;
 export const MIN_WINDOW_OPACITY = 20;
 export const MAX_WINDOW_OPACITY = 100;
-/** Matches the Rust default in settings.rs. */
-export const DEFAULT_WINDOW_OPACITY = 50;
+export const DEFAULT_WINDOW_OPACITY = 100;
+/** Same cap as a task's own `highlight` list (`core/edit.rs`). */
+export const MAX_HIGHLIGHT_WORDS = 32;
 
-export interface SettingsActions {
+export interface SettingsActions extends DataActions {
   onSave: (settings: Settings) => Promise<void>;
-  /** Folder picker; resolves to `null` when cancelled. */
-  onPickFolder: () => Promise<string | null>;
-  onOpenFolder: () => Promise<void>;
-  onClose: () => void;
+  /** The settings as saved now (fields the page does not show are kept from here). */
+  current: () => Settings;
 }
 
-export interface SettingsOptions {
-  settings: Settings;
-  actions: SettingsActions;
+const DOCKS: readonly Dock[] = ['right', 'left', 'free'];
+const THEMES: readonly Theme[] = ['dark', 'light'];
+
+/** Older themes map onto the two designed ones. */
+export function baseTheme(theme: Theme): 'dark' | 'light' {
+  return theme === 'light' || theme === 'paper' ? 'light' : 'dark';
 }
 
-const DOCKS: Dock[] = ['right', 'left', 'free'];
-const THEMES: Theme[] = ['dark', 'light', 'nerv', 'cobalt', 'paper'];
+const MODIFIER_ALIASES = new Map<string, string>(
+  Object.entries({ ctrl: 'ctrl', control: 'ctrl', shift: 'shift', alt: 'alt', option: 'alt', super: 'super', meta: 'super', win: 'super', cmd: 'super', command: 'super', cmdorctrl: 'cmdorctrl', commandorcontrol: 'cmdorctrl' }),
+);
 
-function field(label: string, name: string, input: HTMLElement): HTMLElement {
-  const id = `set-${name}`;
-  input.setAttribute('id', id);
-  return el('label', { className: 'set-field', for: id }, el('span', { className: 'set-label', text: label }), input);
-}
-
-function text(name: keyof Settings, value: string, type = 'text', extra: Record<string, string> = {}): HTMLInputElement {
-  return el('input', { type, name, value, autocomplete: 'off', spellcheck: 'false', ...extra });
-}
-
-/** Select whose option labels are translated through the string table (raw value if untranslated). */
-function select(name: keyof Settings, value: string, options: readonly string[]): HTMLSelectElement {
-  const sel = el('select', { name });
-  for (const o of options) sel.append(el('option', { value: o, selected: o === value, text: tOr(o) }));
-  return sel;
-}
-
-function check(name: keyof Settings, value: boolean, label: string): HTMLElement {
-  const input = el('input', { type: 'checkbox', name, checked: value });
-  return el('label', { className: 'set-check' }, input, label);
-}
-
-/** Spellings of one modifier, folded to a single name. */
-const MODIFIER_ALIASES = new Map<string, string>(Object.entries({
-  ctrl: 'ctrl',
-  control: 'ctrl',
-  shift: 'shift',
-  alt: 'alt',
-  option: 'alt',
-  super: 'super',
-  meta: 'super',
-  win: 'super',
-  cmd: 'super',
-  command: 'super',
-  cmdorctrl: 'cmdorctrl',
-  commandorcontrol: 'cmdorctrl',
-}));
-
-/**
- * Canonical form of a shortcut: lower case, modifiers deduplicated and sorted,
- * key last. `Ctrl+Shift+K`, ` shift + ctrl+k ` and `Control+Shift+K` agree.
- */
+/** Canonical form of a shortcut: lower case, modifiers deduplicated and sorted, key last. */
 export function normaliseShortcut(shortcut: string): string {
-  const tokens = shortcut
-    .split('+')
-    .map((part) => part.trim().toLowerCase())
-    .filter(Boolean);
   const modifiers = new Set<string>();
   const keys: string[] = [];
-  for (const token of tokens) {
+  for (const token of shortcut.split('+').map((p) => p.trim().toLowerCase()).filter(Boolean)) {
     const modifier = MODIFIER_ALIASES.get(token);
     if (modifier) modifiers.add(modifier);
     else keys.push(token);
@@ -84,20 +47,12 @@ export function normaliseShortcut(shortcut: string): string {
   return [...[...modifiers].sort(), ...keys].join('+');
 }
 
-/** Whether two shortcut strings name the same key combination. */
 export function sameShortcut(a: string, b: string): boolean {
   return normaliseShortcut(a) === normaliseShortcut(b);
 }
 
-/** Same cap as a tip's own `highlight` list (`core/edit.rs`). */
-export const MAX_HIGHLIGHT_WORDS = 32;
-
-/**
- * Comma-separated highlight words (a word may contain spaces), trimmed and
- * deduplicated ignoring case, by the same rules as a tip's `highlight`.
- */
 export function parseHighlightWords(text: string): string[] {
-  const words = readHighlights(text);
+  const words = splitPhrases(text).filter((w) => w.length >= 2);
   if (words.length > MAX_HIGHLIGHT_WORDS) throw new Error(`${t('highlightWords')}: ≤ ${MAX_HIGHLIGHT_WORDS}`);
   return words;
 }
@@ -107,14 +62,14 @@ export function readSettings(form: HTMLFormElement, base: Settings): Settings {
   const data = new FormData(form);
   const str = (k: keyof Settings): string => String(data.get(k) ?? '').trim();
   const bool = (k: keyof Settings): boolean => data.get(k) !== null;
-  const dock = str('dock') as Dock;
   const theme = str('theme') as Theme;
   const language = str('language');
-  const folder = str('folder');
-  if (!folder) throw new Error(t('folderRequired'));
-  if (!DOCKS.includes(dock)) throw new Error(`${t('invalidDock')}: ${dock}`);
+  const dock = (str('dock') || base.dock) as Dock;
   if (!THEMES.includes(theme)) throw new Error(`${t('invalidTheme')}: ${theme}`);
   if (!isLanguage(language)) throw new Error(`${t('invalidLanguage')}: ${language}`);
+  if (!DOCKS.includes(dock)) throw new Error(`${t('invalidDock')}: ${dock}`);
+  const folder = str('folder');
+  if (!folder) throw new Error(t('folderRequired'));
   const hotkey = str('hotkey');
   if (!hotkey) throw new Error(t('hotkeyRequired'));
   const boardHotkey = str('board_hotkey');
@@ -122,183 +77,114 @@ export function readSettings(form: HTMLFormElement, base: Settings): Settings {
   const alwaysOnTop = bool('always_on_top');
   const alwaysOnBottom = bool('always_on_bottom');
   if (alwaysOnTop && alwaysOnBottom) throw new Error(t('layerConflict'));
+  const opacity = Math.round(Number(str('window_opacity')) || DEFAULT_WINDOW_OPACITY);
   return {
     ...base,
-    folder,
-    hotkey,
-    board_hotkey: boardHotkey,
-    auto_update_check: bool('auto_update_check'),
-    dock,
     theme,
     language: language as Language,
-    columns: clampColumns(Number(str('columns'))),
-    weather_location: str('weather_location').slice(0, MAX_WEATHER_LOCATION_CHARS),
-    editor_command: str('editor_command'),
-    fit_height: bool('fit_height'),
-    window_opacity: Math.min(MAX_WINDOW_OPACITY, Math.max(MIN_WINDOW_OPACITY, Math.round(Number(str('window_opacity')) || DEFAULT_WINDOW_OPACITY))),
-    show_panel: bool('show_panel'),
+    density: (str('density') === 'compact' ? 'compact' : 'comfortable') as Density,
+    window_mode: (str('window_mode') === 'widget' ? 'widget' : 'app') as WindowMode,
+    dock,
     always_on_top: alwaysOnTop,
     always_on_bottom: alwaysOnBottom,
+    board_hotkey: boardHotkey,
+    window_opacity: Math.min(MAX_WINDOW_OPACITY, Math.max(MIN_WINDOW_OPACITY, opacity)),
+    hotkey,
+    highlight_words: parseHighlightWords(String(data.get('highlight_words') ?? '')),
+    weather_location: str('weather_location').slice(0, MAX_WEATHER_LOCATION_CHARS),
+    show_panel: bool('show_panel'),
     autostart: bool('autostart'),
     notify_new_tips: bool('notify_new_tips'),
-    highlight_words: parseHighlightWords(String(data.get('highlight_words') ?? '')),
+    auto_update_check: bool('auto_update_check'),
+    folder,
+    editor_command: str('editor_command'),
   };
 }
 
-/** The tips folder: a path field plus Browse and Open buttons. */
-function folderSection(value: string, actions: SettingsActions, status: HTMLElement): HTMLElement {
-  const input = text('folder', value, 'text', { placeholder: 'C:\\Users\\you\\OneDrive\\Vindictive' });
-  const browse = el('button', { type: 'button', className: 'action', text: `${t('browse')}…` });
-  const open = el('button', { type: 'button', className: 'action', text: t('openFolder') });
-  const report = (error: unknown): void => {
-    status.textContent = errorMessage(error);
-    status.dataset.state = 'error';
-  };
-  browse.addEventListener('click', () => {
-    actions
-      .onPickFolder()
-      .then((picked) => {
-        if (picked) input.value = picked;
-      })
-      .catch(report);
-  });
-  open.addEventListener('click', () => void actions.onOpenFolder().catch(report));
-  return el(
+let fieldIds = 0;
+
+/** One settings row: label and hint on the left, the control on the right. */
+export function row(label: string, control: HTMLElement, hint?: string): HTMLElement {
+  const id = control.id || `set-${++fieldIds}`;
+  if (control instanceof HTMLInputElement || control instanceof HTMLSelectElement) control.id = id;
+  return el('div', { className: 'set-row' }, el('div', { className: 'set-text' }, el('label', { className: 'set-label', for: id, text: label }), hint ? el('span', { className: 'set-hint', text: hint }) : null), el('div', { className: 'set-control' }, control));
+}
+
+export function textInput(name: keyof Settings, value: string, extra: Record<string, string> = {}): HTMLInputElement {
+  return el('input', { type: 'text', className: 'field', name, value, autocomplete: 'off', spellcheck: 'false', ...extra });
+}
+
+function toggle(name: keyof Settings, value: boolean, label: string): HTMLElement {
+  const input = el('input', { type: 'checkbox', className: 'switch', name, checked: value, role: 'switch' });
+  return row(label, input);
+}
+
+/** Segmented radio buttons, e.g. Dark | Light. */
+function segmented(name: keyof Settings, value: string, options: readonly string[], label: string): HTMLElement {
+  const group = el('div', { className: 'segmented', role: 'radiogroup', 'aria-label': label });
+  for (const option of options) {
+    const input = el('input', { type: 'radio', name, value: option, checked: option === value, className: 'visually-hidden' });
+    group.append(el('label', { className: 'segment' }, input, el('span', { text: tOr(option) })));
+  }
+  return el('div', { className: 'set-row' }, el('div', { className: 'set-text' }, el('span', { className: 'set-label', text: label })), el('div', { className: 'set-control' }, group));
+}
+
+function section(title: string, ...rows: (HTMLElement | null)[]): HTMLElement {
+  return el('section', { className: 'set-section' }, el('h2', { className: 'eyebrow set-section-title', text: title }), el('div', { className: 'set-card' }, ...rows));
+}
+
+function windowSection(s: Settings): HTMLElement {
+  const mode = (value: WindowMode, title: string, hint: string): HTMLElement =>
+    el('label', { className: 'mode-card' }, el('input', { type: 'radio', name: 'window_mode', value, checked: s.window_mode === value }), el('span', { className: 'mode-text' }, el('strong', { text: title }), el('span', { className: 'set-hint', text: hint })));
+  const dock = el('select', { className: 'field', name: 'dock' }, ...DOCKS.map((d) => el('option', { value: d, selected: d === s.dock, text: tOr(d) })));
+  const widget = el(
     'div',
-    { className: 'set-folder' },
-    el('p', { className: 'set-hint', text: t('folderHint') }),
-    field(t('tipsFolder'), 'folder', input),
-    el('div', { className: 'set-row' }, browse, open),
+    { className: 'widget-only' },
+    row(t('dock'), dock),
+    toggle('always_on_top', s.always_on_top, t('alwaysOnTop')),
+    toggle('always_on_bottom', s.always_on_bottom, t('alwaysOnBottom')),
+    row(t('peekHotkey'), textInput('board_hotkey', s.board_hotkey, { placeholder: 'Ctrl+Alt+Shift+Space' })),
+    row(t('windowOpacity'), el('input', { type: 'number', className: 'field num', name: 'window_opacity', value: String(s.window_opacity), min: String(MIN_WINDOW_OPACITY), max: String(MAX_WINDOW_OPACITY), step: '5' })),
   );
+  widget.hidden = s.window_mode !== 'widget';
+  return section(t('secWindow'), el('div', { className: 'mode-cards', role: 'radiogroup', 'aria-label': t('windowMode') }, mode('app', t('windowApp'), t('windowAppHint')), mode('widget', t('windowWidget'), t('windowWidgetHint'))), widget);
 }
 
-/** Ticking either checkbox clears the other, so the pair can never both be on. */
-function exclusiveChecks(form: HTMLFormElement, a: keyof Settings, b: keyof Settings): void {
-  const box = (name: string): HTMLInputElement | null => form.querySelector<HTMLInputElement>(`input[name="${name}"]`);
-  const first = box(a);
-  const second = box(b);
-  if (!first || !second) return;
-  const link = (self: HTMLInputElement, other: HTMLInputElement): void =>
-    self.addEventListener('change', () => {
-      if (self.checked) other.checked = false;
-    });
-  link(first, second);
-  link(second, first);
-}
-
-function group(title: string, ...children: (HTMLElement | null)[]): HTMLElement {
-  return el('fieldset', { className: 'set-group' }, el('legend', { className: 'set-group-title', text: title }), ...children);
-}
-
-/** Settings overlay for the main window. */
-export function renderSettings(options: SettingsOptions): HTMLElement {
-  const { settings: s, actions } = options;
+/** The settings page content. */
+export function renderSettings(s: Settings, actions: SettingsActions): HTMLFormElement {
   const status = el('p', { className: 'set-status', role: 'status' });
+  const language = el('select', { className: 'field', name: 'language' }, ...LOCALES.map((l) => el('option', { value: l, selected: l === s.language, text: tOr(l) })));
   const form = el(
     'form',
     { className: 'settings', 'aria-label': t('settings') },
-    el('h1', { className: 'set-title', text: t('settings') }),
-    group(t('tipsFolder'), folderSection(s.folder, actions, status)),
-    group(
-      t('theme'),
-      field(t('language'), 'language', select('language', s.language, LOCALES)),
-      field(t('theme'), 'theme', select('theme', s.theme, THEMES)),
-      field(`${t('columns')} (${MIN_COLUMNS}-${MAX_COLUMNS})`, 'columns', text('columns', String(s.columns), 'number')),
-      field(t('weatherLocation'), 'weather_location', text('weather_location', s.weather_location, 'text', { placeholder: 'Tokyo', maxlength: String(MAX_WEATHER_LOCATION_CHARS) })),
-      field(t('windowOpacity'), 'window_opacity', text('window_opacity', String(s.window_opacity), 'number', { min: String(MIN_WINDOW_OPACITY), max: String(MAX_WINDOW_OPACITY), step: '5' })),
-      field(t('highlightWords'), 'highlight_words', text('highlight_words', (s.highlight_words ?? []).join(', '), 'text', { placeholder: 'Reviewer 2, ORCID', 'aria-describedby': 'set-highlight-hint' })),
-      el('p', { className: 'set-hint', id: 'set-highlight-hint', text: t('highlightWordsHint') }),
-      check('show_panel', s.show_panel, t('showPanel')),
-      check('fit_height', s.fit_height, t('fitHeight')),
-    ),
-    group(
-      t('dock'),
-      field(t('hotkey'), 'hotkey', text('hotkey', s.hotkey)),
-      field(t('boardHotkey'), 'board_hotkey', text('board_hotkey', s.board_hotkey, 'text', { placeholder: 'Ctrl+Alt+Shift+Space' })),
-      field(t('editorCommand'), 'editor_command', text('editor_command', s.editor_command, 'text', { placeholder: 'code' })),
-      field(t('dock'), 'dock', select('dock', s.dock, DOCKS)),
-      check('always_on_top', s.always_on_top, t('alwaysOnTop')),
-      check('always_on_bottom', s.always_on_bottom, t('alwaysOnBottom')),
-      check('autostart', s.autostart, t('autostart')),
-      check('notify_new_tips', s.notify_new_tips, t('notifyNew')),
-      check('auto_update_check', s.auto_update_check, t('autoUpdateCheck')),
-    ),
+    section(t('secAppearance'), segmented('theme', baseTheme(s.theme), THEMES, t('theme')), segmented('density', s.density, ['comfortable', 'compact'], t('density')), row(t('language'), language)),
+    windowSection(s),
+    section(t('secCapture'), row(t('hotkey'), textInput('hotkey', s.hotkey)), row(t('highlightWords'), textInput('highlight_words', s.highlight_words.join(', '), { placeholder: 'Reviewer 2, ORCID' }), t('highlightWordsHint'))),
+    section(t('secClock'), toggle('show_panel', s.show_panel, t('showPanel')), row(t('weatherLocation'), textInput('weather_location', s.weather_location, { placeholder: 'Tokyo', maxlength: String(MAX_WEATHER_LOCATION_CHARS) }))),
+    section(t('secStartup'), toggle('autostart', s.autostart, t('autostart')), toggle('notify_new_tips', s.notify_new_tips, t('notifyNew')), toggle('auto_update_check', s.auto_update_check, t('autoUpdateCheck'))),
+    section(t('secData'), ...renderData(s, actions)),
     status,
-    el(
-      'div',
-      { className: 'set-row set-actions' },
-      el('button', { type: 'submit', className: 'action action-primary', text: t('save') }),
-      el('button', { type: 'button', className: 'action action-back', text: t('back'), 'data-role': 'back' }),
-    ),
   );
-  form.addEventListener('submit', (event) => {
-    event.preventDefault();
+  const report = (text: string, state: 'ok' | 'error'): void => {
+    status.textContent = text;
+    status.dataset.state = state;
+  };
+  form.addEventListener('submit', (e) => e.preventDefault());
+  form.addEventListener('change', (event) => {
+    const target = event.target as HTMLInputElement;
+    if (target.name === 'window_mode') form.querySelector<HTMLElement>('.widget-only')?.toggleAttribute('hidden', target.value !== 'widget');
+    // The two layers exclude each other: ticking one clears the other.
+    const other = target.name === 'always_on_top' ? 'always_on_bottom' : target.name === 'always_on_bottom' ? 'always_on_top' : '';
+    const partner = other && target.checked ? form.querySelector<HTMLInputElement>(`[name="${other}"]`) : null;
+    if (partner) partner.checked = false;
     void (async () => {
       try {
-        await actions.onSave(readSettings(form, s));
-        status.textContent = t('saved');
-        status.dataset.state = 'ok';
+        await actions.onSave(readSettings(form, actions.current()));
+        report(t('saved'), 'ok');
       } catch (error) {
-        status.textContent = errorMessage(error);
-        status.dataset.state = 'error';
+        report(errorMessage(error), 'error');
       }
     })();
   });
-  form.querySelector<HTMLButtonElement>('[data-role="back"]')?.addEventListener('click', actions.onClose);
-  exclusiveChecks(form, 'always_on_top', 'always_on_bottom');
   return form;
-}
-
-/** The form's values in a comparable form. */
-function snapshot(form: HTMLFormElement): string {
-  return JSON.stringify(Array.from(new FormData(form).entries(), ([k, v]) => [k, String(v)]));
-}
-
-const NO_ACTIONS: SettingsActions = {
-  onSave: async () => undefined,
-  onPickFolder: async () => null,
-  onOpenFolder: async () => undefined,
-  onClose: () => undefined,
-};
-
-/**
- * The form differs from `settings`: its current values are compared with
- * those of a fresh form for `settings`, so both sides go through the same
- * rendering and nothing reads as changed merely by normalisation.
- */
-export function isSettingsDirty(form: HTMLFormElement, settings: Settings): boolean {
-  return snapshot(form) !== snapshot(renderSettings({ settings, actions: NO_ACTIONS }) as HTMLFormElement);
-}
-
-/** Per form: until when a second Esc discards, and the timer that disarms. */
-const armed = new WeakMap<HTMLFormElement, { until: number; timer: ReturnType<typeof setTimeout> }>();
-
-/**
- * Esc in Settings, like the edit form: true (leave) at once when nothing
- * changed, or on a second Esc within `DISCARD_CONFIRM_MS`; otherwise false,
- * with a hint in the status line.
- */
-export function settingsEscape(form: HTMLFormElement, settings: Settings): boolean {
-  const status = form.querySelector<HTMLElement>('.set-status');
-  const disarm = (): void => {
-    const arm = armed.get(form);
-    if (arm) clearTimeout(arm.timer);
-    armed.delete(form);
-    if (status?.dataset.state === 'confirm') {
-      status.textContent = '';
-      status.dataset.state = '';
-    }
-  };
-  const arm = armed.get(form);
-  if (!isSettingsDirty(form, settings) || (arm && Date.now() < arm.until)) {
-    disarm();
-    return true;
-  }
-  if (arm) clearTimeout(arm.timer);
-  armed.set(form, { until: Date.now() + DISCARD_CONFIRM_MS, timer: setTimeout(disarm, DISCARD_CONFIRM_MS) });
-  if (status) {
-    status.textContent = t('discardHint');
-    status.dataset.state = 'confirm';
-  }
-  return false;
 }

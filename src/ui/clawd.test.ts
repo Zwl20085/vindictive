@@ -13,7 +13,7 @@ const at = (hour: number): Date => new Date(2026, 9, 2, hour, 30);
 const noon = at(12);
 
 function tip(id: string, patch: Partial<Tip> = {}): Tip {
-  return { id, path: `${id}.md`, title: id, kind: 'task', priority: 'normal', status: 'open', body: '', remind_at: [], ...patch };
+  return { id, path: `${id}.md`, title: id, kind: 'task', priority: 'normal', status: 'open', stage: 'todo', body: '', remind_at: [], ...patch };
 }
 const overdue = (id: string): Tip => tip(id, { due_at: toNaive(new Date(noon.getTime() - HOUR_MS)) });
 

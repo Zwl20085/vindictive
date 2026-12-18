@@ -39,7 +39,7 @@ describe('capture hint', () => {
       return undefined;
     });
     const { input, hint } = setup();
-    expect(input.getAttribute('aria-label')).toBe('New tip');
+    expect(input.getAttribute('aria-label')).toBe('New task');
     input.value = 'first';
     enter(input);
     await vi.waitFor(() => expect(hint.dataset.state).toBe('error'));
@@ -47,7 +47,7 @@ describe('capture hint', () => {
     input.value = 'second';
     enter(input);
     await vi.waitFor(() => expect(call).toHaveBeenCalledTimes(3)); // get_state + two creates
-    expect(hint.textContent).toBe('create_tip: disk full');
+    expect(hint.textContent).toBe('disk full');
     // The first message's timer would fire here; it must not wipe the second.
     vi.advanceTimersByTime(1500);
     expect(hint.dataset.state).toBe('error');

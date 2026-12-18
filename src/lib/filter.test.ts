@@ -3,7 +3,7 @@ import type { Tip } from '../types';
 import { filterChips, isFiltering, matchesFilter, NO_FILTER } from './filter';
 
 function tip(over: Partial<Tip>): Tip {
-  return { id: 'x', path: 'x.md', title: 'Title', kind: 'task', priority: 'normal', status: 'open', body: '', remind_at: [], ...over };
+  return { id: 'x', path: 'x.md', title: 'Title', kind: 'task', priority: 'normal', status: 'open', stage: 'todo', body: '', remind_at: [], ...over };
 }
 
 describe('board filter', () => {

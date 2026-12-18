@@ -1,0 +1,121 @@
+/* The capture bar under the list, with live chips. */
+.capture[hidden] {
+  display: none;
+}
+
+.capture-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-2) var(--sp-3);
+  padding: var(--sp-2) var(--sp-2) var(--sp-2) var(--sp-4);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-row);
+  background: var(--surface);
+  transition: border-color var(--dur-fast) var(--ease);
+}
+
+.capture-bar:focus-within {
+  border-color: var(--accent);
+}
+
+.capture-plus {
+  display: inline-flex;
+  color: var(--text-faint);
+}
+
+.capture-input {
+  flex: 1 1 200px;
+  min-width: 0;
+  height: 36px;
+  border: 0;
+  background: transparent;
+  font-size: var(--fs-15);
+  outline: none;
+}
+
+.capture-input::placeholder {
+  color: var(--text-faint);
+}
+
+.capture-chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--sp-1);
+}
+
+.capture-chips:empty {
+  display: none;
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  height: var(--hit);
+  padding: 0 2px 0 var(--sp-2);
+  border-radius: var(--r-control);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: var(--fs-13);
+  white-space: nowrap;
+}
+
+.chip[data-priority='high'] {
+  color: var(--warning);
+}
+
+.chip-default {
+  background: transparent;
+  border: 1px dashed var(--border-strong);
+}
+
+.chip-remove {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--r-control);
+  background: transparent;
+  color: inherit;
+  cursor: pointer;
+  opacity: 0.7;
+}
+
+.chip-remove:hover {
+  opacity: 1;
+  background: var(--surface-raised);
+}
+
+.chip-remove .icon {
+  width: 12px;
+  height: 12px;
+}
+
+.capture-add {
+  height: 36px;
+}
+
+.capture-hint {
+  margin-top: var(--sp-2);
+  color: var(--text-faint);
+  font-size: var(--fs-12);
+  text-align: center;
+}
+
+@media (max-width: 599.98px) {
+  .capture-hint {
+    display: none;
+  }
+
+  .capture-bar {
+    padding-left: var(--sp-3);
+  }
+
+  .capture-plus {
+    display: none;
+  }
+}

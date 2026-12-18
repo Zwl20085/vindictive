@@ -7,7 +7,7 @@ const now = new Date(2026, 9, 2, 14, 0, 0);
 const at = (ms: number): string => toNaive(new Date(now.getTime() + ms));
 
 function tip(id: string, patch: Partial<Tip> = {}): Tip {
-  return { id, path: `${id}.md`, title: id, kind: 'task', priority: 'normal', status: 'open', body: '', remind_at: [], ...patch };
+  return { id, path: `${id}.md`, title: id, kind: 'task', priority: 'normal', status: 'open', stage: 'todo', body: '', remind_at: [], ...patch };
 }
 
 const overdue = (id: string): Tip => tip(id, { due_at: at(-HOUR_MS) });

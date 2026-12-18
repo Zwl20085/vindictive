@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { checklistItems, checklistProgress, setChecklistItem } from './checklist';
+import { checklistItems, checklistProgress, firstLine, nextStep, setChecklistItem } from './checklist';
 
 // Same text as the Rust test in core/checklist.rs: both must agree.
 const BODY =
@@ -24,5 +24,17 @@ describe('checklist', () => {
     }
     expect(setChecklistItem(BODY, 3, true)).toBe(BODY);
     expect(() => setChecklistItem(BODY, 8, true)).toThrow('7 task-list');
+  });
+});
+
+describe('next step and first line', () => {
+  it('finds the first unticked item, 1-based', () => {
+    expect(nextStep('- [x] one\n- [ ] two **bold**\n- [ ] three')).toEqual({ n: 2, done: false, text: 'two **bold**' });
+    expect(nextStep('- [x] one')).toBeUndefined();
+    expect(nextStep('no list')).toBeUndefined();
+  });
+  it('reads the first prose line of the notes', () => {
+    expect(firstLine('## Heading\n\n- [ ] item\nSubmit through the **EDAS** [portal](https://x).\nmore')).toBe('Submit through the EDAS portal.');
+    expect(firstLine('- [ ] only items')).toBe('');
   });
 });
