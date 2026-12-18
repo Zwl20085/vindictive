@@ -36,6 +36,7 @@ pub async fn trash_tip(app: &AppHandle, state: &AppState, id: &str) -> Result<St
     log::info!("vindictive: delete {id}");
     let path = tip.path.clone();
     let at = now();
+    let base = stamp.clone();
     let trashed = blocking("delete", move || {
         store.trash(&path, &stamp, at).map_err(|e| e.to_string())
     })
@@ -48,6 +49,8 @@ pub async fn trash_tip(app: &AppHandle, state: &AppState, id: &str) -> Result<St
                     kind: UndoKind::Delete,
                     action: UndoAction::Restore {
                         trash_name: name.clone(),
+                        path: tip.path.clone(),
+                        base,
                     },
                 })
             });
@@ -63,12 +66,13 @@ pub async fn trash_tip(app: &AppHandle, state: &AppState, id: &str) -> Result<St
 }
 
 /// Bring `name` back from the trash and put it on the board at once.
-/// Returns the id it has now (its original one unless that name was taken).
+/// Returns the path it has now (its original one unless that name was
+/// taken) and its stamp when it was read back as a tip.
 pub async fn restore_from_trash(
     app: &AppHandle,
     state: &AppState,
     name: &str,
-) -> Result<String, String> {
+) -> Result<(String, Option<String>), String> {
     let store = state.store()?;
     log::info!("vindictive: restore {name}");
     let name = name.to_string();
@@ -79,6 +83,7 @@ pub async fn restore_from_trash(
     })
     .await?;
     let (rel, tip) = restored;
+    let stamp = tip.as_ref().and_then(|t| t.sha.clone());
     match tip {
         Some(tip) => {
             state.update_board(|board| board.upsert(tip));
@@ -89,7 +94,7 @@ pub async fn restore_from_trash(
             let _ = state.sync(app).await;
         }
     }
-    Ok(crate::core::tip::id_from_path(&rel))
+    Ok((rel, stamp))
 }
 
 fn read_tip(store: &FolderStore, rel: &str) -> Option<Tip> {

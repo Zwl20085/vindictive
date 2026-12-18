@@ -101,6 +101,7 @@ describe('IPC contract: the browser mock returns the same shapes', () => {
       expectDeclared(tip, TIP_REQUIRED, TIP_OPTIONAL);
       expectSameTypes(tip, rustTips[0] as Tip);
       expect(tip.due_at === undefined || NAIVE.test(tip.due_at)).toBe(true);
+      expect(tip.done_at === undefined || FRONT_TIME.test(tip.done_at)).toBe(true);
     }
   });
 
@@ -131,6 +132,17 @@ describe('IPC contract: the browser mock returns the same shapes', () => {
     expect((await mockInvoke('set_stage', { id: tip.id, stage: 'todo' })).can_undo).toBe(false);
     expect((await mockInvoke('set_pinned', { id: tip.id, pinned: false })).can_undo).toBe(false);
     expect((await mockInvoke('set_stage', { id: tip.id, stage: 'doing' })).can_undo).toBe(true);
+  });
+
+  it('two changes to one task undo in order, as the backend does after retargeting the stamp', async () => {
+    const tip = (await mockInvoke('get_state')).tips.find((x) => x.stage === 'todo' && !x.pinned) as Tip;
+    await mockInvoke('set_pinned', { id: tip.id, pinned: true });
+    await mockInvoke('set_stage', { id: tip.id, stage: 'blocked' });
+    expect((await mockInvoke('undo')).undone).toBe('stage');
+    const second = await mockInvoke('undo');
+    expect(second.undone).toBe('pin');
+    const back = second.state.tips.find((x) => x.id === tip.id) as Tip;
+    expect([back.stage, back.pinned ?? false]).toEqual(['todo', false]);
   });
 
   it('create_tip pushes no undo entry on either side', async () => {

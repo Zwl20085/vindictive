@@ -178,12 +178,25 @@ function undo(): { state: BoardState; undone: UndoKind | null; error?: string } 
   if (entry.kind === 'delete') {
     if (!store.trash.some((t) => t.name === entry.trashName)) return { state: update({ undo: rest }), undone: null, error: CHANGED_SINCE };
     const tips = restoreTrashed(entry.trashName ?? '');
-    return { state: update({ tips, undo: rest }), undone: 'delete' };
+    const back = tips.find((t) => t.id === entry.id);
+    return { state: update({ tips, undo: retarget(rest, entry, back?.sha) }), undone: 'delete' };
   }
   const current = store.tips.find((t) => t.id === entry.id);
   if (!current || current.sha !== entry.written) return { state: update({ undo: rest }), undone: null, error: CHANGED_SINCE };
   const restored = { ...entry.before, sha: `mock-${++stamps}` };
-  return { state: update({ tips: store.tips.map((t) => (t.id === entry.id ? restored : t)), undo: rest }), undone: entry.kind };
+  return { state: update({ tips: store.tips.map((t) => (t.id === entry.id ? restored : t)), undo: retarget(rest, entry, restored.sha) }), undone: entry.kind };
+}
+
+/**
+ * As `UndoStack::retarget`: the task is back at the version `undone` was made
+ * over, under a fresh stamp, so the next older entry for it that expected the
+ * old stamp expects the new one.
+ */
+function retarget(rest: readonly UndoEntry[], undone: UndoEntry, now: string | undefined): UndoEntry[] {
+  const at = rest.map((e) => e.id).lastIndexOf(undone.id);
+  const older = rest[at];
+  if (!now || !older || older.kind === 'delete' || older.written !== undone.before.sha) return [...rest];
+  return rest.map((e, i) => (i === at ? { ...e, written: now } : e));
 }
 
 function mockWeather(location: string): Weather {

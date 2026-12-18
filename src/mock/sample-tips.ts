@@ -5,7 +5,7 @@
  * `?empty=1` on the dev URL starts with none (first-run and empty states).
  */
 import type { Settings, Tip } from '../types';
-import { toNaive } from '../lib/time';
+import { toFrontmatterTime } from '../lib/time';
 
 /** `?lang=zh&theme=light&density=compact&notice=1&empty=1` pick the mock's settings, for screenshots. */
 const query = typeof location !== 'undefined' ? new URLSearchParams(location.search) : new URLSearchParams();
@@ -44,7 +44,7 @@ function due(now: Date, offset: number, time?: string): Pick<Tip, 'due' | 'due_a
 }
 
 function doneAt(now: Date, daysAgo: number, hour: number): string {
-  return toNaive(new Date(now.getFullYear(), now.getMonth(), now.getDate() - daysAgo, hour, 15));
+  return toFrontmatterTime(new Date(now.getFullYear(), now.getMonth(), now.getDate() - daysAgo, hour, 15));
 }
 
 function task(id: string, title: string, rest: Partial<Tip> = {}): Tip {

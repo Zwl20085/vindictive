@@ -850,6 +850,8 @@ title: Fixed now
                 kind: UndoKind::Delete,
                 action: UndoAction::Restore {
                     trash_name: "a.md".into(),
+                    path: "a.md".into(),
+                    base: "1-1".into(),
                 },
             })
         });

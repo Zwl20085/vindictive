@@ -7,6 +7,12 @@
 //! has that stamp; if anything changed it since (an editor, the CLI,
 //! another PC through OneDrive), undo refuses and leaves the file alone.
 //! Undoing a delete restores the file from the trash.
+//!
+//! Each entry also keeps the stamp its change was made over (`base`). When an
+//! undo puts a file back to that version it gets a fresh stamp, so the next
+//! older entry for the same file, which expects `base`, is pointed at the
+//! fresh stamp (`UndoStack::retarget`). Without that, walking back two
+//! changes to one task would always be refused as "changed since".
 
 use serde::Serialize;
 
@@ -34,13 +40,19 @@ pub enum UndoKind {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum UndoAction {
     /// Write `before` back over `path` if the file still has stamp `written`.
+    /// `base` is the stamp the file had before the change.
     Rewrite {
         path: String,
         before: String,
+        base: String,
         written: String,
     },
-    /// Bring `trash_name` back from the trash.
-    Restore { trash_name: String },
+    /// Bring `trash_name` back from the trash; it was `path` with stamp `base`.
+    Restore {
+        trash_name: String,
+        path: String,
+        base: String,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -79,6 +91,26 @@ impl UndoStack {
     pub fn clear(&mut self) {
         self.entries.clear();
     }
+
+    /// An undo just put `path` back to the version that had stamp `was`,
+    /// now under stamp `now`. If the newest remaining entry for `path`
+    /// expects `was`, it expects `now` from here on; an entry expecting
+    /// anything else (the file was changed elsewhere in between) is left to
+    /// refuse as before.
+    pub fn retarget(&mut self, path: &str, was: &str, now: &str) {
+        let newest = self.entries.iter_mut().rev().find(|e| match &e.action {
+            UndoAction::Rewrite { path: p, .. } | UndoAction::Restore { path: p, .. } => p == path,
+        });
+        if let Some(UndoEntry {
+            action: UndoAction::Rewrite { written, .. },
+            ..
+        }) = newest
+        {
+            if written == was {
+                *written = now.to_string();
+            }
+        }
+    }
 }
 
 /// Reply of the `undo` command. `undone` is null when there was nothing to
@@ -109,6 +141,7 @@ pub fn write_recorded(
         action: UndoAction::Rewrite {
             path: tip.path.clone(),
             before,
+            base: base.to_string(),
             written: written.clone(),
         },
     };
@@ -163,6 +196,7 @@ mod tests {
                 path,
                 before,
                 written,
+                ..
             } => rewrite_back(store, path, before, written),
             UndoAction::Restore { .. } => panic!("not a rewrite"),
         }
@@ -234,6 +268,150 @@ mod tests {
         assert!(!dir.path().join("gm.md").exists());
     }
 
+    /// One `undo` as the command runs it: take the newest entry back, then
+    /// point the next older entry for that file at the fresh stamp.
+    fn undo_step(store: &FolderStore, stack: &mut UndoStack) -> Result<(), String> {
+        let entry = stack.pop().expect("an entry");
+        let (path, base, stamp) = match entry.action {
+            UndoAction::Rewrite {
+                path,
+                before,
+                base,
+                written,
+            } => {
+                let tip = rewrite_back(store, &path, &before, &written)?.unwrap();
+                (path, base, tip.sha.unwrap())
+            }
+            UndoAction::Restore {
+                trash_name,
+                path,
+                base,
+            } => {
+                let rel = store.restore(&trash_name).map_err(|e| e.to_string())?;
+                assert_eq!(rel, path);
+                (path, base, store.read_text(&rel).unwrap().1)
+            }
+        };
+        stack.retarget(&path, &base, &stamp);
+        Ok(())
+    }
+
+    /// Record a change to `rel` (its frontmatter text replaced by `text`).
+    fn change(store: &FolderStore, stack: &mut UndoStack, rel: &str, text: &str) {
+        let tip = loaded(store, rel);
+        let (_, entry) = write_recorded(store, &tip, text, UndoKind::Edit).unwrap();
+        stack.push(entry.unwrap());
+    }
+
+    #[test]
+    fn two_changes_to_one_task_walk_back_in_order() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = FolderStore::open(dir.path()).unwrap();
+        std::fs::write(dir.path().join("gm.md"), RECURRING).unwrap();
+        let mut stack = UndoStack::default();
+        change(
+            &store,
+            &mut stack,
+            "gm.md",
+            "---\ntitle: Pinned\npinned: true\n---\n",
+        );
+        change(
+            &store,
+            &mut stack,
+            "gm.md",
+            "---\ntitle: Pinned and staged\npinned: true\nstage: doing\n---\n",
+        );
+        undo_step(&store, &mut stack).unwrap();
+        assert!(std::fs::read_to_string(dir.path().join("gm.md"))
+            .unwrap()
+            .contains("title: Pinned\n"));
+        undo_step(&store, &mut stack).unwrap();
+        assert_eq!(
+            std::fs::read(dir.path().join("gm.md")).unwrap(),
+            RECURRING.as_bytes()
+        );
+        assert!(stack.is_empty());
+    }
+
+    #[test]
+    fn a_change_from_elsewhere_between_two_undos_is_still_refused() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = FolderStore::open(dir.path()).unwrap();
+        std::fs::write(dir.path().join("gm.md"), RECURRING).unwrap();
+        let mut stack = UndoStack::default();
+        change(&store, &mut stack, "gm.md", "---\ntitle: One\n---\n");
+        // Another PC edits the file; our next change is made over that version.
+        std::fs::write(
+            dir.path().join("gm.md"),
+            "---\ntitle: Theirs, longer\n---\n",
+        )
+        .unwrap();
+        change(&store, &mut stack, "gm.md", "---\ntitle: Two\n---\n");
+        undo_step(&store, &mut stack).unwrap();
+        assert_eq!(
+            std::fs::read_to_string(dir.path().join("gm.md")).unwrap(),
+            "---\ntitle: Theirs, longer\n---\n"
+        );
+        // Our first change was not what the file holds now: refused, file kept.
+        assert_eq!(undo_step(&store, &mut stack).unwrap_err(), CHANGED_SINCE);
+        assert_eq!(
+            std::fs::read_to_string(dir.path().join("gm.md")).unwrap(),
+            "---\ntitle: Theirs, longer\n---\n"
+        );
+    }
+
+    #[test]
+    fn undo_a_delete_then_the_edit_before_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = FolderStore::open(dir.path()).unwrap();
+        std::fs::write(dir.path().join("gm.md"), RECURRING).unwrap();
+        let mut stack = UndoStack::default();
+        change(&store, &mut stack, "gm.md", "---\ntitle: Edited\n---\n");
+        let tip = loaded(&store, "gm.md");
+        let base = tip.sha.clone().unwrap();
+        let name = store.trash("gm.md", &base, dt("2026-10-05 12:00")).unwrap();
+        stack.push(UndoEntry {
+            kind: UndoKind::Delete,
+            action: UndoAction::Restore {
+                trash_name: name,
+                path: "gm.md".into(),
+                base,
+            },
+        });
+        undo_step(&store, &mut stack).unwrap();
+        undo_step(&store, &mut stack).unwrap();
+        assert_eq!(
+            std::fs::read(dir.path().join("gm.md")).unwrap(),
+            RECURRING.as_bytes()
+        );
+    }
+
+    #[test]
+    fn retarget_touches_only_the_newest_entry_for_that_file_and_only_a_matching_stamp() {
+        let rewrite = |path: &str, written: &str| UndoEntry {
+            kind: UndoKind::Edit,
+            action: UndoAction::Rewrite {
+                path: path.into(),
+                before: String::new(),
+                base: "0".into(),
+                written: written.into(),
+            },
+        };
+        let mut stack = UndoStack::default();
+        stack.push(rewrite("a.md", "s1"));
+        stack.push(rewrite("a.md", "s1"));
+        stack.push(rewrite("b.md", "s1"));
+        stack.retarget("a.md", "s1", "s9");
+        stack.retarget("a.md", "nope", "s8");
+        let written: Vec<String> = std::iter::from_fn(|| stack.pop())
+            .map(|e| match e.action {
+                UndoAction::Rewrite { written, .. } => written,
+                UndoAction::Restore { .. } => unreachable!(),
+            })
+            .collect();
+        assert_eq!(written, ["s1", "s9", "s1"]);
+    }
+
     #[test]
     fn a_stale_base_is_a_conflict_before_anything_is_recorded() {
         let dir = tempfile::tempdir().unwrap();
@@ -261,6 +439,8 @@ mod tests {
                 kind: UndoKind::Snooze,
                 action: UndoAction::Restore {
                     trash_name: format!("{n}.md"),
+                    path: format!("{n}.md"),
+                    base: "1-1".into(),
                 },
             });
         }
@@ -269,7 +449,9 @@ mod tests {
         assert_eq!(
             newest.action,
             UndoAction::Restore {
-                trash_name: format!("{}.md", MAX_UNDO + 4)
+                trash_name: format!("{}.md", MAX_UNDO + 4),
+                path: format!("{}.md", MAX_UNDO + 4),
+                base: "1-1".into(),
             }
         );
         stack.clear();

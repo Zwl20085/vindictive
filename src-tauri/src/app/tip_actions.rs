@@ -98,13 +98,26 @@ pub async fn undo(app: AppHandle, state: State<'_, AppState>) -> Result<UndoRepl
         UndoAction::Rewrite {
             path,
             before,
+            base,
             written,
-        } => rewrite_back(&app, &state, path, before, written).await,
-        UndoAction::Restore { trash_name } => restore_from_trash(&app, &state, &trash_name)
+        } => rewrite_back(&app, &state, path, before, written)
             .await
-            .map(|_| ())
+            .map(|back| (back, base)),
+        UndoAction::Restore {
+            trash_name,
+            path,
+            base,
+        } => restore_from_trash(&app, &state, &trash_name)
+            .await
+            .map(|(rel, stamp)| ((rel == path).then_some(path).zip(stamp), base))
             .map_err(|e| undo::restore_failed(&e)),
     };
+    // The file is back at the version the undone change was made over.
+    let result = result.map(|(back, base)| {
+        if let Some((path, stamp)) = back {
+            state.with(|i| i.undo.retarget(&path, &base, &stamp));
+        }
+    });
     let (undone, error) = match result {
         Ok(()) => (Some(entry.kind), None),
         Err(e) => {
@@ -119,28 +132,32 @@ pub async fn undo(app: AppHandle, state: State<'_, AppState>) -> Result<UndoRepl
     })
 }
 
+/// Put `before` back over `path`. Returns the path and its new stamp when
+/// the text read back as a tip.
 async fn rewrite_back(
     app: &AppHandle,
     state: &AppState,
     path: String,
     before: String,
     written: String,
-) -> Result<(), String> {
+) -> Result<Option<(String, String)>, String> {
     let store = state.store()?;
+    let rel = path.clone();
     let back = tauri::async_runtime::spawn_blocking(move || {
-        undo::rewrite_back(&store, &path, &before, &written)
+        undo::rewrite_back(&store, &rel, &before, &written)
     })
     .await
     .map_err(|e| format!("Can't undo: {e}"))?;
     match back {
         Ok(Some(tip)) => {
+            let stamp = tip.sha.clone();
             state.update_board(|board| board.upsert(tip));
             state.emit(app);
-            Ok(())
+            Ok(stamp.map(|s| (path, s)))
         }
         Ok(None) => {
             let _ = state.sync(app).await;
-            Ok(())
+            Ok(None)
         }
         Err(e) => {
             // Show the file as it is now.
