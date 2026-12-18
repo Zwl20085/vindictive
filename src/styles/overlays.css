@@ -173,7 +173,14 @@
   bottom: 112px;
   z-index: 110;
   transform: translateX(-50%);
+  /* max-content: with left: 50% the shrink-to-fit width would be half the window, wrapping short text. */
+  width: max-content;
   max-width: calc(100vw - var(--sp-5));
+}
+
+/* No capture bar (Settings): the toast sits at the bottom edge instead of over the page. */
+body:has(.capture[hidden]) .toast-region {
+  bottom: var(--sp-5);
 }
 
 .toast {
@@ -206,6 +213,7 @@
   background: transparent;
   color: var(--accent);
   font-weight: var(--w-medium);
+  white-space: nowrap;
   cursor: pointer;
 }
 

@@ -76,14 +76,21 @@
   max-width: 280px;
 }
 
+/* Buttons keep their label's width; the field beside them is what gives. */
+.set-control > .ctl {
+  flex: none;
+}
+
 .set-folder {
   flex: 1 1 auto;
+  flex-wrap: wrap;
   justify-content: stretch;
 }
 
+/* The path takes the row; when it would drop under 200 px the buttons wrap below it. */
 .set-folder .field {
   max-width: none;
-  flex: 1 1 auto;
+  flex: 1 1 200px;
 }
 
 .set-status {

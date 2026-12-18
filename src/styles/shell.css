@@ -230,6 +230,11 @@
   border-top: 1px solid var(--border);
 }
 
+/* Settings hides the capture bar; its empty slot (padding and rule) goes with it. */
+.capture-slot:has(> .capture[hidden]) {
+  display: none;
+}
+
 .detail-slot {
   grid-area: detail;
   min-width: 0;
