@@ -21,7 +21,9 @@ import { cachedResolver, pruneImageCache } from './images';
 import { keyHandlers } from './keys';
 import { isLightboxOpen } from './lightbox';
 import { ListHeader } from './list-header';
-import { noticeActions, settingsActions, type AppContext } from './app-actions';
+import { commandActions, noticeActions, settingsActions, type AppContext } from './app-actions';
+import { paletteEntries } from './commands';
+import { isPaletteOpen, openPalette } from './palette';
 import { captureDefault, renderMain, type MainViewOptions } from './main-view';
 import { closeMenuIfOrphaned, isMenuOpen } from './menu';
 import { brand, renderNav } from './nav';
@@ -221,7 +223,7 @@ export class App {
     }
     if (langChanged || !e.brand.firstChild) mount(e.brand, brand());
     if (langChanged || state.route !== previous.route || state.sidebarOpen !== previous.sidebarOpen || !e.nav.firstChild) {
-      mount(e.nav, renderNav(state.route, state.sidebarOpen, { go: (r) => this.go(r), toggleSidebar: () => this.store.set({ sidebarOpen: !this.store.get().sidebarOpen }) }));
+      mount(e.nav, renderNav(state.route, state.sidebarOpen, { go: (r) => this.go(r), toggleSidebar: () => this.store.set({ sidebarOpen: !this.store.get().sidebarOpen }), openPalette: () => this.openPalette() }));
     }
     this.panel.update({ visible: state.board?.settings.show_panel ?? true, language: state.board?.settings.language ?? 'en', weather: state.weather, weatherStatus: state.weatherStatus, tips: state.board?.tips });
     if (state.board !== previous.board || state.weekOffset !== previous.weekOffset || state.route !== previous.route || langChanged) this.renderSidebar(state);
@@ -339,7 +341,7 @@ export class App {
   }
 
   private onKey(event: KeyboardEvent): void {
-    if (isLightboxOpen() || isCheatSheetOpen() || isMenuOpen()) return;
+    if (isLightboxOpen() || isCheatSheetOpen() || isMenuOpen() || isPaletteOpen()) return;
     const target = event.target as HTMLElement | null;
     const typing = !!target?.closest?.('input, textarea, select, [contenteditable="true"]');
     const rowId = target?.closest?.<HTMLElement>(TASK_SELECTOR)?.dataset.id ?? (this.el.detailSlot.contains(target) ? this.store.get().selected : undefined);
@@ -380,7 +382,10 @@ export class App {
   }
 
   private openPalette(): void {
-    // Filled in with the command palette.
+    const settings = this.store.get().board?.settings;
+    const hooks = { focusCapture: () => this.capture.focus(), openHelp: () => void openCheatSheet(this.root, settings), openSettings: () => this.openSettings() };
+    const entries = paletteEntries({ board: () => this.store.get().board, now: new Date(), lang: settings?.language ?? 'en', actions: commandActions(this.appContext(), hooks), go: (r) => this.go(r), openTask: (id) => this.openDetail(id) });
+    openPalette(this.root, entries);
   }
 
   private back(typing: boolean, target: HTMLElement | null): boolean {

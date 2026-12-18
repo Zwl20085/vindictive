@@ -120,6 +120,11 @@
   outline-offset: -4px;
 }
 
+.nav-end {
+  display: flex;
+  align-items: stretch;
+}
+
 .sidebar {
   grid-area: side;
   overflow-y: auto;
@@ -348,6 +353,11 @@
   .tab .icon {
     width: 18px;
     height: 18px;
+  }
+
+  /* No room for a ninth icon; Ctrl+K still opens the palette. */
+  .tab-palette {
+    display: none;
   }
 
   .head-slot {

@@ -46,9 +46,14 @@ describe('route', () => {
 describe('nav', () => {
   it('lights the right tab, labels every icon and names the key in the tooltip', () => {
     const go = vi.fn();
-    const nav = renderNav({ view: 'day', date: '2026-09-22' }, false, { go, toggleSidebar: vi.fn() });
+    const openPalette = vi.fn();
+    const nav = renderNav({ view: 'day', date: '2026-09-22' }, false, { go, toggleSidebar: vi.fn(), openPalette });
     const tabs = Array.from(nav.querySelectorAll<HTMLButtonElement>('.tab'));
-    expect(tabs).toHaveLength(9);
+    expect(tabs).toHaveLength(10);
+    const find = nav.querySelector<HTMLButtonElement>('.tab-palette') as HTMLButtonElement;
+    expect(find.title).toBe('Command palette (Ctrl+K)');
+    find.click();
+    expect(openPalette).toHaveBeenCalled();
     expect(tabs.every((t) => t.getAttribute('aria-label'))).toBe(true);
     expect(nav.querySelector('[aria-current="page"]')?.getAttribute('aria-label')).toBe('Today');
     expect(tabs[2]?.title).toBe('Inbox (3)');

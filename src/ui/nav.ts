@@ -6,7 +6,7 @@
 import { t, type StringKey } from '../lib/i18n';
 import { el } from './dom';
 import { icon, type IconName } from './icons';
-import { viewTooltip } from './shortcuts';
+import { viewTooltip, withKey } from './shortcuts';
 import type { Route } from './store';
 
 export interface Tab {
@@ -29,6 +29,7 @@ export const TABS: readonly Tab[] = [
 export interface NavActions {
   go: (route: Route) => void;
   toggleSidebar: () => void;
+  openPalette: () => void;
 }
 
 /** The app mark: our own drawing, a V in a rounded square. */
@@ -64,11 +65,13 @@ export function renderNav(route: Route, sidebarOpen: boolean, actions: NavAction
   const settings = el('button', { type: 'button', className: 'tab tab-settings', 'aria-label': t('settings'), title: t('settings') }, icon('settings', 20));
   if (route.view === 'settings') settings.setAttribute('aria-current', 'page');
   settings.addEventListener('click', () => actions.go({ view: 'settings' }));
+  const find = el('button', { type: 'button', className: 'tab tab-palette', 'aria-label': t('paletteTitle'), title: withKey(t('paletteTitle'), 'palette'), 'aria-haspopup': 'dialog' }, icon('search', 20));
+  find.addEventListener('click', actions.openPalette);
   return el(
     'nav',
     { className: 'topnav', 'aria-label': t('mainNav') },
     toggle,
     el('div', { className: 'tabs' }, ...TABS.map((tab, i) => tabButton(tab, i, tab.view === current, actions.go))),
-    settings,
+    el('div', { className: 'nav-end' }, find, settings),
   );
 }

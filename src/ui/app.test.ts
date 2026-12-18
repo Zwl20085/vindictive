@@ -62,7 +62,7 @@ describe('app shell', () => {
     expect($('.view-title').textContent).toMatch(/\w+day, \w+ \d+/);
     expect($('.nextup-card')).toBeTruthy();
     expect(Array.from(document.querySelectorAll('.section-label')).map((n) => n.textContent)).toEqual(['Overdue', 'Today']);
-    expect(document.querySelectorAll('.topnav .tab:not(.tab-settings)')).toHaveLength(8);
+    expect(document.querySelectorAll('.topnav .tabs .tab')).toHaveLength(8);
     expect($('.tab[aria-current="page"]').getAttribute('aria-label')).toBe('Today');
     expect(document.querySelectorAll('.week-day')).toHaveLength(7);
     expect(document.querySelectorAll('.plan-day')).toHaveLength(7);

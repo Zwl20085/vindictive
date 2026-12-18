@@ -4,10 +4,15 @@
  */
 import { call } from '../api';
 import { t } from '../lib/i18n';
+import { dayKey } from '../lib/reldate';
+import { listSections } from '../lib/views';
 import type { BoardState, Settings } from '../types';
+import type { PaletteActionId } from './commands';
 import type { Controller } from './controller';
-import type { DataActions } from './settings-data';
 import { guard } from './errors';
+import { baseTheme } from './settings';
+import type { DataActions } from './settings-data';
+import { showToast } from './toast';
 
 export interface AppContext {
   board: () => BoardState | undefined;
@@ -56,5 +61,38 @@ export function noticeActions(ctx: AppContext): NoticeActions {
       if (s) void guard(t('errAction'), () => call('save_settings', { settings: { ...s, window_mode: 'widget' } })).then(adopt).then(dismiss);
     },
     retrySync: () => void guard(t('errSync'), () => call('sync_now')).then(adopt),
+  };
+}
+
+export interface CommandHooks {
+  focusCapture: () => void;
+  openHelp: () => void;
+  openSettings: () => void;
+}
+
+/** What each palette action does. */
+export function commandActions(ctx: AppContext, hooks: CommandHooks): Record<PaletteActionId, () => void> {
+  const save = (patch: (s: Settings) => Partial<Settings>): void => {
+    const s = ctx.board()?.settings;
+    if (s) void guard(t('errAction'), () => call('save_settings', { settings: { ...s, ...patch(s) } })).then((b) => (b ? ctx.apply(b) : undefined));
+  };
+  const rescheduleOverdue = (): void => {
+    const board = ctx.board();
+    const now = new Date();
+    const overdue = board ? (listSections(board, { view: 'today' }, now, 'en').find((s) => s.key === 'overdue')?.tips ?? []) : [];
+    if (!overdue.length) return void showToast(t('nothingOverdue'));
+    void ctx.controller.rescheduleAll(
+      overdue.map((tip) => tip.id),
+      dayKey(now),
+    );
+  };
+  return {
+    new: hooks.focusCapture,
+    undo: () => void ctx.controller.undo(),
+    shortcuts: hooks.openHelp,
+    theme: () => save((s) => ({ theme: baseTheme(s.theme) === 'light' ? 'dark' : 'light' })),
+    density: () => save((s) => ({ density: s.density === 'compact' ? 'comfortable' : 'compact' })),
+    settings: hooks.openSettings,
+    overdue: rescheduleOverdue,
   };
 }

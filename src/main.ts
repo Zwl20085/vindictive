@@ -9,6 +9,7 @@ import './styles/calendar.css';
 import './styles/capture-bar.css';
 import './styles/detail.css';
 import './styles/overlays.css';
+import './styles/palette.css';
 import './styles/settings.css';
 import { on } from './api';
 import { t } from './lib/i18n';
