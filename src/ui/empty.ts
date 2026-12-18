@@ -1,5 +1,5 @@
 /** Designed empty, loading, error, "coming in this build" and welcome states. Each suggests the next move. */
-import { t, tf } from '../lib/i18n';
+import { t } from '../lib/i18n';
 import { el } from './dom';
 import { icon, type IconName } from './icons';
 
@@ -35,11 +35,6 @@ export function emptyState(options: EmptyOptions): HTMLElement {
 export function loadingState(): HTMLElement {
   const bar = (): HTMLElement => el('li', { className: 'skeleton-row', 'aria-hidden': 'true' }, el('span', { className: 'skeleton-ring' }), el('span', { className: 'skeleton-bar' }));
   return el('div', { className: 'loading', role: 'status', 'aria-label': t('loading') }, el('p', { className: 'loading-text', text: t('loading') }), el('ul', { className: 'rows' }, bar(), bar(), bar()));
-}
-
-/** Board and Calendar until they land. */
-export function comingState(view: string, goToday: () => void): HTMLElement {
-  return emptyState({ icon: 'board', title: tf('comingTitle', { view }), body: t('comingBody'), action: { label: t('actionGoToday'), run: goToday } });
 }
 
 export const WELCOME_KEY = 'vindictive.welcome.dismissed';

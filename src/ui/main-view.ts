@@ -9,7 +9,8 @@ import { dayKey, fromDayKey } from '../lib/reldate';
 import type { BoardState } from '../types';
 import { renderBoardView } from './board-view';
 import type { CaptureDefault } from './capture-bar';
-import { comingState, emptyState, loadingState } from './empty';
+import { renderCalendar, type CalendarOptions } from './calendar-view';
+import { emptyState, loadingState } from './empty';
 import type { ListHeader } from './list-header';
 import { renderHead, renderListBody, viewHeading } from './list-view';
 import type { RowHost } from './row-actions';
@@ -35,6 +36,8 @@ export interface MainViewOptions {
   boardScope: BoardScope;
   onScope: (scope: BoardScope) => void;
   onMove: (id: string, to: Column) => void;
+  /** Calendar: what the calendar view needs besides the board and the row host. */
+  calendar: Omit<CalendarOptions, 'board' | 'host'>;
 }
 
 export interface MainView {
@@ -86,6 +89,7 @@ export function renderMain(o: MainViewOptions): MainView {
   if (route.view === 'board') {
     return { head, body: renderBoardView({ board: o.board, scope: o.boardScope, filter: o.filter, host: o.host, header: o.header, onScope: o.onScope, onMove: o.onMove, onOrder: o.onOrder }) };
   }
+  if (route.view === 'calendar') return { head, body: renderCalendar({ ...o.calendar, board: o.board, host: o.host }) };
   if (route.view === 'tags') return { head, body: [renderTags(o.board, (tag) => o.go({ view: 'tag', tag }), o.focusCapture)] };
-  return { head, body: [comingState(heading.title, () => o.go({ view: 'today' }))] };
+  return { head, body: [] };
 }

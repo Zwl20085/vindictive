@@ -1,0 +1,226 @@
+/* Calendar: a month grid of due dates, an agenda when narrow (docs/DESIGN.md, Calendar). Tokens only. */
+
+.view-scroll[data-view='calendar'] {
+  display: flex;
+  flex-direction: column;
+}
+
+.cal-toolbar {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-4);
+  flex: 0 0 auto;
+  padding-bottom: var(--sp-3);
+}
+
+.cal-nav {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+}
+
+.cal-month {
+  font-size: var(--fs-17);
+  font-weight: var(--w-medium);
+}
+
+.cal-count {
+  margin-left: auto;
+  color: var(--text-faint);
+  font-size: var(--fs-13);
+}
+
+.cal-grid {
+  display: flex;
+  flex: 1 0 auto;
+  flex-direction: column;
+  min-height: calc(var(--weeks, 5) * 96px + 32px);
+  border: 1px solid var(--border);
+  border-radius: var(--r-panel);
+  background: var(--surface);
+  overflow: hidden;
+}
+
+.cal-row {
+  display: grid;
+  flex: 1 1 0;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+  min-height: 0;
+}
+
+.cal-row + .cal-row {
+  border-top: 1px solid var(--border);
+}
+
+.cal-head {
+  flex: 0 0 auto;
+}
+
+.cal-weekday {
+  padding: var(--sp-2) var(--sp-3);
+  color: var(--text-faint);
+  font-size: var(--fs-12);
+  font-weight: var(--w-medium);
+  letter-spacing: 0.04em;
+}
+
+.cal-cell {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  min-width: 0;
+  min-height: 96px;
+  padding: var(--sp-2);
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease);
+}
+
+.cal-cell + .cal-cell {
+  border-left: 1px solid var(--border);
+}
+
+.cal-cell:hover {
+  background: var(--surface-raised);
+}
+
+.cal-cell:focus-visible {
+  outline-offset: -2px;
+}
+
+.cal-cell.is-outside {
+  background: var(--bg);
+}
+
+.cal-cell.is-outside .cal-day {
+  color: var(--text-faint);
+}
+
+.cal-day {
+  align-self: flex-start;
+  min-width: 24px;
+  padding: 0 var(--sp-1);
+  border-radius: var(--r-control);
+  color: var(--text-muted);
+  font-size: var(--fs-13);
+  line-height: 24px;
+  text-align: center;
+}
+
+.cal-cell[aria-current='date'] .cal-day {
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: var(--w-bold);
+}
+
+.cal-chips {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cal-chip {
+  --chip: var(--kind-task);
+  display: flex;
+  align-items: center;
+  gap: var(--sp-1);
+  min-width: 0;
+  min-height: 22px;
+  padding: 0 var(--sp-2) 0 var(--sp-1);
+  border-radius: var(--r-control);
+  background: var(--surface-raised);
+  color: var(--text);
+  font-size: var(--fs-12);
+  cursor: pointer;
+}
+
+.cal-chip:hover {
+  outline: 1px solid var(--border-strong);
+}
+
+.cal-chip.is-selected {
+  background: var(--accent-soft);
+}
+
+.cal-chip[data-tone='overdue'] { --chip: var(--urgency-overdue); }
+.cal-chip[data-tone='critical'] { --chip: var(--urgency-critical); }
+.cal-chip[data-tone='soon'] { --chip: var(--urgency-soon); }
+.cal-chip[data-tone='deadline'] { --chip: var(--kind-deadline); }
+.cal-chip[data-tone='note'] { --chip: var(--kind-note); }
+.cal-chip[data-tone='reading'] { --chip: var(--kind-reading); }
+.cal-chip[data-tone='event'] { --chip: var(--kind-event); }
+
+.cal-dot {
+  flex: 0 0 auto;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--chip);
+}
+
+.cal-time {
+  flex: 0 0 auto;
+  color: var(--chip);
+}
+
+.cal-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.cal-more {
+  min-height: 22px;
+  padding: 0 var(--sp-1);
+  border: 0;
+  border-radius: var(--r-control);
+  background: transparent;
+  color: var(--text-muted);
+  font-size: var(--fs-12);
+  cursor: pointer;
+}
+
+.cal-more:hover {
+  background: var(--surface-raised);
+  color: var(--text);
+}
+
+.cal-agenda-day {
+  padding-left: 0;
+  color: var(--text-muted);
+  font-size: var(--fs-12);
+  font-weight: var(--w-bold);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+}
+
+/* Narrow but still a grid (600 to 900 px): tighter cells, times dropped. */
+@media (max-width: 899.98px) {
+  .cal-cell {
+    padding: var(--sp-1);
+  }
+
+  .cal-time {
+    display: none;
+  }
+}
+
+/* One column: the agenda replaces the grid (calendar-view.ts); the toolbar keeps to one line. */
+@media (max-width: 599.98px) {
+  .cal-toolbar {
+    gap: var(--sp-2);
+  }
+
+  .cal-month {
+    font-size: var(--fs-15);
+    white-space: nowrap;
+  }
+
+  .cal-count {
+    display: none;
+  }
+}

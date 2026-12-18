@@ -16,11 +16,12 @@ import { DetailPanel } from './detail-panel';
 import { el, mount } from './dom';
 import { dueForDrop } from './drag';
 import { openDuePopover } from './due-popover';
-import { errorLine, guard, showError } from './errors';
+import { errorLine, showError } from './errors';
 import { cachedResolver, pruneImageCache } from './images';
 import { keyHandlers } from './keys';
 import { isLightboxOpen } from './lightbox';
 import { ListHeader } from './list-header';
+import { noticeActions, settingsActions, type AppContext } from './app-actions';
 import { captureDefault, renderMain, type MainViewOptions } from './main-view';
 import { closeMenuIfOrphaned, isMenuOpen } from './menu';
 import { brand, renderNav } from './nav';
@@ -36,6 +37,8 @@ import { toastRegion } from './toast';
 import { WELCOME_KEY } from './empty';
 import { isManualOrder } from '../lib/views';
 import { columnOf, neighbourColumn, orderNear } from '../lib/board';
+import { monthKeyOf, monthOfDay } from '../lib/month';
+import { dayKey } from '../lib/reldate';
 import { TASK_SELECTOR } from './task-item';
 
 export const STARTUP_ATTEMPTS = 20;
@@ -43,6 +46,8 @@ export const STARTUP_RETRY_MS = 150;
 /** Re-render relative dates this often. */
 export const TICK_MS = 30_000;
 export const WEATHER_MS = 20 * 60_000;
+/** Below this width the layout is one column (shell.css uses the same breakpoint). */
+export const NARROW_QUERY = '(max-width: 599.98px)';
 
 export class App {
   readonly store = new Store();
@@ -72,6 +77,8 @@ export class App {
     detailSlot: el('div', { className: 'detail-slot' }),
   };
   private settingsKey = '';
+  /** Focus the calendar's day after the next render (a key moved to another month). */
+  private calendarFocus = false;
   private weatherFor = '';
 
   constructor(private readonly root: HTMLElement) {}
@@ -90,6 +97,8 @@ export class App {
     this.store.subscribe((state, previous) => this.render(state, previous));
     document.addEventListener('keydown', (event) => this.onKey(event));
     window.addEventListener('hashchange', () => this.fromHash());
+    // The calendar swaps its grid for an agenda in narrow windows.
+    window.matchMedia?.(NARROW_QUERY).addEventListener?.('change', () => this.renderMainColumn(this.store.get()));
     await onBoardUpdated((board) => this.applyBoard(board)).catch((error) => showError(t('errLoad'), error));
     await this.loadInitialState();
     setInterval(() => this.renderMainColumn(this.store.get()), TICK_MS);
@@ -216,8 +225,8 @@ export class App {
     }
     this.panel.update({ visible: state.board?.settings.show_panel ?? true, language: state.board?.settings.language ?? 'en', weather: state.weather, weatherStatus: state.weatherStatus, tips: state.board?.tips });
     if (state.board !== previous.board || state.weekOffset !== previous.weekOffset || state.route !== previous.route || langChanged) this.renderSidebar(state);
-    if (state.board !== previous.board || langChanged) mount(e.banners, errorLine(), ...renderNotices(state.board, this.noticeActions()));
-    const mainChanged = state.board !== previous.board || state.route !== previous.route || state.filter !== previous.filter || state.selected !== previous.selected || state.loadError !== previous.loadError || state.boardScope !== previous.boardScope;
+    if (state.board !== previous.board || langChanged) mount(e.banners, errorLine(), ...renderNotices(state.board, noticeActions(this.appContext())));
+    const mainChanged = state.board !== previous.board || state.route !== previous.route || state.filter !== previous.filter || state.selected !== previous.selected || state.loadError !== previous.loadError || state.boardScope !== previous.boardScope || state.calMonth !== previous.calMonth || state.calDay !== previous.calDay;
     if (mainChanged) this.renderMainColumn(state, state.route !== previous.route);
     this.renderDetail(state);
     if (langChanged) this.capture.relabel();
@@ -235,10 +244,7 @@ export class App {
         activeDay,
         onWeek: (weekOffset) => this.store.set({ weekOffset }),
         onDay: (date) => this.go({ view: 'day', date }),
-        onDropDay: (id, key) => {
-          const tip = this.store.get().board?.tips.find((x) => x.id === id);
-          if (tip) void this.controller.setDue(id, dueForDrop(tip, key));
-        },
+        onDropDay: (id, key) => this.dropOnDay(id, key),
       }),
     );
     this.el.sidebar.setAttribute('aria-label', t('dailyPlan'));
@@ -281,7 +287,33 @@ export class App {
       boardScope: state.boardScope,
       onScope: (boardScope) => this.store.set({ boardScope }),
       onMove: (id, to) => void this.controller.moveToColumn(id, to),
+      calendar: this.calendarOptions(state),
     };
+  }
+
+  private calendarOptions(state: UiState): MainViewOptions['calendar'] {
+    const now = new Date();
+    const month = state.calMonth ?? monthKeyOf(now);
+    const fallback = monthKeyOf(now) === month ? dayKey(now) : `${month}-01`;
+    const focus = this.calendarFocus;
+    this.calendarFocus = false;
+    return {
+      month,
+      focusDay: state.calDay && monthOfDay(state.calDay) === month ? state.calDay : fallback,
+      focus,
+      agenda: window.matchMedia?.(NARROW_QUERY).matches ?? false,
+      onMonth: (calMonth, calDay, focusIt) => {
+        this.calendarFocus = focusIt;
+        this.store.set({ calMonth, calDay });
+      },
+      onOpenDay: (date) => this.go({ view: 'day', date }),
+      onDrop: (id, key) => this.dropOnDay(id, key),
+    };
+  }
+
+  private dropOnDay(id: string, key: string): void {
+    const tip = this.store.get().board?.tips.find((x) => x.id === id);
+    if (tip) void this.controller.setDue(id, dueForDrop(tip, key));
   }
 
   private renderSettingsPage(state: UiState): void {
@@ -292,7 +324,7 @@ export class App {
     const view = renderMain({ ...this.mainOptions(state), welcome: false });
     mount(this.el.head, view.head);
     if (!board) return mount(this.el.scroll, ...view.body);
-    mount(this.el.scroll, renderSettings(board.settings, this.settingsActions()));
+    mount(this.el.scroll, renderSettings(board.settings, settingsActions(this.appContext())));
     this.el.scroll.scrollTop = 0;
   }
 
@@ -302,34 +334,8 @@ export class App {
     if (tip) this.detail.show(tip);
   }
 
-  private settingsActions() {
-    return {
-      current: () => this.store.get().board?.settings as Settings,
-      onSave: async (settings: Settings) => this.applyBoard(await call('save_settings', { settings })),
-      onPickFolder: () => call('pick_folder'),
-      onOpenFolder: () => call('open_folder'),
-      onRescan: async () => this.applyBoard(await call('sync_now')),
-      lastSync: () => this.store.get().board?.last_sync,
-      listTrash: () => call('list_trash'),
-      onRestore: (name: string) => this.controller.restore(name),
-      onEmptyTrash: () => call('empty_trash'),
-    };
-  }
-
-  private noticeActions() {
-    const dismiss = async (): Promise<void> => {
-      const settings = await guard(t('errAction'), () => call('dismiss_window_notice'));
-      const board = this.store.get().board;
-      if (settings && board) this.applyBoard({ ...board, settings });
-    };
-    return {
-      dismissNotice: () => void dismiss(),
-      useWidget: () => {
-        const s = this.store.get().board?.settings;
-        if (s) void guard(t('errAction'), () => call('save_settings', { settings: { ...s, window_mode: 'widget' } })).then((b) => (b ? this.applyBoard(b) : undefined)).then(dismiss);
-      },
-      retrySync: () => void guard(t('errSync'), () => call('sync_now')).then((b) => (b ? this.applyBoard(b) : undefined)),
-    };
+  private appContext(): AppContext {
+    return { board: () => this.store.get().board, apply: (b) => this.applyBoard(b), controller: this.controller };
   }
 
   private onKey(event: KeyboardEvent): void {

@@ -28,6 +28,9 @@ export interface UiState {
   weekOffset: number;
   /** Board: All, Today or This week. */
   boardScope: BoardScope;
+  /** Calendar: the month shown (`YYYY-MM`, current month when unset) and the day holding the grid's tab stop. */
+  calMonth?: string;
+  calDay?: string;
 }
 
 export const INITIAL_STATE: UiState = {

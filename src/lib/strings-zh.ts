@@ -163,8 +163,6 @@ export const ZH: Readonly<Record<StringKey, string>> = {
   actionAddTask: '添加任务',
   actionOpenInbox: '打开收件箱',
   actionGoToday: '回到今天',
-  comingTitle: '「{view}」将在本版本中推出',
-  comingBody: '列表视图已就绪，这个视图是下一步。在此之前，所有任务都可以在今天、即将到来和收件箱中找到。',
   welcomeTitle: '欢迎使用复仇者',
   welcomeBody: '在下方输入任务并按回车。@tomorrow 10:00、#lab、!high 这样的写法会被自动识别。',
   loading: '正在读取任务…',

@@ -112,6 +112,11 @@ export function weekRange(first: Date, last: Date, lang: Language = current): st
   return `${MONTHS_LONG[first.getMonth()]} ${first.getDate()}–${end}, ${last.getFullYear()}`;
 }
 
+/** Calendar heading: `December 2026` / `2026年12月`. */
+export function monthYear(date: Date, lang: Language = current): string {
+  return lang === 'zh' ? `${date.getFullYear()}年${date.getMonth() + 1}月` : `${MONTHS_LONG[date.getMonth()]} ${date.getFullYear()}`;
+}
+
 /** Panel date line: `2026-09-28 MON` or `2026年9月28日 周一`. */
 export function formatPanelDate(date: Date, lang: Language = current): string {
   const y = date.getFullYear();

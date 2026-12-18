@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { countTasks, formatDateTime, formatPanelDate, isLanguage, kindLabel, locale, longDate, monthDay, monthShort, setLocale, spanUnits, stringKeys, t, tf, tOr, weekday, weekdayInitial, weekdayLong, weekRange, type StringKey } from './i18n';
+import { countTasks, formatDateTime, formatPanelDate, isLanguage, kindLabel, locale, longDate, monthDay, monthShort, monthYear, setLocale, spanUnits, stringKeys, t, tf, tOr, weekday, weekdayInitial, weekdayLong, weekRange, type StringKey } from './i18n';
 import { countdown, formatLocal, formatSpan, DAY_MS, HOUR_MS } from './time';
 
 afterEach(() => setLocale('en'));
@@ -86,6 +86,8 @@ describe('interpolation and new date words', () => {
   it('names days and weeks in both languages', () => {
     expect(longDate(date, 'en')).toBe('Monday, September 21');
     expect(longDate(date, 'zh')).toBe('9月21日 周一');
+    expect(monthYear(date, 'en')).toBe('September 2026');
+    expect(monthYear(date, 'zh')).toBe('2026年9月');
     expect(weekdayInitial(date, 'en')).toBe('M');
     expect(weekdayInitial(date, 'zh')).toBe('一');
     expect(weekdayLong(date, 'zh')).toBe('周一');

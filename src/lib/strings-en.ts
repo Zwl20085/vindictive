@@ -171,8 +171,6 @@ export const EN = {
   actionAddTask: 'Add a task',
   actionOpenInbox: 'Open the inbox',
   actionGoToday: 'Go to Today',
-  comingTitle: '{view} is coming in this build',
-  comingBody: 'The lists are ready; this view is next. Your tasks are all reachable from Today, Upcoming and Inbox meanwhile.',
   welcomeTitle: 'Welcome to Vindictive',
   welcomeBody: 'Type a task in the bar below and press Enter. Words like @tomorrow 10:00, #lab and !high are picked up as you type.',
   loading: 'Loading your tasks…',
