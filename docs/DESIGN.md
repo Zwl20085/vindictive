@@ -171,8 +171,15 @@ loops. `prefers-reduced-motion: reduce` turns animation and transition off.
 - **Next-up card**: serif title, first line of the notes, meta chips, "next
   step" (the first unticked checklist item, tickable in place) with `n/m
   complete` and "More details".
-- **Capture bar**: fixed under the list. `n` focuses it. Recognised parts show
-  as chips that can be removed; Enter adds and keeps focus.
+- **Capture bar** (`ui/capture-bar.ts`, `lib/capture-hint.ts`): fixed under
+  the list. `n` focuses it; the placeholder suggests plain words ("pay rent
+  friday 5pm #home"). Recognised parts show as chips that can be removed: a
+  date (relative, "Today 17:00"), a repeat in words ("Every weekday 09:30",
+  "每周一", `lib/repeat-words.ts`, its first occurrence in the tooltip), tag,
+  priority, place, type. A repeat with no typed date is one chip that takes
+  its time with it when removed; a typed date keeps its own chip. The view's
+  default (Today's date, a day, a tag) is a dashed chip, dropped when the line
+  sets its own date or repeat. Enter adds and keeps focus.
 - **Detail panel**: title, due chip with popover (Today, Tomorrow, This
   weekend, Next week, No date, a date and a time), priority, tags, notes
   (Markdown, rendered when not focused), live checklist, figures, links, paper
@@ -220,7 +227,16 @@ loops. `prefers-reduced-motion: reduce` turns animation and transition off.
 The Tauri window is transparent so the desktop widget can be see-through. In
 app mode (and before settings load) `html`, `body` and `#app` paint `--bg`;
 `html[data-mode='widget']` keeps the transparent page and mixes `--bg` with the
-opacity setting on `body`. `src/ui/window-mode.test.ts` pins both.
+opacity setting on `body`. Surfaces paint layer tokens instead of the base
+colours: `--layer-bg` (the sidebar: transparent in widget mode, so it shows
+body's tone), `--layer-surface` (detail, cards, board columns, the calendar
+grid, capture bar, banners, settings cards: `--surface` at the same opacity)
+and `--cover-bg` / `--cover-surface` for what lies over the scrolling list
+(the sticky list header, the sidebar drawer, the floating detail panel),
+which stay solid in both modes. In widget mode the sticky header is a
+bordered bar on `--cover-surface`. `backdrop-filter` is not used: it does not
+blur in the transparent WebView2 window. In app mode every layer token is its
+opaque base colour. `src/ui/window-mode.test.ts` pins all of it.
 
 ## UX checks (run on every view)
 

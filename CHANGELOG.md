@@ -74,9 +74,19 @@ additions.
 - `VINDICTIVE_TIPS_DIR` and `VINDICTIVE_DATA_DIR` point a run of the app at
   other folders (tests, screenshots); a run with a data folder override never
   touches the Windows autostart entry. See docs/DATA-LOCATIONS.md.
-- Capture bar under the list with live, removable chips and a view default
-  (Today adds today, a day view that day, a tag view its tag); Enter keeps
-  focus. "Added to Inbox" when the new task lands in another view.
+- Plain-word capture, English and Chinese: `pay rent friday 5pm`, `tomorrow
+  at 9am`, `next week`, `in 3 days`, `dec 24`, `明天下午3点`, `下周五`, and
+  repeats (`every weekday at 9:30`, `every monday`, `every month on the 15th`,
+  `每天早上8点`, `每周一`, `每月15号`) written to `repeat`; `p1` / `p2` / `p3`
+  and `!!` for priority. Ambiguous words stay in the title; quotes or a
+  leading `\` keep a word as written. The Rust parser and the capture bar's
+  TypeScript mirror are held to one shared set of cases
+  (`src/lib/capture-vectors.json`). Rules in docs/TIP-FORMAT.md.
+- Capture bar under the list with live, removable chips (date, repeat in
+  words such as "Every weekday 09:30" / "每个工作日 09:30", tag, priority,
+  place, type) and a view default (Today adds today, a day view that day, a
+  tag view its tag) that a typed date or repeat replaces; Enter keeps focus.
+  "Added to Inbox" when the new task lands in another view.
 - Drag a row onto a day in the sidebar to reschedule it, keeping its time;
   drag within Inbox or Pinned to reorder.
 - Stages: `stage: todo | doing | blocked` in the file, shown as a pill and
@@ -116,6 +126,18 @@ additions.
   older entry for that file now follows the new stamp when the file is back at
   the version it expects.
 - DOMPurify updated to 3.5.1 (GHSA-qm7q-q8h9-jg8q, GHSA-hrxw-jjj6-2g2j).
+- Settings > Data > Recently deleted refreshes when a task is deleted while
+  Settings is open (from the CLI, another PC or a sync).
+- Desktop widget mode at low opacity left the sidebar and the sticky list
+  header opaque. Every surface now follows the opacity setting; the sticky
+  header, the sidebar drawer and the floating detail panel stay solid so the
+  list never reads through them. App mode stays fully opaque.
+- The toast no longer wraps "Moved to trash · Undo" in a narrow window, and
+  Settings buttons no longer squeeze past their labels.
+- The browser build's mock backend keeps `repeat` from a capture line, as the
+  app does.
+- Lockfiles take PR #18's advisory updates (Cargo: cookie, form_urlencoded,
+  quinn-proto, quinn-udp, rustix, serde_json, tokio, url).
 
 ### Removed
 

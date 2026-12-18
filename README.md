@@ -82,10 +82,15 @@ docs/DESIGN.md has the principles and the design system.
   same actions plus stage, "Open in editor" and "Show in folder". Drag a row
   onto a day in the sidebar to reschedule it; drag within Inbox or Pinned to
   reorder.
-- **Capture that understands you.** The bar under the list (`N` focuses it)
-  shows what it recognised as removable chips: `#tag`, `!high`, `@tomorrow
-  10:00`, `^"Lab 302"`, `>note`. Enter adds and keeps focus. The global hotkey
-  `Ctrl+Shift+Space` opens the same capture from any app.
+- **Capture that understands you.** Type it the way you would say it:
+  `pay rent friday 5pm #home`, `call mom tomorrow at 9am`, `standup every
+  weekday at 9:30`, `明天下午3点开会`, `每周一 例会`. The bar under the list
+  (`N` focuses it) shows what it recognised as removable chips (date, repeat
+  in words such as "Every weekday 09:30", tag, priority, place, type); words
+  it is unsure of stay in the title. The markers still work (`#tag`, `!high`
+  / `p1`, `@tomorrow 10:00`, `^"Lab 302"`, `>note`). Enter adds and keeps
+  focus. The global hotkey `Ctrl+Shift+Space` opens the same capture from any
+  app.
 - **Human dates.** "Tomorrow 10:00", "in 3 days", "2 days ago", and the real
   date beyond a week, in both languages.
 - **Keyboard first, discoverable first.** Every control's tooltip names its
@@ -94,7 +99,9 @@ docs/DESIGN.md has the principles and the design system.
   `Esc`; `?` shows the sheet.
 - **A real app window.** Taskbar button, opens in front, remembers its size.
   The old always-on-bottom board lives on as **Desktop widget** mode in
-  Settings, with its peek hotkey and see-through background.
+  Settings, with its peek hotkey and see-through background (every surface
+  follows the opacity; the sticky list header stays solid so rows never read
+  through it).
 - **Native toasts** at the remind times you wrote, and when a task arrives from
   another PC.
 - **Local Markdown files.** Each task is a `.md` file with YAML frontmatter.
@@ -245,11 +252,20 @@ reference, including a short recipe for agents: [docs/CLI.md](docs/CLI.md).
 | Token | Meaning |
 | ----- | ------- |
 | `#tag` | add a tag, repeatable |
-| `!high` `!low` | priority |
+| `!high` `!low`, `p1` `p2` `p3`, `!!` | priority |
 | `@today` `@tomorrow` `@nextweek` `@2026-10-15` | due date, 23:59 unless `HH:MM` follows |
 | `^location` | location, quote for spaces: `^"Lab 302"` |
 | `>task` `>deadline` `>note` `>reading` `>event` | kind |
 | arXiv id, arXiv URL, DOI | becomes a reading tip and fetches metadata |
+
+Plain words work beside the markers, in English and Chinese: `today`,
+`tomorrow`, `tonight`, weekdays, `next friday`, `this weekend`, `in 3 days`,
+`dec 24`, `5pm`, `17:00`, `at 9:30`; `今天`, `明天`, `下周五`, `12月24日`,
+`下午3点`; and repeats, `every weekday at 9:30`, `every monday`, `every month
+on the 15th`, `每天早上8点`, `每周一`, `每月15号`. A phrase that could be read
+two ways stays in the title; quote a word or put `\` before it to keep it as
+written. The full rules are in
+[docs/TIP-FORMAT.md](docs/TIP-FORMAT.md#plain-words).
 
 ### Recurrence grammar
 
@@ -295,7 +311,7 @@ vindictive/
 │   │   ├── recur.rs     recurrence grammar
 │   │   ├── nextup.rs    scoring
 │   │   ├── deadline.rs  urgency levels
-│   │   ├── capture.rs   quick-capture parser
+│   │   ├── capture.rs   quick-capture parser (plainword/: en + zh dates, times, repeats)
 │   │   └── checklist.rs task-list items: count, tick one in place
 │   ├── sync/            folder watcher, arXiv, Crossref, Open-Meteo
 │   ├── cli/             vindictive-cli: commands on the tips folder
