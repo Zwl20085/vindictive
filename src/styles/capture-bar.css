@@ -13,7 +13,7 @@
   padding: var(--sp-2) var(--sp-2) var(--sp-2) var(--sp-4);
   border: 1px solid var(--border-strong);
   border-radius: var(--r-row);
-  background: var(--surface);
+  background: var(--layer-surface);
   transition: border-color var(--dur-fast) var(--ease);
 }
 

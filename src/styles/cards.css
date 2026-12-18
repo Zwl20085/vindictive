@@ -11,7 +11,7 @@
   padding-left: calc(var(--sp-5) + 3px);
   border: 1px solid var(--border);
   border-radius: var(--r-row);
-  background: var(--surface);
+  background: var(--layer-surface);
   overflow: hidden;
 }
 
@@ -267,7 +267,7 @@
   padding: var(--sp-5);
   border: 1px solid var(--border);
   border-radius: var(--r-row);
-  background: var(--surface);
+  background: var(--layer-surface);
 }
 
 .welcome-text {
@@ -306,7 +306,7 @@
   padding: var(--sp-3) var(--sp-4);
   border: 1px solid var(--border);
   border-radius: var(--r-row);
-  background: var(--surface);
+  background: var(--layer-surface);
   color: var(--text);
   text-align: left;
   cursor: pointer;

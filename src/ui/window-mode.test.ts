@@ -68,3 +68,47 @@ describe('window background', () => {
     expect(root.dataset.mode).toBe('app');
   });
 });
+
+/** The declarations of the first top-level rule whose selector is exactly `selector`, in any stylesheet text. */
+function block(text: string, selector: string): string {
+  const rules = text.replace(/\/\*[\s\S]*?\*\//g, '').split('}').map((chunk) => chunk.split('{'));
+  const hit = rules.find((parts) => (parts[parts.length - 2] ?? '').trim() === selector);
+  return hit?.[hit.length - 1] ?? '';
+}
+const decl = (body: string, name: string): string | undefined =>
+  new RegExp(`(?:^|;)\\s*${name.replace(/[-]/g, '\\-')}:\\s*([^;]+)`).exec(body)?.[1]?.trim().replace(/\s+/g, ' ');
+const style = (file: string): string => fs.readFileSync(`src/styles/${file}`, 'utf8');
+
+describe('surfaces in widget mode', () => {
+  const LAYERS = ['--layer-bg', '--layer-surface', '--cover-bg', '--cover-surface'];
+
+  it('app mode: every layer token is its opaque base colour', () => {
+    const app = block(css, ':root');
+    expect(LAYERS.map((name) => decl(app, name))).toEqual(['var(--bg)', 'var(--surface)', 'var(--bg)', 'var(--surface)']);
+  });
+
+  it('widget mode: layers follow the opacity setting; covers keep at least 92 % so nothing reads through them', () => {
+    const widget = block(css, ":root[data-mode='widget']");
+    expect(decl(widget, '--layer-bg')).toBe('transparent');
+    expect(decl(widget, '--layer-surface')).toMatch(/^color-mix\(in srgb, var\(--surface\) calc\(var\(--alpha, 1\) \* 100%\), transparent\)$/);
+    for (const name of ['--cover-bg', '--cover-surface']) expect(decl(widget, name)).toMatch(/max\(0\.92, var\(--alpha, 1\)\)/);
+  });
+
+  it('the sidebar, the sticky list header, the detail panel and the big surfaces paint layer tokens, not opaque ones', () => {
+    expect(decl(block(style('shell.css'), '.sidebar'), 'background')).toBe('var(--layer-bg)');
+    expect(decl(block(style('shell.css'), '.detail-slot'), 'background')).toBe('var(--layer-surface)');
+    expect(decl(block(style('shell.css'), '.banner'), 'background')).toBe('var(--layer-surface)');
+    expect(decl(block(style('list.css'), '.list-header'), 'background')).toBe('var(--cover-bg)');
+    expect(decl(block(style('capture-bar.css'), '.capture-bar'), 'background')).toBe('var(--layer-surface)');
+    expect(decl(block(style('board.css'), '.board-col'), 'background')).toBe('var(--layer-surface)');
+    expect(decl(block(style('calendar.css'), '.cal-grid'), 'background')).toBe('var(--layer-surface)');
+    expect(decl(block(style('cards.css'), '.nextup-card'), 'background')).toBe('var(--layer-surface)');
+    expect(decl(block(style('settings.css'), '.set-card'), 'background')).toBe('var(--layer-surface)');
+  });
+
+  it('a sidebar drawer and a floating detail panel cover the list instead of letting it show through', () => {
+    const shell = style('shell.css');
+    expect(shell).toMatch(/@media \(max-width: 1279\.98px\)[\s\S]*?\.detail-slot \{[^}]*background: var\(--cover-surface\)/);
+    expect(shell).toMatch(/@media \(max-width: 899\.98px\)[\s\S]*?\.sidebar \{[^}]*background: var\(--cover-bg\)/);
+  });
+});

@@ -235,7 +235,12 @@
   gap: var(--sp-3);
   padding: var(--sp-2) 0;
   border-bottom: 1px solid var(--border);
-  background: var(--bg);
+  background: var(--cover-bg);
+}
+
+/* Widget mode: the header's 92 % backing plus a blur, so rows scrolling under it never read through. */
+:root[data-mode='widget'] .list-header {
+  backdrop-filter: blur(8px);
 }
 
 .list-title {

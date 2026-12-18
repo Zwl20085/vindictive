@@ -38,7 +38,7 @@
   container: calendar / inline-size;
   border: 1px solid var(--border);
   border-radius: var(--r-panel);
-  background: var(--surface);
+  background: var(--layer-surface);
   overflow: hidden;
 }
 
@@ -90,7 +90,7 @@
 }
 
 .cal-cell.is-outside {
-  background: var(--bg);
+  background: var(--layer-bg);
 }
 
 .cal-cell.is-outside .cal-day {
