@@ -9,6 +9,17 @@ conventional-commit history; the version a commit shipped in is the first
 
 ## [Unreleased]
 
+### Added
+
+- Command line: `vindictive-cli.exe`, installed next to the app, with
+  `list | next | show | add | edit | done | reopen | snooze | delete | check |
+  path` for scripts and AI agents. It works on the tips folder directly (`--dir`,
+  `VINDICTIVE_TIPS_DIR`, the app's setting, or the default folder) through the
+  same conflict-safe writes as the board, which shows changes on its next
+  scan. `--json` prints one `{"ok":…}` object, and exit codes are 0, 1 and 2.
+  `check` ticks one task-list item and changes that one character only. See
+  docs/CLI.md.
+
 ### Removed
 
 - Agent tips: `kind: agent`, the `agent` frontmatter map's badges (waiting,

@@ -219,6 +219,24 @@ tags: [ecce, paper]
 
 Full reference: [docs/TIP-FORMAT.md](docs/TIP-FORMAT.md).
 
+### Command line (for scripts and AI agents)
+
+The installer also puts `vindictive-cli.exe` next to the app. It works on the
+same tips folder, and an open board picks up its changes on the next scan:
+
+```sh
+vindictive-cli list --json                  # board order, next tip marked
+vindictive-cli add "Email Ada #lab @tomorrow 10:00" --body -   # body from stdin
+vindictive-cli check 2026-10-01-camera-ready 2                  # tick item 2
+vindictive-cli done 2026-10-01-camera-ready
+```
+
+Every command takes `--json` and then prints one line,
+`{"ok":true,"data":…}` or `{"ok":false,"error":{"code","message"}}`. The
+exit code is 0 for success, 1 for a failure and 2 for a usage error. An
+unknown id is an error that lists candidates; the CLI never guesses. Full
+reference, including a short recipe for agents: [docs/CLI.md](docs/CLI.md).
+
 ### Quick-capture syntax
 
 | Token | Meaning |
@@ -274,10 +292,12 @@ vindictive/
 │   │   ├── recur.rs     recurrence grammar
 │   │   ├── nextup.rs    scoring
 │   │   ├── deadline.rs  urgency levels
-│   │   └── capture.rs   quick-capture parser
+│   │   ├── capture.rs   quick-capture parser
+│   │   └── checklist.rs task-list items: count, tick one in place
 │   ├── sync/            folder watcher, arXiv, Crossref, Open-Meteo
+│   ├── cli/             vindictive-cli: commands on the tips folder
 │   └── app/             Tauri state, commands, scheduler, tray, windows
-├── docs/                DESIGN.md, TIP-FORMAT.md, SETUP.md
+├── docs/                DESIGN.md, TIP-FORMAT.md, CLI.md, SETUP.md
 └── examples/tips/       starter tips for your tips folder
 ```
 

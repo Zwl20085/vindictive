@@ -65,6 +65,30 @@ pub struct TipEdit {
     pub body: String,
 }
 
+impl TipEdit {
+    /// The form filled in from `tip`, every field as the file has it: applied
+    /// unchanged, it rewrites nothing.
+    pub fn from_tip(tip: &Tip) -> TipEdit {
+        let f = &tip.front;
+        TipEdit {
+            title: f.title.clone(),
+            kind: f.kind,
+            priority: f.priority,
+            due: f.due.clone(),
+            location: f.location.clone(),
+            tags: f.tags.clone(),
+            remind: f.remind.clone(),
+            repeat: f.repeat.clone(),
+            links: f.links.clone(),
+            images: f.images.clone(),
+            color: f.color.clone(),
+            size: f.size.clone(),
+            highlight: f.highlight.clone(),
+            body: tip.body.clone(),
+        }
+    }
+}
+
 /// Validate `edit` and return the edited copy of `tip`. The file path, and
 /// so the id, never changes: renaming the title keeps the file name.
 pub fn apply(tip: &Tip, edit: TipEdit) -> Result<Tip, String> {

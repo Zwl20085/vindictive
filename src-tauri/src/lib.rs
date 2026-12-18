@@ -1,6 +1,7 @@
 //! Vindictive: a tile board of what to do next.
 
 pub mod app;
+pub mod cli;
 pub mod core;
 pub mod sync;
 

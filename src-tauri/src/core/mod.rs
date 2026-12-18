@@ -2,6 +2,7 @@
 //! `now` as a parameter so it can be tested deterministically.
 
 pub mod capture;
+pub mod checklist;
 pub mod deadline;
 pub mod edit;
 pub mod frontmatter;

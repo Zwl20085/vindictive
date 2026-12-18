@@ -139,3 +139,10 @@ jobs:
         run: |
           ls src-tauri/target/debug/bundle/nsis/*-setup.exe
           ls src-tauri/target/debug/bundle/msi/*.msi
+
+      # The CLI is a second binary; both installers must carry it.
+      - name: Check installers ship vindictive-cli.exe
+        shell: bash
+        run: |
+          grep -q 'vindictive-cli.exe' src-tauri/target/debug/nsis/x64/installer.nsi
+          grep -q 'vindictive-cli.exe' src-tauri/target/debug/wix/x64/main.wxs

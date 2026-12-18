@@ -1,0 +1,153 @@
+//! Command-line grammar (clap derive). Kept free of behaviour so the help
+//! text and `docs/CLI.md` can be checked against one place.
+
+use std::path::PathBuf;
+
+use clap::{Args, Parser, Subcommand, ValueEnum};
+
+use crate::core::tip::{Kind, Priority};
+
+#[derive(Debug, Parser)]
+#[command(
+    name = "vindictive-cli",
+    version,
+    about = "Read and change the tips of a Vindictive board from the command line.",
+    after_help = "Ids are file names without .md, as the board uses them. See docs/CLI.md."
+)]
+pub struct Cli {
+    /// Tips folder (overrides VINDICTIVE_TIPS_DIR and the app's settings).
+    #[arg(long, global = true, value_name = "PATH")]
+    pub dir: Option<PathBuf>,
+    /// Print exactly one JSON object: {"ok":true,"data":..} or {"ok":false,"error":..}.
+    #[arg(long, global = true)]
+    pub json: bool,
+    #[command(subcommand)]
+    pub command: Command,
+}
+
+#[derive(Debug, Subcommand)]
+pub enum Command {
+    /// List tips in board order; the next tip is marked NEXT.
+    List(ListArgs),
+    /// Show the tip the board marks as next.
+    Next,
+    /// Show one tip with its body.
+    Show { id: String },
+    /// Create a tip from a quick-capture line (#tag !high @tomorrow ^place >kind).
+    Add(AddArgs),
+    /// Change the named fields of a tip; everything else stays as it is.
+    Edit(EditArgs),
+    /// Complete a tip (a recurring tip moves to its next date).
+    Done { id: String },
+    /// Open a completed tip again.
+    Reopen { id: String },
+    /// Hide a tip until a time: 30m, 2h, 1d, 1w, or "2026-10-15 09:00".
+    Snooze { id: String, when: String },
+    /// Delete a tip's file.
+    Delete { id: String },
+    /// Tick (or with --off untick) the nth task-list item of the body, from 1.
+    Check {
+        id: String,
+        n: usize,
+        #[arg(long)]
+        off: bool,
+    },
+    /// Print the tips folder in use.
+    Path,
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum, Default)]
+pub enum StatusFilter {
+    #[default]
+    Open,
+    Done,
+    All,
+}
+
+#[derive(Debug, Args)]
+pub struct ListArgs {
+    /// open: what the board shows (not snoozed); done; all.
+    #[arg(long, value_enum, default_value_t = StatusFilter::Open)]
+    pub status: StatusFilter,
+    #[arg(long, value_parser = parse_kind)]
+    pub kind: Option<Kind>,
+    #[arg(long)]
+    pub tag: Option<String>,
+    /// Only tips due before this date or time (YYYY-MM-DD [HH:MM]).
+    #[arg(long, value_name = "DATE")]
+    pub due_before: Option<String>,
+    /// Case-insensitive text in the title, body, tags or location.
+    #[arg(long)]
+    pub search: Option<String>,
+}
+
+/// Fields `add` and `edit` share. Lists are comma separated; an empty value
+/// clears the field.
+#[derive(Debug, Clone, Args, Default)]
+pub struct FieldArgs {
+    #[arg(long, value_parser = parse_kind)]
+    pub kind: Option<Kind>,
+    #[arg(long, value_parser = parse_priority)]
+    pub priority: Option<Priority>,
+    /// YYYY-MM-DD or "YYYY-MM-DD HH:MM"; "" clears it.
+    #[arg(long)]
+    pub due: Option<String>,
+    /// Comma-separated tags; "" clears them.
+    #[arg(long)]
+    pub tags: Option<String>,
+    /// "" clears it.
+    #[arg(long)]
+    pub location: Option<String>,
+    /// Body text, or - to read it from stdin.
+    #[arg(long)]
+    pub body: Option<String>,
+}
+
+#[derive(Debug, Args)]
+pub struct AddArgs {
+    /// The quick-capture line, as in the capture window.
+    #[arg(required = true, num_args = 1..)]
+    pub line: Vec<String>,
+    #[command(flatten)]
+    pub fields: FieldArgs,
+}
+
+#[derive(Debug, Args)]
+pub struct EditArgs {
+    pub id: String,
+    #[arg(long)]
+    pub title: Option<String>,
+    #[command(flatten)]
+    pub fields: FieldArgs,
+}
+
+fn parse_kind(s: &str) -> Result<Kind, String> {
+    match s.trim().to_ascii_lowercase().as_str() {
+        "task" => Ok(Kind::Task),
+        "deadline" => Ok(Kind::Deadline),
+        "note" => Ok(Kind::Note),
+        "reading" => Ok(Kind::Reading),
+        "event" => Ok(Kind::Event),
+        _ => Err("one of task, deadline, note, reading, event".into()),
+    }
+}
+
+fn parse_priority(s: &str) -> Result<Priority, String> {
+    match s.trim().to_ascii_lowercase().as_str() {
+        "low" => Ok(Priority::Low),
+        "normal" => Ok(Priority::Normal),
+        "high" => Ok(Priority::High),
+        _ => Err("one of low, normal, high".into()),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use clap::CommandFactory;
+
+    #[test]
+    fn grammar_is_consistent() {
+        Cli::command().debug_assert();
+    }
+}

@@ -922,25 +922,8 @@ Prompt
 <!-- agent:end -->
 ";
 
-    /// The full Edit form as the frontend fills it for `tip`, unchanged.
     fn unchanged_form(tip: &Tip) -> super::super::edit::TipEdit {
-        let f = &tip.front;
-        super::super::edit::TipEdit {
-            title: f.title.clone(),
-            kind: f.kind,
-            priority: f.priority,
-            due: f.due.clone(),
-            location: f.location.clone(),
-            tags: f.tags.clone(),
-            remind: f.remind.clone(),
-            repeat: f.repeat.clone(),
-            links: f.links.clone(),
-            images: f.images.clone(),
-            color: f.color.clone(),
-            size: f.size.clone(),
-            highlight: f.highlight.clone(),
-            body: tip.body.clone(),
-        }
+        super::super::edit::TipEdit::from_tip(tip)
     }
 
     #[test]
