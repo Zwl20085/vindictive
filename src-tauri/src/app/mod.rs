@@ -1,6 +1,7 @@
 //! Tauri application layer: state, commands, background scheduler, tray,
 //! windows. Everything with side effects lives here.
 
+pub mod app_window;
 pub mod board;
 pub mod commands;
 pub mod editor;

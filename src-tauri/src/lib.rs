@@ -12,7 +12,8 @@ use app::settings::Settings;
 use app::state::AppState;
 use app::storage::Storage;
 use app::{
-    commands, hotkeys, peek, scheduler, tip_actions, trash_actions, tray, update_check, windows,
+    app_window, commands, hotkeys, peek, scheduler, tip_actions, trash_actions, tray, update_check,
+    windows,
 };
 use sync::folder;
 
@@ -78,6 +79,9 @@ pub fn run() {
                 // A lifted board is dropped back first, so it never comes
                 // back stuck on top.
                 api.prevent_close();
+                // The app window's size and place are saved off this thread.
+                let app = window.app_handle().clone();
+                tauri::async_runtime::spawn(async move { app_window::flush(&app) });
                 if let Err(e) = windows::hide_main(window.app_handle()) {
                     log::warn!("close: {e}");
                 }
@@ -86,8 +90,17 @@ pub fn run() {
             (windows::MAIN, WindowEvent::Focused(false)) => {
                 peek::on_blur(window.app_handle(), true);
             }
-            (windows::MAIN, WindowEvent::Moved(_) | WindowEvent::Resized(_)) => {
+            (windows::MAIN, WindowEvent::Moved(at)) => {
                 peek::on_interaction();
+                if in_app_mode(window.app_handle()) {
+                    app_window::on_moved(at.x, at.y);
+                }
+            }
+            (windows::MAIN, WindowEvent::Resized(size)) => {
+                peek::on_interaction();
+                if in_app_mode(window.app_handle()) {
+                    app_window::on_resized(size.width, size.height);
+                }
             }
             (windows::CAPTURE, WindowEvent::Focused(false)) => {
                 windows::on_capture_blur(window.app_handle());
@@ -129,11 +142,19 @@ pub fn run() {
             commands::show_capture,
             commands::hide_capture,
             commands::dock_window,
+            commands::dismiss_window_notice,
             commands::frontend_log,
             commands::quit,
         ])
         .run(tauri::generate_context!())
         .expect("error while running Vindictive");
+}
+
+/// True when the board is the app window (not the widget). False until the
+/// state exists: window events can arrive before `setup` has run.
+fn in_app_mode(app: &tauri::AppHandle) -> bool {
+    app.try_state::<AppState>()
+        .is_some_and(|state| !state.settings().is_widget())
 }
 
 /// First start (or first start after the GitHub era): use `Vindictive` in

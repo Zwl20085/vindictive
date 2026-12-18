@@ -9,12 +9,15 @@ use std::time::Duration;
 
 use serde::{de::DeserializeOwned, Serialize};
 
+use super::app_window::WindowGeometry;
 use super::settings::Settings;
 use crate::core::tip::Tip;
 
 pub const SETTINGS_FILE: &str = "settings.json";
 pub const CACHE_FILE: &str = "tips-cache.json";
 pub const FIRED_FILE: &str = "fired.json";
+/// Size and place of the app-mode window.
+pub const WINDOW_FILE: &str = "window.json";
 
 /// Makes temp file names unique within this process.
 static TMP_COUNTER: AtomicU64 = AtomicU64::new(0);
@@ -36,8 +39,15 @@ impl Storage {
     }
 
     pub fn load_settings(&self) -> Settings {
-        self.read::<Settings>(SETTINGS_FILE)
-            .unwrap_or_default()
+        let path = self.dir.join(SETTINGS_FILE);
+        let Ok(text) = std::fs::read_to_string(&path) else {
+            return Settings::default();
+        };
+        Settings::from_saved(&text)
+            .unwrap_or_else(|| {
+                log::warn!("ignoring corrupt {}", path.display());
+                Settings::default()
+            })
             .repaired()
     }
 
@@ -60,6 +70,14 @@ impl Storage {
 
     pub fn save_fired(&self, fired: &BTreeSet<String>) -> Result<(), String> {
         self.write(FIRED_FILE, fired)
+    }
+
+    pub fn load_window(&self) -> Option<WindowGeometry> {
+        self.read(WINDOW_FILE)
+    }
+
+    pub fn save_window(&self, geometry: &WindowGeometry) -> Result<(), String> {
+        self.write(WINDOW_FILE, geometry)
     }
 
     fn read<T: DeserializeOwned>(&self, name: &str) -> Option<T> {
@@ -154,6 +172,17 @@ mod tests {
         let fired: BTreeSet<String> = ["a@1".to_string()].into_iter().collect();
         st.save_fired(&fired).unwrap();
         assert_eq!(st.load_fired(), fired);
+
+        assert_eq!(st.load_window(), None);
+        let at = WindowGeometry {
+            x: -1200,
+            y: 40,
+            width: 1100,
+            height: 760,
+            maximized: true,
+        };
+        st.save_window(&at).unwrap();
+        assert_eq!(st.load_window(), Some(at));
     }
 
     #[test]
@@ -174,6 +203,40 @@ mod tests {
         assert_eq!(tips.len(), 2);
         assert_eq!(tips[0].sha, None, "re-read from the file before any write");
         assert_eq!(tips[1].sha.as_deref(), Some("s2"));
+    }
+
+    #[test]
+    fn an_existing_install_moves_to_app_mode_once() {
+        use crate::app::settings::WindowMode;
+        let tmp = tempfile::tempdir().unwrap();
+        let st = Storage::new(tmp.path().to_path_buf());
+        // No file: a new install, app mode without the notice.
+        let fresh = st.load_settings();
+        assert_eq!(fresh.window_mode, WindowMode::App);
+        assert!(!fresh.window_notice);
+        // A 0.7 file: app mode with the notice, until it is dismissed.
+        std::fs::write(
+            tmp.path().join(SETTINGS_FILE),
+            r#"{"folder":"C:/tips","always_on_bottom":true,"dock":"left"}"#,
+        )
+        .unwrap();
+        let moved = st.load_settings();
+        assert_eq!(moved.window_mode, WindowMode::App);
+        assert!(moved.window_notice);
+        assert_eq!(st.load_settings(), moved, "told again until dismissed");
+        let dismissed = Settings {
+            window_notice: false,
+            ..moved
+        };
+        st.save_settings(&dismissed).unwrap();
+        assert_eq!(st.load_settings(), dismissed);
+        // A switch back to the widget is kept.
+        let widget = Settings {
+            window_mode: WindowMode::Widget,
+            ..dismissed
+        };
+        st.save_settings(&widget).unwrap();
+        assert_eq!(st.load_settings(), widget);
     }
 
     #[test]

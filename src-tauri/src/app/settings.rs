@@ -43,6 +43,28 @@ pub enum Language {
     Zh,
 }
 
+/// How the board window behaves.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum WindowMode {
+    /// A normal framed, resizable window with a taskbar button that opens
+    /// in front and remembers its size and position.
+    #[default]
+    App,
+    /// The desktop widget of 0.7 and before: frameless, docked to a screen
+    /// edge, optionally always on top or bottom, with the peek hotkey.
+    Widget,
+}
+
+/// Row height of the lists.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum Density {
+    #[default]
+    Comfortable,
+    Compact,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
@@ -82,6 +104,14 @@ pub struct Settings {
     /// Words or phrases highlighted on every tile and body, on top of each
     /// tip's own `highlight:` list. Same rules as that list.
     pub highlight_words: Vec<String>,
+    /// App window or desktop widget. The peek hotkey, the window layers
+    /// (`always_on_top`, `always_on_bottom`), docking and fit-height apply
+    /// only to the widget. Missing in a settings file means `app`.
+    pub window_mode: WindowMode,
+    /// True after an existing install was moved to app mode, until the user
+    /// dismisses the one-time notice about it.
+    pub window_notice: bool,
+    pub density: Density,
 }
 
 impl Default for Settings {
@@ -105,6 +135,9 @@ impl Default for Settings {
             window_opacity: 50,
             auto_update_check: true,
             highlight_words: Vec::new(),
+            window_mode: WindowMode::App,
+            window_notice: false,
+            density: Density::Comfortable,
         }
     }
 }
@@ -120,6 +153,44 @@ impl Settings {
             }
         } else {
             self
+        }
+    }
+
+    /// Settings read from a saved file, as JSON. A file from before window
+    /// modes (no `window_mode` key) is an existing install: it moves to app
+    /// mode and gets the one-time notice. `None` if the text is not settings.
+    pub fn from_saved(text: &str) -> Option<Settings> {
+        let value: serde_json::Value = serde_json::from_str(text).ok()?;
+        let migrating = value.is_object() && value.get("window_mode").is_none();
+        let settings: Settings = serde_json::from_value(value).ok()?;
+        Some(if migrating {
+            Settings {
+                window_mode: WindowMode::App,
+                window_notice: true,
+                ..settings
+            }
+        } else {
+            settings
+        })
+    }
+
+    pub fn is_widget(&self) -> bool {
+        self.window_mode == WindowMode::Widget
+    }
+
+    /// The settings the window, hotkey and peek code act on. In widget mode
+    /// they are these settings unchanged; in app mode the peek hotkey and
+    /// both window layers are off (the stored values stay for a switch back).
+    pub fn for_windows(&self) -> Settings {
+        if self.is_widget() {
+            self.clone()
+        } else {
+            Settings {
+                board_hotkey: String::new(),
+                always_on_top: false,
+                always_on_bottom: false,
+                ..self.clone()
+            }
         }
     }
 
@@ -379,5 +450,115 @@ mod tests {
         .validated()
         .unwrap();
         assert_eq!(long.weather_location.chars().count(), MAX_LOCATION_CHARS);
+    }
+
+    /// A settings file exactly as 0.7.0 wrote it (every key of that
+    /// version, pretty-printed by `Storage::write`).
+    const SAVED_0_7_0: &str = r#"{
+  "folder": "C:\\Users\\me\\OneDrive\\Vindictive",
+  "hotkey": "Ctrl+Shift+Space",
+  "board_hotkey": "Ctrl+Alt+Shift+Space",
+  "dock": "left",
+  "always_on_top": false,
+  "always_on_bottom": true,
+  "autostart": true,
+  "notify_new_tips": true,
+  "theme": "nerv",
+  "columns": 4,
+  "language": "zh",
+  "weather_location": "Nottingham",
+  "show_panel": true,
+  "editor_command": "code",
+  "fit_height": true,
+  "window_opacity": 50,
+  "auto_update_check": true,
+  "highlight_words": ["deadline"]
+}"#;
+
+    #[test]
+    fn default_window_mode_is_app() {
+        let s = Settings::default();
+        assert_eq!(s.window_mode, WindowMode::App);
+        assert!(!s.window_notice, "a new install has nothing to be told");
+        assert_eq!(s.density, Density::Comfortable);
+        assert!(s.validated().is_ok());
+        let json = serde_json::to_value(&s).unwrap();
+        assert_eq!(json["window_mode"], "app");
+        assert_eq!(json["window_notice"], false);
+        assert_eq!(json["density"], "comfortable");
+        // Keys missing from what the frontend sends read as the defaults.
+        let sent: Settings = serde_json::from_str(r#"{"folder":"D:/tips"}"#).unwrap();
+        assert_eq!(sent.window_mode, WindowMode::App);
+        assert!(!sent.window_notice);
+    }
+
+    #[test]
+    fn old_settings_files_load_in_app_mode_with_the_notice() {
+        let old_shapes = [
+            SAVED_0_7_0,
+            // 0.7.0 with the 0.6 "show done" switch still in it.
+            r#"{"folder":"C:/tips","columns":5,"show_done":true,"language":"zh"}"#,
+            // 0.3.x
+            r#"{"folder":"D:/tips","hotkey":"Ctrl+Shift+Space","always_on_bottom":true,"window_opacity":50}"#,
+            // 0.2.x, the GitHub era.
+            r#"{"owner":"x","repo":"y","branch":"main","dir":"tips","poll_seconds":60,"theme":"light"}"#,
+        ];
+        for text in old_shapes {
+            let s = Settings::from_saved(text).unwrap();
+            assert_eq!(s.window_mode, WindowMode::App, "{text}");
+            assert!(s.window_notice, "{text}");
+            assert_eq!(s.density, Density::Comfortable);
+            assert!(s.clone().repaired().validated().is_ok(), "{text}");
+        }
+        let s = Settings::from_saved(SAVED_0_7_0).unwrap();
+        // Everything else is read as saved, ready for a switch back.
+        assert_eq!(s.folder, "C:\\Users\\me\\OneDrive\\Vindictive");
+        assert_eq!(s.dock, Dock::Left);
+        assert!(s.always_on_bottom);
+        assert_eq!(s.theme, Theme::Nerv);
+        assert_eq!(s.language, Language::Zh);
+        assert_eq!(s.highlight_words, vec!["deadline"]);
+        assert_eq!(s.board_hotkey, "Ctrl+Alt+Shift+Space");
+    }
+
+    #[test]
+    fn files_with_a_window_mode_load_as_saved() {
+        let widget = Settings::from_saved(
+            r#"{"folder":"C:/tips","window_mode":"widget","window_notice":false,"density":"compact"}"#,
+        )
+        .unwrap();
+        assert_eq!(widget.window_mode, WindowMode::Widget);
+        assert!(!widget.window_notice);
+        assert_eq!(widget.density, Density::Compact);
+        // Dismissed once: stays dismissed.
+        let app = Settings::from_saved(r#"{"window_mode":"app","window_notice":false}"#).unwrap();
+        assert!(!app.window_notice);
+        // A saved round trip keeps every new key.
+        let text = serde_json::to_string_pretty(&widget).unwrap();
+        assert_eq!(Settings::from_saved(&text).unwrap(), widget);
+        // Not settings at all: no value, so the caller falls back to defaults.
+        assert!(Settings::from_saved("{not json").is_none());
+        assert!(Settings::from_saved(r#"{"window_mode":"floating"}"#).is_none());
+    }
+
+    #[test]
+    fn app_mode_turns_the_peek_hotkey_and_layers_off_for_the_window_code() {
+        let widget = Settings {
+            window_mode: WindowMode::Widget,
+            always_on_bottom: true,
+            ..Default::default()
+        };
+        assert_eq!(widget.for_windows(), widget, "widget mode is unchanged");
+        let app = Settings {
+            window_mode: WindowMode::App,
+            always_on_top: true,
+            always_on_bottom: false,
+            ..Default::default()
+        };
+        let effective = app.for_windows();
+        assert_eq!(effective.board_hotkey, "");
+        assert!(!effective.always_on_top && !effective.always_on_bottom);
+        assert_eq!(effective.hotkey, app.hotkey, "quick capture stays");
+        assert!(app.always_on_top, "the stored value is kept");
     }
 }

@@ -207,7 +207,12 @@ pub fn fit_window(app: AppHandle, state: State<'_, AppState>, height: f64) -> Re
     if !height.is_finite() || height <= 0.0 {
         return Err("bad height".into());
     }
-    windows::fit_main(&app, state.settings().dock, height)
+    let settings = state.settings();
+    // The app window keeps the size the user gives it.
+    if !settings.is_widget() {
+        return Ok(());
+    }
+    windows::fit_main(&app, settings.dock, height)
 }
 
 /// Open the tip's file in the editor; returns the file path. Async and on a
@@ -417,10 +422,12 @@ pub async fn save_settings(
     }
     // Hotkeys before the save: one another app owns rejects the whole save
     // and the old hotkeys stay registered.
-    hotkeys::switch(&app, &previous, &clean)?;
+    // In app mode the peek hotkey is off (`for_windows`), so a mode change
+    // registers or releases it here.
+    hotkeys::switch(&app, &previous.for_windows(), &clean.for_windows())?;
     // Save first: if that fails the board and the old folder stay as they were.
     if let Err(e) = state.set_settings(clean.clone()) {
-        if let Err(back) = hotkeys::switch(&app, &clean, &previous) {
+        if let Err(back) = hotkeys::switch(&app, &clean.for_windows(), &previous.for_windows()) {
             log::warn!("restoring the old hotkeys: {back}");
         }
         return Err(e);
@@ -508,14 +515,31 @@ pub fn hide_capture(app: AppHandle) -> Result<(), String> {
 
 #[tauri::command]
 pub fn dock_window(app: AppHandle, state: State<'_, AppState>, dock: Dock) -> Result<(), String> {
-    windows::dock_main(&app, dock)?;
-    let settings = Settings {
-        dock,
-        ..state.settings()
-    };
+    let current = state.settings();
+    // Docking moves the widget only; the choice is kept for a switch back.
+    if current.is_widget() {
+        windows::dock_main(&app, dock)?;
+    }
+    let settings = Settings { dock, ..current };
     state.set_settings(settings)?;
     state.emit(&app);
     Ok(())
+}
+
+/// The user has read the one-time notice that the board became an app
+/// window. Returns the saved settings.
+#[tauri::command]
+pub fn dismiss_window_notice(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<Settings, String> {
+    let settings = Settings {
+        window_notice: false,
+        ..state.settings()
+    };
+    state.set_settings(settings.clone())?;
+    state.emit(&app);
+    Ok(settings)
 }
 
 /// Frontend errors land in the same log file as backend ones.

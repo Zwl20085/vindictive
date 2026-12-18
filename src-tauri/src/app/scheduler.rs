@@ -6,6 +6,7 @@ use std::time::{Duration, Instant};
 
 use tauri::AppHandle;
 
+use super::app_window;
 use super::notify;
 use super::settings::Language;
 use super::state::{now, AppState};
@@ -49,6 +50,7 @@ async fn tick(app: &AppHandle) {
         }
     }
     fire_reminders(app, &state);
+    app_window::flush(app);
 }
 
 fn announce_new_tips(app: &AppHandle, state: &AppState, new_ids: &[String]) {
