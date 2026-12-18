@@ -112,6 +112,14 @@ export function weekRange(first: Date, last: Date, lang: Language = current): st
   return `${MONTHS_LONG[first.getMonth()]} ${first.getDate()}–${end}, ${last.getFullYear()}`;
 }
 
+/** Short week span for the ledger header: `DEC 14–20`, `DEC 28 – JAN 3` / `12月14日–20日`. */
+export function weekSpan(first: Date, last: Date, lang: Language = current): string {
+  const sameMonth = first.getMonth() === last.getMonth();
+  if (lang === 'zh') return `${first.getMonth() + 1}月${first.getDate()}日–${sameMonth ? '' : `${last.getMonth() + 1}月`}${last.getDate()}日`;
+  const start = `${monthShort(first, lang)} ${first.getDate()}`;
+  return sameMonth ? `${start}–${last.getDate()}` : `${start} – ${monthShort(last, lang)} ${last.getDate()}`;
+}
+
 /** Calendar heading: `December 2026` / `2026年12月`. */
 export function monthYear(date: Date, lang: Language = current): string {
   return lang === 'zh' ? `${date.getFullYear()}年${date.getMonth() + 1}月` : `${MONTHS_LONG[date.getMonth()]} ${date.getFullYear()}`;

@@ -2,6 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mockInvoke, resetMock } from '../mock/backend';
 import { setLocale } from '../lib/i18n';
 import { App } from './app';
+import { TASK_MIME } from './drag';
 import { closeMenu } from './menu';
 import { hideToast } from './toast';
 
@@ -56,16 +57,21 @@ const press = (key: string, init: KeyboardEventInit = {}, target: EventTarget = 
 const toastText = (): string => document.querySelector('.toast')?.textContent ?? '';
 
 describe('app shell', () => {
-  it('opens on Today: dated heading, Next-up card, overdue and today sections, nav, week strip, capture bar', async () => {
+  it('opens on Today: dated heading, summary line, countdown, overdue and today sections, both navs, week ledger, capture bar', async () => {
     resetMock();
     await boot();
     expect($('.view-title').textContent).toMatch(/\w+day, \w+ \d+/);
-    expect($('.nextup-card')).toBeTruthy();
+    expect($('.day-summary').textContent).toMatch(/^\d+ overdue · \d+ today/);
+    expect($('.nextup-card .countdown .countdown-value').textContent).toMatch(/^\d+$/);
     expect(Array.from(document.querySelectorAll('.section-label')).map((n) => n.textContent)).toEqual(['Overdue', 'Today']);
     expect(document.querySelectorAll('.topnav .tabs .tab')).toHaveLength(8);
     expect($('.tab[aria-current="page"]').getAttribute('aria-label')).toBe('Today');
-    expect(document.querySelectorAll('.week-day')).toHaveLength(7);
-    expect(document.querySelectorAll('.plan-day')).toHaveLength(7);
+    const side = Array.from(document.querySelectorAll<HTMLButtonElement>('.side-nav-item'));
+    expect(side).toHaveLength(8);
+    expect($('.side-nav-item[aria-current="page"]').getAttribute('aria-label')).toMatch(/^Today, \d+ tasks, \d+ overdue$/);
+    expect($('.side-nav-item[aria-current="page"] .side-nav-overdue').textContent).toMatch(/^\d+$/);
+    expect(document.querySelectorAll('.ledger-day')).toHaveLength(7);
+    expect($('.ledger-day.is-today .tick')).toBeTruthy();
     expect($('.capture-input').getAttribute('placeholder')).toMatch(/Add a task/);
     expect($('.chip-default').textContent).toContain('Today');
   });
@@ -95,12 +101,40 @@ describe('app shell', () => {
   it('opens a day from the sidebar and lists what is due then', async () => {
     resetMock();
     await boot();
-    const today = $<HTMLButtonElement>('.plan-day.is-today');
+    const today = $<HTMLButtonElement>('.ledger-day.is-today');
     today.click();
     expect(window.location.hash).toMatch(/^#day\/\d{4}-\d{2}-\d{2}$/);
     expect(rows().length).toBeGreaterThan(0);
-    $<HTMLButtonElement>('.week-nav .ctl:last-child').click();
-    expect($('.week-range').textContent).toMatch(/\d/);
+    expect($('.ledger-day[aria-current="date"]').classList.contains('is-today')).toBe(true);
+    const title = $('.ledger-title').textContent;
+    expect(title).toMatch(/^Week \d+ · /);
+    const [, thisWeek, next] = Array.from(document.querySelectorAll<HTMLButtonElement>('.ledger-nav .ctl'));
+    expect(thisWeek?.disabled).toBe(true);
+    next?.click();
+    expect($('.ledger-title').textContent).not.toBe(title);
+    expect(document.querySelector('.ledger-day.is-today')).toBeNull();
+    document.querySelectorAll<HTMLButtonElement>('.ledger-nav .ctl')[1]?.click();
+    expect($('.ledger-title').textContent).toBe(title);
+  });
+
+  it('dropping a task on a ledger day reschedules it to that day, keeping its time', async () => {
+    resetMock();
+    await boot();
+    const target = $<HTMLButtonElement>('.ledger-day:not(.is-today)');
+    const day = target.dataset.day as string;
+    const event = new Event('drop', { bubbles: true, cancelable: true });
+    Object.defineProperty(event, 'dataTransfer', { value: { types: [TASK_MIME], getData: () => 'dyno-coolant' } });
+    target.dispatchEvent(event);
+    await vi.waitFor(async () => expect(((await mockInvoke('get_state')).tips.find((t) => t.id === 'dyno-coolant'))?.due).toBe(`${day} 14:30`));
+  });
+
+  it('switches views from the sidebar navigation', async () => {
+    resetMock();
+    await boot();
+    $<HTMLButtonElement>('.side-nav-item[aria-label^="Upcoming"]').click();
+    expect($('.view-title').textContent).toBe('Upcoming');
+    expect($('.side-nav-item[aria-current="page"]').getAttribute('aria-label')).toMatch(/^Upcoming/);
+    expect($('.view-sub').textContent).toBe('Scheduled for later');
   });
 });
 

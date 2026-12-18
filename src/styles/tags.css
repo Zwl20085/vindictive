@@ -1,0 +1,46 @@
+/* The Tags page: one card per tag with its open count. */
+.tag-grid {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
+  gap: var(--sp-3);
+}
+
+.tag-card {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+  width: 100%;
+  padding: var(--sp-3) var(--sp-4);
+  border: 1px solid var(--border);
+  border-radius: var(--r-row);
+  background: var(--layer-surface);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease);
+}
+
+.tag-card:hover {
+  background: var(--surface-raised);
+}
+
+.tag-card .icon {
+  color: var(--text-muted);
+}
+
+.tag-card-name {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-weight: var(--w-medium);
+}
+
+.tag-card-count {
+  color: var(--text-faint);
+  font-size: var(--fs-13);
+}

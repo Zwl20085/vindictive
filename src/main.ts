@@ -1,9 +1,11 @@
 import './styles/tokens.css';
 import './styles/shell.css';
+import './styles/topbar.css';
 import './styles/sidebar.css';
 import './styles/clawd.css';
 import './styles/list.css';
 import './styles/cards.css';
+import './styles/tags.css';
 import './styles/board.css';
 import './styles/calendar.css';
 import './styles/capture-bar.css';

@@ -1,40 +1,81 @@
-/* Cards and states: the Next-up card, empty / loading / welcome, the Tags page. */
-/* ---- Next-up card ---- */
+/* Cards and states: the Next-up countdown, empty / loading / welcome. */
+/* ---- Next up: the countdown panel ---- */
 .nextup {
   margin-bottom: var(--sp-6);
 }
 
+/* A flat hairline panel: the countdown block on the left, the task beside it. */
 .nextup-card {
-  --tone: var(--accent);
-  position: relative;
-  padding: var(--sp-5);
-  padding-left: calc(var(--sp-5) + 3px);
+  display: grid;
+  grid-template-columns: 136px minmax(0, 1fr);
   border: 1px solid var(--border);
-  border-radius: var(--r-row);
+  border-radius: var(--r-panel);
   background: var(--layer-surface);
   overflow: hidden;
 }
 
-.nextup-card::before {
-  content: '';
-  position: absolute;
-  left: 0;
-  top: 0;
-  bottom: 0;
-  width: 3px;
-  background: var(--tone);
+/* The time left in the urgency hue: the largest thing on screen is how much time you have. */
+.countdown {
+  --fill: var(--urgency-none);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: var(--sp-1);
+  padding: var(--sp-4);
+  background: var(--fill);
+  color: var(--on-urgency);
 }
 
-.nextup-card[data-tone='overdue'] {
-  --tone: var(--urgency-overdue);
+.countdown[data-urgency='overdue'] {
+  --fill: var(--urgency-overdue);
 }
 
-.nextup-card[data-tone='critical'] {
-  --tone: var(--urgency-critical);
+.countdown[data-urgency='critical'] {
+  --fill: var(--urgency-critical);
 }
 
-.nextup-card[data-tone='high'] {
-  --tone: var(--warning);
+.countdown[data-urgency='soon'] {
+  --fill: var(--urgency-soon);
+}
+
+.countdown[data-urgency='later'] {
+  --fill: var(--urgency-later);
+}
+
+.countdown-figure {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-1);
+}
+
+.countdown-value,
+.countdown-unit {
+  font-stretch: var(--display-stretch);
+}
+
+.countdown-value {
+  font-size: var(--fs-48);
+  font-weight: var(--w-medium);
+  line-height: 1;
+}
+
+.countdown-unit {
+  font-size: var(--fs-22);
+  font-weight: var(--w-medium);
+  line-height: 1;
+}
+
+.countdown-word {
+  font-family: var(--font-display);
+  font-size: var(--fs-12);
+  font-weight: var(--w-medium);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.nextup-body {
+  min-width: 0;
+  padding: var(--sp-4) var(--sp-5);
 }
 
 .nextup-top {
@@ -58,19 +99,30 @@
   background: none;
   color: var(--text);
   font-family: var(--font-display);
+  font-stretch: var(--display-stretch);
   font-size: var(--fs-22);
-  font-weight: var(--w-bold);
+  font-weight: var(--w-medium);
   line-height: var(--lh-heading);
   text-align: left;
   cursor: pointer;
 }
 
 .nextup-title:hover {
-  color: var(--accent);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.nextup-card.is-completing .nextup-title {
+  text-decoration: line-through var(--text-muted);
+}
+
+.nextup-card.is-completing .ring {
+  --tone: var(--success);
+  color: var(--bg);
 }
 
 .nextup-note {
-  margin-top: var(--sp-2);
+  margin-top: var(--sp-1);
   color: var(--text-muted);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -82,7 +134,7 @@
   flex-wrap: wrap;
   align-items: center;
   gap: var(--sp-2) var(--sp-4);
-  margin-top: var(--sp-3);
+  margin-top: var(--sp-2);
 }
 
 .nextup-step {
@@ -90,8 +142,8 @@
   align-items: flex-end;
   justify-content: space-between;
   gap: var(--sp-4);
-  margin-top: var(--sp-4);
-  padding-top: var(--sp-4);
+  margin-top: var(--sp-3);
+  padding-top: var(--sp-3);
   border-top: 1px solid var(--border);
 }
 
@@ -128,8 +180,31 @@
 }
 
 .nextup-progress {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-2);
   color: var(--text-faint);
   font-size: var(--fs-13);
+}
+
+/* Checklist progress in the tick grammar; a short bar past eight items. */
+.progress-ticks {
+  display: inline-flex;
+  gap: 2px;
+}
+
+.progress-bar {
+  display: inline-block;
+  width: 64px;
+  height: var(--tick);
+  border: 1px solid var(--text-faint);
+}
+
+.progress-bar-fill {
+  display: block;
+  height: 100%;
+  width: calc(var(--ratio, 0) * 100%);
+  background: var(--text);
 }
 
 .check {
@@ -146,9 +221,29 @@
     margin-bottom: var(--sp-5);
   }
 
+  /* The countdown becomes a strip across the top: number, unit and word on one line. */
   .nextup-card {
-    padding: var(--sp-4);
-    padding-left: calc(var(--sp-4) + 3px);
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .countdown {
+    flex-direction: row;
+    align-items: baseline;
+    justify-content: flex-start;
+    gap: var(--sp-2);
+    padding: var(--sp-2) var(--sp-3);
+  }
+
+  .countdown-value {
+    font-size: var(--fs-32);
+  }
+
+  .countdown-unit {
+    font-size: var(--fs-17);
+  }
+
+  .nextup-body {
+    padding: var(--sp-3);
   }
 
   .nextup-title {
@@ -207,7 +302,7 @@
   height: 48px;
   margin-bottom: var(--sp-2);
   border: 1px solid var(--border);
-  border-radius: 50%;
+  border-radius: var(--r-control);
   background: var(--surface);
   color: var(--text-muted);
 }
@@ -248,7 +343,7 @@
 .skeleton-ring {
   width: 20px;
   height: 20px;
-  border-radius: 50%;
+  border-radius: var(--r-control);
   background: var(--surface-raised);
 }
 
@@ -280,57 +375,11 @@
 
 .welcome h2 {
   font-family: var(--font-display);
+  font-stretch: var(--display-stretch);
   font-size: var(--fs-22);
   line-height: var(--lh-heading);
 }
 
 .welcome p {
   color: var(--text-muted);
-}
-
-/* ---- Tags page ---- */
-.tag-grid {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(200px, 1fr));
-  gap: var(--sp-3);
-}
-
-.tag-card {
-  display: flex;
-  align-items: center;
-  gap: var(--sp-3);
-  width: 100%;
-  padding: var(--sp-3) var(--sp-4);
-  border: 1px solid var(--border);
-  border-radius: var(--r-row);
-  background: var(--layer-surface);
-  color: var(--text);
-  text-align: left;
-  cursor: pointer;
-  transition: background-color var(--dur-fast) var(--ease);
-}
-
-.tag-card:hover {
-  background: var(--surface-raised);
-}
-
-.tag-card .icon {
-  color: var(--accent);
-}
-
-.tag-card-name {
-  flex: 1 1 auto;
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  font-weight: var(--w-medium);
-}
-
-.tag-card-count {
-  color: var(--text-faint);
-  font-size: var(--fs-13);
 }

@@ -60,8 +60,10 @@ export function viewHeading(query: ListQuery, now: Date): { title: string; subti
   return { title: t(TITLES[query.view]), subtitle: t(SUBTITLES[query.view]) };
 }
 
-export function renderHead(title: string, subtitle: string): HTMLElement {
-  return el('header', { className: 'view-head' }, el('h1', { className: 'view-title', text: title }), el('p', { className: 'view-sub', text: subtitle }));
+/** The fixed heading; `subtitle` is plain text or a ready line (Today's summary). */
+export function renderHead(title: string, subtitle: string | HTMLElement): HTMLElement {
+  const sub = typeof subtitle === 'string' ? el('p', { className: 'view-sub', text: subtitle }) : subtitle;
+  return el('header', { className: 'view-head' }, el('h1', { className: 'view-title', text: title }), sub);
 }
 
 function sectionHead(section: Section, options: ListViewOptions): HTMLElement | null {

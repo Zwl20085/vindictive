@@ -1,14 +1,93 @@
-/* Sidebar: clock / weather / Clawd, week strip, daily plan. */
+/* Sidebar: view navigation, clock / weather / Clawd, the week ledger. Hairlines between parts. */
 .sidebar > * + * {
   border-top: 1px solid var(--border);
 }
 
-.eyebrow {
-  color: var(--text-faint);
+/* ---- Navigation: icon, name, count; the current view is ink-inverted ---- */
+.side-nav {
+  padding: var(--sp-3) var(--sp-3);
+}
+
+.side-nav-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.side-nav-item {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--sp-3);
+  width: 100%;
+  height: 32px;
+  padding: 0 var(--sp-2) 0 var(--sp-3);
+  border: 0;
+  border-radius: var(--r-row);
+  background: transparent;
+  color: var(--text-muted);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color var(--dur-fast) var(--ease),
+    color var(--dur-fast) var(--ease);
+}
+
+.side-nav-item:hover {
+  background: var(--surface-raised);
+  color: var(--text);
+}
+
+.side-nav-item[aria-current='page'] {
+  background: var(--accent-fill);
+  color: var(--on-accent);
+}
+
+.side-nav-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: var(--fs-13);
+  font-weight: var(--w-medium);
+}
+
+.side-nav-counts {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.side-nav-count {
+  min-width: 16px;
+  font-size: var(--fs-13);
+  text-align: right;
+}
+
+/* The overdue part of Today: numerals on the overdue fill (AA in the contrast test). */
+.side-nav-overdue {
+  min-width: 18px;
+  padding: 0 3px;
+  border-radius: var(--r-control);
+  background: var(--urgency-overdue);
+  color: var(--on-urgency);
   font-size: var(--fs-12);
   font-weight: var(--w-medium);
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+  line-height: 16px;
+  text-align: center;
+}
+
+/* The folded sidebar is a drawer beside the icon tabs, which already navigate. */
+@media (max-width: 899.98px) {
+  .side-nav {
+    display: none;
+  }
+
+  .sidebar > .side-nav + * {
+    border-top: 0;
+  }
 }
 
 /* Clock left, weather right, Clawd pacing on his own strip below. */
@@ -59,7 +138,9 @@
 .panel-hm,
 .panel-temp {
   font-family: var(--font-display);
-  font-weight: var(--w-bold);
+  font-stretch: var(--display-stretch);
+  font-variant-numeric: tabular-nums;
+  font-weight: var(--w-medium);
   font-size: var(--fs-32);
   line-height: 1;
 }
@@ -89,105 +170,48 @@
   color: var(--danger);
 }
 
-.week,
-.plan {
-  padding: var(--sp-4) var(--sp-5);
+/* ---- Week ledger: seven rows of date, load ticks and count ---- */
+.ledger {
+  padding: var(--sp-3) var(--sp-3) var(--sp-4);
 }
 
-.week-head,
-.plan-head {
+.ledger-head {
   display: flex;
   align-items: center;
   justify-content: space-between;
   gap: var(--sp-2);
+  padding-left: var(--sp-3);
 }
 
-.week-range {
-  margin-top: var(--sp-1);
-  font-size: var(--fs-13);
-  font-weight: var(--w-medium);
+.ledger-title {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.week-nav {
+.ledger-nav {
   display: flex;
+  flex: 0 0 auto;
 }
 
-.week-days {
-  display: grid;
-  grid-template-columns: repeat(7, minmax(0, 1fr));
-  gap: var(--sp-1);
-  margin-top: var(--sp-3);
-}
-
-.week-day {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 2px;
-  min-height: 64px;
-  padding: var(--sp-1) 0;
-  border: 1px solid transparent;
-  border-radius: var(--r-row);
-  background: transparent;
-  color: var(--text);
-  cursor: pointer;
-  transition: background-color var(--dur-fast) var(--ease);
-}
-
-.week-day:hover {
-  background: var(--surface-raised);
-}
-
-.week-initial {
-  color: var(--text-faint);
-  font-size: var(--fs-12);
-}
-
-.week-num {
-  font-size: var(--fs-15);
-  font-weight: var(--w-medium);
-  line-height: 24px;
-  min-width: 28px;
-  border-radius: var(--r-control);
-}
-
-.week-count {
-  min-height: 16px;
-  color: var(--accent);
-  font-size: var(--fs-12);
-  font-weight: var(--w-medium);
-}
-
-.week-day.is-today .week-num {
-  background: var(--accent-fill);
-  color: var(--on-accent);
-}
-
-.week-day[aria-current='date'] {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-}
-
-.plan-total {
-  color: var(--text-faint);
-  font-size: var(--fs-12);
-}
-
-.plan-list {
+.ledger-days {
   list-style: none;
-  margin: var(--sp-3) 0 0;
+  margin: var(--sp-2) 0 0;
   padding: 0;
   display: flex;
   flex-direction: column;
-  gap: var(--sp-1);
+  gap: 2px;
 }
 
-.plan-day {
-  display: flex;
+.ledger-day {
+  display: grid;
+  grid-template-columns: 44px minmax(0, 1fr) 24px;
   align-items: center;
-  gap: var(--sp-3);
+  gap: var(--sp-2);
   width: 100%;
-  padding: var(--sp-2);
+  height: 30px;
+  padding: 0 var(--sp-2) 0 var(--sp-1);
   border: 1px solid transparent;
   border-radius: var(--r-row);
   background: transparent;
@@ -197,71 +221,62 @@
   transition: background-color var(--dur-fast) var(--ease);
 }
 
-.plan-day:hover {
+.ledger-day:hover {
   background: var(--surface-raised);
 }
 
-.plan-day.is-today {
-  background: var(--accent-soft);
+.ledger-day[aria-current='date'] {
+  border-color: var(--text);
 }
 
-.plan-day[aria-current='date'] {
-  border-color: var(--accent);
-}
-
-.plan-badge {
-  flex: 0 0 auto;
+.ledger-date {
   display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  width: 40px;
-  height: 40px;
-  border: 1px solid var(--border-strong);
+  align-items: baseline;
+  justify-content: space-between;
+  height: 22px;
+  padding: 0 var(--sp-2);
   border-radius: var(--r-control);
-  font-weight: var(--w-medium);
-  line-height: 1.1;
+  line-height: 22px;
 }
 
-.plan-month {
+.ledger-wd {
+  color: var(--text-faint);
+  font-family: var(--font-display);
+  font-size: var(--fs-12);
+  font-weight: var(--w-medium);
+}
+
+.ledger-num {
+  font-size: var(--fs-15);
+  font-weight: var(--w-medium);
+}
+
+/* Today: the date block is ink-inverted (the ticks stay on graphite so their hues read). */
+.ledger-day.is-today .ledger-date {
+  background: var(--accent-fill);
+  color: var(--on-accent);
+}
+
+.ledger-day.is-today .ledger-wd {
+  color: var(--on-accent);
+}
+
+.ledger-ticks {
+  display: flex;
+  align-items: center;
+  gap: var(--tick-gap);
+  min-width: 0;
+  overflow: hidden;
+}
+
+.ledger-more {
+  margin-left: 2px;
   color: var(--text-faint);
   font-size: var(--fs-12);
-  font-weight: var(--w-regular);
 }
 
-.plan-text {
-  flex: 1 1 auto;
-  display: flex;
-  flex-direction: column;
-  min-width: 0;
-}
-
-.plan-name {
-  font-weight: var(--w-medium);
-}
-
-.plan-day.is-today .plan-name {
-  color: var(--accent);
-}
-
-.plan-sub {
+.ledger-count {
   color: var(--text-muted);
   font-size: var(--fs-13);
-}
-
-.plan-count {
-  flex: 0 0 auto;
-  min-width: var(--hit);
-  padding: 2px var(--sp-2);
-  border-radius: var(--r-control);
-  background: var(--surface-raised);
-  color: var(--text-muted);
-  font-size: var(--fs-12);
-  font-weight: var(--w-medium);
-  text-align: center;
-}
-
-.plan-day.is-today .plan-count {
-  background: var(--surface-raised);
-  color: var(--accent);
+  text-align: right;
 }

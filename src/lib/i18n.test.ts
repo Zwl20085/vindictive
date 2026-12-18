@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it } from 'vitest';
-import { countTasks, formatDateTime, formatPanelDate, isLanguage, kindLabel, locale, longDate, monthDay, monthShort, monthYear, setLocale, spanUnits, stringKeys, t, tf, tOr, weekday, weekdayInitial, weekdayLong, weekRange, type StringKey } from './i18n';
+import { countTasks, formatDateTime, formatPanelDate, isLanguage, kindLabel, locale, longDate, monthDay, monthShort, monthYear, setLocale, spanUnits, stringKeys, t, tf, tOr, weekday, weekdayInitial, weekdayLong, weekRange, weekSpan, type StringKey } from './i18n';
 import { countdown, formatLocal, formatSpan, DAY_MS, HOUR_MS } from './time';
 
 afterEach(() => setLocale('en'));
@@ -95,6 +95,10 @@ describe('interpolation and new date words', () => {
     expect(monthDay(date, 'en', 2025)).toBe('Sep 21, 2026');
     expect(weekRange(date, new Date(2026, 8, 27), 'en')).toBe('September 21–27, 2026');
     expect(weekRange(new Date(2026, 8, 28), new Date(2026, 9, 4), 'zh')).toBe('2026年9月28日–10月4日');
+    expect(weekSpan(new Date(2026, 11, 14), new Date(2026, 11, 20), 'en')).toBe('DEC 14–20');
+    expect(weekSpan(new Date(2026, 11, 28), new Date(2027, 0, 3), 'en')).toBe('DEC 28 – JAN 3');
+    expect(weekSpan(new Date(2026, 8, 28), new Date(2026, 9, 4), 'zh')).toBe('9月28日–10月4日');
+    expect(weekSpan(new Date(2026, 11, 14), new Date(2026, 11, 20), 'zh')).toBe('12月14日–20日');
   });
   it('the interface never says "tip" outside Settings > Data', () => {
     for (const key of stringKeys('en') as StringKey[]) {

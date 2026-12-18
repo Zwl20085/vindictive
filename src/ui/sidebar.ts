@@ -1,93 +1,98 @@
 /**
- * The sidebar: clock / weather / Clawd, the week strip and the daily plan.
- * Every day is a link to that day's list and a drop target for a dragged row.
+ * The sidebar: the view navigation, clock / weather / Clawd, and the week
+ * ledger. Each ledger row is a day: weekday letter, date, one load tick per
+ * task due that day (urgency hue; done ones hollow) and the open count. Every
+ * row is a link to that day's list and a drop target for a dragged task.
  */
-import { countTasks, monthShort, t, tf, weekdayInitial, weekdayLong, weekRange } from '../lib/i18n';
+import type { NavCounts } from '../lib/day-summary';
+import { countTasks, t, tf, weekdayInitial, weekdayLong, weekRange, weekSpan } from '../lib/i18n';
+import { dayLoads, isoWeek, type DayLoad } from '../lib/ledger';
 import { dayDiff, dayKey } from '../lib/reldate';
-import { dueCounts, weekDays } from '../lib/week';
+import { weekDays } from '../lib/week';
 import type { BoardState } from '../types';
 import { el } from './dom';
 import { dayDropTarget } from './drag';
-import { icon } from './icons';
+import { icon, type IconName } from './icons';
 import type { Panel } from './panel';
+import { renderSideNav } from './side-nav';
+import type { Route } from './store';
 
 export interface SidebarOptions {
   state: BoardState | undefined;
   now: Date;
   weekOffset: number;
+  route: Route;
+  counts: NavCounts | undefined;
   /** `YYYY-MM-DD` of the day list being shown, if any. */
   activeDay?: string;
+  go: (route: Route) => void;
   onWeek: (offset: number) => void;
   onDay: (key: string) => void;
   onDropDay: (id: string, key: string) => void;
 }
 
-function navButton(name: 'chevronLeft' | 'chevronRight', label: string, onClick: () => void): HTMLButtonElement {
-  const b = el('button', { type: 'button', className: 'ctl', 'aria-label': label, title: label }, icon(name));
+const EMPTY: DayLoad = { open: 0, ticks: [], more: 0 };
+
+function weekButton(name: IconName, label: string, onClick: () => void, disabled = false): HTMLButtonElement {
+  const b = el('button', { type: 'button', className: 'ctl ledger-nav-btn', 'aria-label': label, title: label }, icon(name));
+  b.disabled = disabled;
   b.addEventListener('click', onClick);
   return b;
 }
 
-function weekStrip(days: readonly Date[], counts: ReadonlyMap<string, number>, o: SidebarOptions): HTMLElement {
-  const first = days[0] as Date;
-  const last = days[days.length - 1] as Date;
-  const strip = el('div', { className: 'week-days', role: 'list' });
-  for (const day of days) {
-    const key = dayKey(day);
-    const n = counts.get(key) ?? 0;
-    const button = el(
-      'button',
-      { type: 'button', className: 'week-day', role: 'listitem', 'aria-label': `${weekdayLong(day)} ${day.getDate()}, ${countTasks(n)}` },
-      el('span', { className: 'week-initial', text: weekdayInitial(day) }),
-      el('span', { className: 'week-num num', text: String(day.getDate()) }),
-      el('span', { className: 'week-count num', text: n ? String(n) : '' }),
-    );
-    if (dayDiff(day, o.now) === 0) button.classList.add('is-today');
-    if (o.activeDay === key) button.setAttribute('aria-current', 'date');
-    button.addEventListener('click', () => o.onDay(key));
-    dayDropTarget(button, key, o.onDropDay);
-    strip.append(button);
-  }
-  return el(
-    'section',
-    { className: 'week', 'aria-label': t('thisWeek') },
-    el(
-      'div',
-      { className: 'week-head' },
-      el('div', {}, el('p', { className: 'eyebrow', text: t('thisWeek') }), el('p', { className: 'week-range', text: weekRange(first, last) })),
-      el('div', { className: 'week-nav' }, navButton('chevronLeft', t('prevWeek'), () => o.onWeek(o.weekOffset - 1)), navButton('chevronRight', t('nextWeekNav'), () => o.onWeek(o.weekOffset + 1))),
-    ),
-    strip,
-  );
+function loadTicks(load: DayLoad): HTMLElement {
+  const ticks = load.ticks.map((tone) => {
+    const tick = el('span', { className: 'tick' });
+    tick.dataset.tone = tone;
+    return tick;
+  });
+  return el('span', { className: 'ledger-ticks', 'aria-hidden': 'true' }, ...ticks, load.more ? el('span', { className: 'ledger-more display', text: `+${load.more}` }) : null);
 }
 
-function planDay(day: Date, n: number, o: SidebarOptions): HTMLElement {
+function ledgerDay(day: Date, load: DayLoad, o: SidebarOptions): HTMLElement {
   const key = dayKey(day);
   const today = dayDiff(day, o.now) === 0;
-  const item = el(
+  const row = el(
     'button',
-    { type: 'button', className: 'plan-day' },
-    el('span', { className: 'plan-badge' }, el('span', { className: 'num', text: String(day.getDate()) }), el('span', { className: 'plan-month', text: monthShort(day) })),
-    el('span', { className: 'plan-text' }, el('span', { className: 'plan-name', text: today ? t('today') : weekdayLong(day) }), el('span', { className: 'plan-sub', text: n ? (n === 1 ? t('onePlanned') : tf('nPlanned', { n })) : t('openDay') })),
-    el('span', { className: 'plan-count num', text: n ? String(n) : '–', 'aria-hidden': 'true' }),
+    { type: 'button', className: 'ledger-day', 'aria-label': `${today ? `${t('today')}, ` : ''}${weekdayLong(day)} ${day.getDate()}, ${countTasks(load.open)}` },
+    el('span', { className: 'ledger-date', 'aria-hidden': 'true' }, el('span', { className: 'ledger-wd', text: weekdayInitial(day) }), el('span', { className: 'ledger-num display', text: String(day.getDate()) })),
+    loadTicks(load),
+    el('span', { className: 'ledger-count display', 'aria-hidden': 'true', text: load.open ? String(load.open) : '' }),
   );
-  if (today) item.classList.add('is-today');
-  if (o.activeDay === key) item.setAttribute('aria-current', 'date');
-  item.addEventListener('click', () => o.onDay(key));
-  dayDropTarget(item, key, o.onDropDay);
-  return el('li', {}, item);
+  row.dataset.day = key;
+  if (today) row.classList.add('is-today');
+  if (o.activeDay === key) row.setAttribute('aria-current', 'date');
+  row.addEventListener('click', () => o.onDay(key));
+  dayDropTarget(row, key, o.onDropDay);
+  return el('li', {}, row);
 }
 
-/** Rebuild the sidebar content below the clock panel. */
-export function renderSidebar(panel: Panel, o: SidebarOptions): HTMLElement[] {
+function weekLedger(o: SidebarOptions): HTMLElement {
   const days = weekDays(o.now, o.weekOffset);
-  const counts = o.state ? dueCounts(o.state, o.now) : new Map<string, number>();
-  const total = days.reduce((n, d) => n + (counts.get(dayKey(d)) ?? 0), 0);
-  const plan = el(
+  const first = days[0] as Date;
+  const last = days[days.length - 1] as Date;
+  const loads = o.state ? dayLoads(o.state, o.now) : new Map<string, DayLoad>();
+  const week = tf('weekLabel', { n: isoWeek(first) });
+  return el(
     'section',
-    { className: 'plan', 'aria-label': t('dailyPlan') },
-    el('div', { className: 'plan-head' }, el('p', { className: 'eyebrow', text: t('dailyPlan') }), el('span', { className: 'plan-total num', text: countTasks(total) })),
-    el('ul', { className: 'plan-list' }, ...days.map((d) => planDay(d, counts.get(dayKey(d)) ?? 0, o))),
+    { className: 'ledger', 'aria-label': `${week} · ${weekRange(first, last)}` },
+    el(
+      'div',
+      { className: 'ledger-head' },
+      el('p', { className: 'eyebrow ledger-title', text: `${week} · ${weekSpan(first, last)}` }),
+      el(
+        'div',
+        { className: 'ledger-nav' },
+        weekButton('chevronLeft', t('prevWeek'), () => o.onWeek(o.weekOffset - 1)),
+        weekButton('today', t('thisWeek'), () => o.onWeek(0), o.weekOffset === 0),
+        weekButton('chevronRight', t('nextWeekNav'), () => o.onWeek(o.weekOffset + 1)),
+      ),
+    ),
+    el('ul', { className: 'ledger-days' }, ...days.map((d) => ledgerDay(d, loads.get(dayKey(d)) ?? EMPTY, o))),
   );
-  return [panel.element, weekStrip(days, counts, o), plan];
+}
+
+/** Rebuild the sidebar: navigation, the clock panel, then the week ledger. */
+export function renderSidebar(panel: Panel, o: SidebarOptions): HTMLElement[] {
+  return [renderSideNav(o.route, o.counts, o.go), panel.element, weekLedger(o)];
 }

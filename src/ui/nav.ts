@@ -1,12 +1,13 @@
 /**
- * The top navigation: brand (when the sidebar is folded), the sidebar toggle,
- * eight icon tabs (keys 1 to 8) and Settings at the right. The active tab
- * carries an accent underline.
+ * The top bar. Wide windows navigate from the sidebar (side-nav.ts), so the bar
+ * holds only a search field (opens the command palette) and Settings. Where the
+ * sidebar folds away, the eight icon tabs (keys 1 to 8) and the sidebar toggle
+ * come back as the fallback; the current tab is ink with a 2 px rule.
  */
 import { t, type StringKey } from '../lib/i18n';
 import { el } from './dom';
 import { icon, type IconName } from './icons';
-import { viewTooltip, withKey } from './shortcuts';
+import { keysOf, viewTooltip, withKey } from './shortcuts';
 import type { Route } from './store';
 
 export interface Tab {
@@ -32,17 +33,6 @@ export interface NavActions {
   openPalette: () => void;
 }
 
-/** The app mark: our own drawing, a V in a rounded square. */
-export function appMark(): HTMLElement {
-  const mark = el('span', { className: 'app-mark', 'aria-hidden': 'true' });
-  mark.innerHTML = '<svg viewBox="0 0 24 24" width="24" height="24"><rect x="1" y="1" width="22" height="22" rx="7" fill="currentColor"/><path d="M7 8l5 9l5-9" fill="none" stroke="var(--bg)" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round"/></svg>';
-  return mark;
-}
-
-export function brand(): HTMLElement {
-  return el('div', { className: 'brand' }, appMark(), el('span', { className: 'brand-name', text: t('appName') }));
-}
-
 function tabButton(tab: Tab, index: number, active: boolean, go: (route: Route) => void): HTMLElement {
   const label = t(tab.label);
   const button = el('button', { type: 'button', className: 'tab', 'aria-label': label, title: viewTooltip(label, index) }, icon(tab.icon, 20));
@@ -65,7 +55,13 @@ export function renderNav(route: Route, sidebarOpen: boolean, actions: NavAction
   const settings = el('button', { type: 'button', className: 'tab tab-settings', 'aria-label': t('settings'), title: t('settings') }, icon('settings', 20));
   if (route.view === 'settings') settings.setAttribute('aria-current', 'page');
   settings.addEventListener('click', () => actions.go({ view: 'settings' }));
-  const find = el('button', { type: 'button', className: 'tab tab-palette', 'aria-label': t('paletteTitle'), title: withKey(t('paletteTitle'), 'palette'), 'aria-haspopup': 'dialog' }, icon('search', 20));
+  const find = el(
+    'button',
+    { type: 'button', className: 'tab tab-palette', 'aria-label': t('searchField'), title: withKey(t('paletteTitle'), 'palette'), 'aria-haspopup': 'dialog' },
+    icon('search'),
+    el('span', { className: 'search-field-text', text: t('searchField') }),
+    el('kbd', { className: 'search-field-key', text: keysOf('palette') }),
+  );
   find.addEventListener('click', actions.openPalette);
   return el(
     'nav',

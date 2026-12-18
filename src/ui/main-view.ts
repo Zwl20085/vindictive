@@ -4,6 +4,7 @@
  */
 import type { BoardScope, Column } from '../lib/board';
 import type { BoardFilter } from '../lib/filter';
+import { daySummary } from '../lib/day-summary';
 import { t } from '../lib/i18n';
 import { dayKey, fromDayKey } from '../lib/reldate';
 import type { BoardState } from '../types';
@@ -15,6 +16,7 @@ import type { ListHeader } from './list-header';
 import { renderHead, renderListBody, viewHeading } from './list-view';
 import type { RowHost } from './row-actions';
 import { isListRoute, type Route } from './store';
+import { summaryLine } from './summary-line';
 import { renderTags } from './tags-view';
 
 export interface MainViewOptions {
@@ -64,7 +66,7 @@ export function renderMain(o: MainViewOptions): MainView {
   const route = o.route;
   const list = isListRoute(route);
   const heading = list ? viewHeading(route, o.host.now) : { title: t(PAGE_HEADS[route.view][0]), subtitle: t(PAGE_HEADS[route.view][1]) };
-  const head = renderHead(heading.title, heading.subtitle);
+  const head = renderHead(heading.title, route.view === 'today' && o.board ? summaryLine(daySummary(o.board, o.host.now)) : heading.subtitle);
   if (!o.board) {
     const body = o.loadError ? emptyState({ icon: 'alert', title: t('errLoad'), body: o.loadError, action: { label: t('tryAgain'), run: o.retryLoad }, tone: 'error' }) : loadingState();
     return { head, body: [body] };

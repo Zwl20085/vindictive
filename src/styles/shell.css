@@ -1,4 +1,6 @@
-/* App shell: brand + nav row, sidebar, main column, detail panel. docs/DESIGN.md > Layout. */
+/* App shell: brand + top bar row, sidebar, main column, detail panel. docs/DESIGN.md > Layout.
+   Wide windows navigate from the sidebar; the top bar holds the search field and Settings. Where
+   the sidebar folds away (below 900 px) the icon tabs and the sidebar toggle come back. */
 #app {
   height: 100%;
 }
@@ -40,89 +42,18 @@
 
 .app-mark {
   display: inline-flex;
-  color: var(--accent-fill);
+  color: var(--text);
 }
 
 .brand-name {
   font-family: var(--font-display);
-  font-size: var(--fs-22);
-  font-weight: var(--w-bold);
+  font-stretch: var(--display-stretch);
+  font-size: var(--fs-17);
+  font-weight: var(--w-medium);
+  letter-spacing: 0.04em;
   line-height: var(--lh-heading);
+  text-transform: uppercase;
   white-space: nowrap;
-}
-
-.nav-slot {
-  grid-area: nav;
-  min-width: 0;
-  border-bottom: 1px solid var(--border);
-}
-
-.topnav {
-  display: flex;
-  align-items: stretch;
-  height: 100%;
-  padding: 0 var(--sp-4);
-  gap: var(--sp-2);
-}
-
-.nav-toggle {
-  display: none;
-  align-self: center;
-}
-
-.tabs {
-  flex: 1 1 auto;
-  display: flex;
-  justify-content: center;
-  gap: var(--sp-1);
-  min-width: 0;
-}
-
-.tab {
-  position: relative;
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 40px;
-  padding: 0 var(--sp-2);
-  border: 0;
-  background: transparent;
-  color: var(--text-muted);
-  cursor: pointer;
-  transition: color var(--dur-fast) var(--ease);
-}
-
-.tab:hover {
-  color: var(--text);
-}
-
-.tab::after {
-  content: '';
-  position: absolute;
-  left: var(--sp-2);
-  right: var(--sp-2);
-  bottom: -1px;
-  height: 2px;
-  border-radius: 2px;
-  background: transparent;
-  transition: background-color var(--dur-fast) var(--ease);
-}
-
-.tab[aria-current='page'] {
-  color: var(--accent);
-}
-
-.tab[aria-current='page']::after {
-  background: var(--accent);
-}
-
-.tab:focus-visible {
-  outline-offset: -4px;
-}
-
-.nav-end {
-  display: flex;
-  align-items: stretch;
 }
 
 .sidebar {
@@ -175,7 +106,7 @@
 }
 
 .banner-info > .icon {
-  color: var(--accent);
+  color: var(--text);
 }
 
 .banner-text {
@@ -202,8 +133,9 @@
 
 .view-title {
   font-family: var(--font-display);
+  font-stretch: var(--display-stretch);
   font-size: var(--fs-32);
-  font-weight: var(--w-bold);
+  font-weight: var(--w-medium);
   line-height: var(--lh-heading);
   overflow: hidden;
   text-overflow: ellipsis;
@@ -296,10 +228,6 @@
     display: none;
   }
 
-  .nav-toggle {
-    display: inline-flex;
-  }
-
   .sidebar {
     grid-area: auto;
     position: absolute;
@@ -342,31 +270,6 @@
     --nav-h: 48px;
   }
 
-  .topnav {
-    padding: 0 var(--sp-1);
-    gap: 0;
-  }
-
-  .tabs {
-    justify-content: space-between;
-    gap: 0;
-  }
-
-  .tab {
-    min-width: var(--hit);
-    padding: 0 2px;
-  }
-
-  .tab .icon {
-    width: 18px;
-    height: 18px;
-  }
-
-  /* No room for a ninth icon; Ctrl+K still opens the palette. */
-  .tab-palette {
-    display: none;
-  }
-
   .head-slot {
     padding: var(--sp-4) var(--gutter) var(--sp-3);
   }
@@ -383,4 +286,25 @@
     width: 100%;
     border-left: 0;
   }
+}
+
+/* Today's summary line: the numerals in their hues. */
+.summary-num {
+  font-weight: var(--w-medium);
+}
+
+.summary-part[data-part='overdue'] .summary-num {
+  color: var(--urgency-overdue);
+}
+
+.summary-part[data-part='today'] .summary-num {
+  color: var(--urgency-critical);
+}
+
+.summary-part[data-part='done'] .summary-num {
+  color: var(--success);
+}
+
+.summary-sep {
+  color: var(--text-faint);
 }

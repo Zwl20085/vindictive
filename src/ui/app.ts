@@ -6,6 +6,7 @@
 import { call, isTauri, onBoardUpdated } from '../api';
 import { NO_FILTER } from '../lib/filter';
 import { setLocale, t } from '../lib/i18n';
+import { navCounts } from '../lib/day-summary';
 import { devClawdMood } from '../lib/mood';
 import { tagCounts, viewTips } from '../lib/views';
 import type { BoardState, Settings, Tip } from '../types';
@@ -26,7 +27,8 @@ import { paletteEntries } from './commands';
 import { isPaletteOpen, openPalette } from './palette';
 import { captureDefault, renderMain, type MainViewOptions } from './main-view';
 import { closeMenuIfOrphaned, isMenuOpen } from './menu';
-import { brand, renderNav } from './nav';
+import { brand } from './brand';
+import { renderNav } from './nav';
 import { renderNotices } from './notices';
 import { Panel } from './panel';
 import { parseHash, toHash } from './route';
@@ -237,19 +239,23 @@ export class App {
 
   private renderSidebar(state: UiState): void {
     const activeDay = state.route.view === 'day' && 'date' in state.route ? state.route.date : undefined;
+    const now = new Date();
     mount(
       this.el.sidebar,
       ...renderSidebar(this.panel, {
         state: state.board,
-        now: new Date(),
+        now,
         weekOffset: state.weekOffset,
+        route: state.route,
+        counts: state.board ? navCounts(state.board, now) : undefined,
         activeDay,
+        go: (r) => this.go(r),
         onWeek: (weekOffset) => this.store.set({ weekOffset }),
         onDay: (date) => this.go({ view: 'day', date }),
         onDropDay: (id, key) => this.dropOnDay(id, key),
       }),
     );
-    this.el.sidebar.setAttribute('aria-label', t('dailyPlan'));
+    this.el.sidebar.setAttribute('aria-label', t('sideLabel'));
   }
 
   private renderMainColumn(state: UiState, routeChanged = false): void {

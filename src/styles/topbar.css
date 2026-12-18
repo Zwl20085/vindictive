@@ -1,0 +1,168 @@
+/* The top bar: search field and Settings; the icon tabs and sidebar toggle where the sidebar folds. */
+.nav-slot {
+  grid-area: nav;
+  min-width: 0;
+  border-bottom: 1px solid var(--border);
+}
+
+.topnav {
+  display: flex;
+  align-items: stretch;
+  height: 100%;
+  padding: 0 var(--gutter);
+  gap: var(--sp-2);
+}
+
+.nav-toggle {
+  display: none;
+  align-self: center;
+}
+
+.tabs {
+  flex: 1 1 auto;
+  display: flex;
+  justify-content: center;
+  gap: var(--sp-1);
+  min-width: 0;
+}
+
+.tab {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 40px;
+  padding: 0 var(--sp-2);
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: color var(--dur-fast) var(--ease);
+}
+
+.tab:hover {
+  color: var(--text);
+}
+
+.tab::after {
+  content: '';
+  position: absolute;
+  left: var(--sp-2);
+  right: var(--sp-2);
+  bottom: -1px;
+  height: 2px;
+  background: transparent;
+  transition: background-color var(--dur-fast) var(--ease);
+}
+
+.tab[aria-current='page'] {
+  color: var(--text);
+}
+
+.tab[aria-current='page']::after {
+  background: var(--text);
+}
+
+.tab:focus-visible {
+  outline-offset: -4px;
+}
+
+.nav-end {
+  display: flex;
+  align-items: stretch;
+}
+
+/* The search field: a button dressed as a field; it opens the command palette. */
+.search-field-text,
+.search-field-key {
+  display: none;
+}
+
+@media (min-width: 900px) {
+  .tabs,
+  .nav-toggle {
+    display: none;
+  }
+
+  .nav-end {
+    flex: 1 1 auto;
+    align-items: center;
+    gap: var(--sp-2);
+  }
+
+  .tab-palette {
+    flex: 0 1 360px;
+    justify-content: flex-start;
+    gap: var(--sp-2);
+    height: 32px;
+    padding: 0 var(--sp-1) 0 var(--sp-3);
+    border: 1px solid var(--border);
+    border-radius: var(--r-control);
+    background: var(--layer-surface);
+    color: var(--text-faint);
+    font-size: var(--fs-13);
+  }
+
+  .tab-palette:hover {
+    border-color: var(--border-strong);
+    color: var(--text-muted);
+  }
+
+  .tab-palette:focus-visible {
+    outline-offset: 2px;
+  }
+
+  .search-field-text {
+    display: block;
+    flex: 1 1 auto;
+    min-width: 0;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+    text-align: left;
+  }
+
+  .search-field-key {
+    display: inline-block;
+  }
+
+  .tab-settings {
+    margin-left: auto;
+    align-self: stretch;
+  }
+}
+
+/* 600 to 900 px: the sidebar folds behind the toggle. */
+@media (max-width: 899.98px) {
+  .nav-toggle {
+    display: inline-flex;
+  }
+}
+
+/* Below 600 px: compact icon tabs edge to edge. */
+@media (max-width: 599.98px) {
+  .topnav {
+    padding: 0 var(--sp-1);
+    gap: 0;
+  }
+
+  .tabs {
+    justify-content: space-between;
+    gap: 0;
+  }
+
+  .tab {
+    min-width: var(--hit);
+    padding: 0 2px;
+  }
+
+  .tab .icon {
+    width: 18px;
+    height: 18px;
+  }
+
+  /* No room for a ninth icon; Ctrl+K still opens the palette. */
+  .tab-palette {
+    display: none;
+  }
+}
