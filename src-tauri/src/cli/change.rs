@@ -1,5 +1,5 @@
 //! Commands that write: `add`, `edit`, `done`, `reopen`, `snooze`, `delete`,
-//! `check`, `pin`, `unpin`. Each reads the tips fresh, changes one file through the folder
+//! `check`, `pin`, `unpin`, `stage`. Each reads the tips fresh, changes one file through the folder
 //! store's conflict check, and reports the tip as written. The running board
 //! picks the change up on its next scan.
 
@@ -13,7 +13,7 @@ use super::Outcome;
 use crate::app::board::Board;
 use crate::core::edit::{self, TipEdit};
 use crate::core::timeparse::{format_dt, parse_datetime, parse_offset};
-use crate::core::tip::{slugify, FrontMatter, Status, Tip};
+use crate::core::tip::{slugify, FrontMatter, Stage, Status, Tip};
 use crate::core::{capture, checklist, template};
 use crate::sync::folder::{FolderError, FolderStore};
 
@@ -261,4 +261,18 @@ pub fn pin(ctx: &Ctx, id: &str, on: bool) -> Result<Outcome, CliError> {
     };
     let saved = save(ctx.store, tip.with_front(front))?;
     Ok(written(if on { "pinned" } else { "unpinned" }, &saved))
+}
+
+/// Move a tip to a board column; a tip already there is not rewritten.
+pub fn stage(ctx: &Ctx, id: &str, stage: Stage) -> Result<Outcome, CliError> {
+    let tip = find(ctx.loaded, id)?;
+    if tip.front.stage == stage {
+        return Ok(written(&format!("already {}", stage.name()), tip));
+    }
+    let front = FrontMatter {
+        stage,
+        ..tip.front.clone()
+    };
+    let saved = save(ctx.store, tip.with_front(front))?;
+    Ok(written(&format!("moved to {}", stage.name()), &saved))
 }

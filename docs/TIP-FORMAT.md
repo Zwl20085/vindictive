@@ -26,6 +26,7 @@ size: md                         # optional tile size override: sm | md | wide
 highlight: [camera-ready, ORCID] # words or phrases to mark on the tile and in the body
 order: 2.5                       # optional manual position, written by drag and drop
 pinned: true                     # optional: right after the next tile; omitted when false
+stage: doing                     # optional board column: todo | doing | blocked; omitted when todo
 arxiv: '2401.12345'              # quoted, see below; or
 doi: 10.1109/TIE.2024.1234567
 ---
@@ -72,6 +73,19 @@ manual `order` still wins, and pinning never changes which tile is next.
 other value is an error shown on the board, never read as "unpinned". The
 key is written only while the tip is pinned, so files without it are left
 byte for byte as they were.
+
+## Stage (board column)
+
+`stage` is the column a task sits in on the Board view: `todo`, `doing` or
+`blocked`. No `stage`, or an empty one, means `todo`. Case and spaces are
+forgiven (`stage: Doing`); any other value, such as `done`, is an error shown
+on the board. The key is written only when it is not `todo`, so files that
+never used it are left byte for byte as they were.
+
+Done is not a stage: it is `status: done`. Completing a task keeps its
+`stage`, so reopening it puts it back in the column it came from. A
+recurring task that rolls forward to its next date goes back to `todo`
+(the key is removed).
 
 ## Tile colour and size
 
@@ -153,6 +167,7 @@ Notes" for reading, "Agenda / Notes" for an event, and nothing for a note.
 | `color`, `size` | you pick a swatch or size in the tile's detail view       |
 | `order`         | you drag a tile to a new place on the board               |
 | `pinned`        | you pin a tile (`true`); unpinning removes the key        |
+| `stage`         | you move a task to another board column; `todo` removes the key; a recurring Done removes it |
 | body `- [ ]`    | you tick a checklist item in the detail view or with `vindictive-cli check`: only that one character changes |
 
 ## Quick-capture syntax

@@ -1,12 +1,12 @@
 //! Tauri commands for one-click changes on a tile or in the detail view:
-//! pin and tick a checklist item. Like every command they return the fresh
+//! pin, move to a board column and tick a checklist item. Like every command they return the fresh
 //! `BoardState`.
 
 use tauri::{AppHandle, State};
 
 use super::state::{AppState, BoardState};
 use crate::core::checklist;
-use crate::core::tip::{FrontMatter, Tip};
+use crate::core::tip::{FrontMatter, Stage, Tip};
 use crate::sync::folder::FolderError;
 
 fn find(state: &AppState, id: &str) -> Result<Tip, String> {
@@ -29,6 +29,26 @@ pub async fn set_pinned(
         };
         let message = if pinned { "pin" } else { "unpin" };
         state.save_tip(&app, tip.with_front(front), message).await?;
+    }
+    Ok(state.snapshot())
+}
+
+/// Move a tip to a board column (`todo`, `doing`, `blocked`). A tip already
+/// there is not rewritten. Done is not a stage: that is `mark_done`.
+#[tauri::command]
+pub async fn set_stage(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: String,
+    stage: Stage,
+) -> Result<BoardState, String> {
+    let tip = find(&state, &id)?;
+    if tip.front.stage != stage {
+        let front = FrontMatter {
+            stage,
+            ..tip.front.clone()
+        };
+        state.save_tip(&app, tip.with_front(front), "stage").await?;
     }
     Ok(state.snapshot())
 }

@@ -110,6 +110,7 @@ pub fn run() {
             commands::set_size,
             commands::set_order,
             tip_actions::set_pinned,
+            tip_actions::set_stage,
             tip_actions::check_item,
             commands::update_tip,
             commands::fit_window,

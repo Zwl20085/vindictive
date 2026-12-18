@@ -58,6 +58,37 @@ lenient::enum_deserialize!(Status {
     "open" => Open,
     "done" => Done,
 });
+lenient::enum_deserialize!(Stage {
+    "todo" => Todo,
+    "doing" => Doing,
+    "blocked" => Blocked,
+});
+
+/// Board column of an open tip. Written to the file only when it is not
+/// `todo`, so files that never used it round-trip byte for byte. Done keeps
+/// it, so a reopened tip goes back to the column it came from.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Default)]
+#[serde(rename_all = "lowercase")]
+pub enum Stage {
+    #[default]
+    Todo,
+    Doing,
+    Blocked,
+}
+
+impl Stage {
+    pub fn is_todo(&self) -> bool {
+        *self == Stage::Todo
+    }
+
+    pub fn name(self) -> &'static str {
+        match self {
+            Stage::Todo => "todo",
+            Stage::Doing => "doing",
+            Stage::Blocked => "blocked",
+        }
+    }
+}
 
 /// Forgiving readers for hand-written YAML: a number or boolean where text is
 /// expected is taken as its text (`title: 2024`), and a single value where a
@@ -265,6 +296,9 @@ pub struct FrontMatter {
         skip_serializing_if = "std::ops::Not::not"
     )]
     pub pinned: bool,
+    /// Board column; absent means `todo`. Written only when not `todo`.
+    #[serde(default, skip_serializing_if = "Stage::is_todo")]
+    pub stage: Stage,
     #[serde(
         default,
         deserialize_with = "lenient::arxiv",
@@ -363,6 +397,10 @@ struct TipJson {
     path: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     sha: Option<String>,
+    /// Always present in JSON, unlike in the file, where `todo` is omitted.
+    /// Taken out of the flattened frontmatter so the key appears once.
+    #[serde(default)]
+    stage: Stage,
     #[serde(flatten)]
     front: FrontMatter,
     #[serde(default, skip_serializing_if = "BTreeMap::is_empty")]
@@ -385,10 +423,12 @@ impl From<Tip> for TipJson {
             .into_iter()
             .partition(|(k, _)| TIP_KEYS.contains(&k.as_str()));
         front.extra = extra;
+        let stage = std::mem::take(&mut front.stage);
         TipJson {
             id: tip.id,
             path: tip.path,
             sha: tip.sha,
+            stage,
             front,
             shadowed,
             body: tip.body,
@@ -404,6 +444,7 @@ impl From<TipJson> for Tip {
     fn from(json: TipJson) -> Self {
         let mut front = json.front;
         front.extra.extend(json.shadowed);
+        front.stage = json.stage;
         Tip {
             id: json.id,
             path: json.path,
@@ -532,6 +573,8 @@ impl Tip {
             .and_then(|rule| super::recur::next_occurrence(rule, after));
         match rolled {
             Some(next_due) => {
+                // The next occurrence starts over in the first column.
+                front.stage = Stage::Todo;
                 let shift = self.due_at.map(|d| next_due - d);
                 front.due = Some(format_dt(next_due));
                 front.remind = self
@@ -1080,5 +1123,85 @@ Body **text**.
             .unwrap()
             .get("pinned")
             .is_none());
+    }
+
+    #[test]
+    fn stage_round_trips_and_is_written_only_when_not_todo() {
+        let read = |v: &str| Tip::parse("s.md", None, &format!("---\ntitle: S\nstage: {v}\n---\n"));
+        for (v, want) in [
+            ("doing", Stage::Doing),
+            ("Blocked", Stage::Blocked),
+            ("' TODO '", Stage::Todo),
+            ("todo", Stage::Todo),
+            ("", Stage::Todo),
+        ] {
+            assert_eq!(read(v).unwrap().front.stage, want, "{v}");
+        }
+        // The IPC argument of `set_stage` is the same lenient reader.
+        assert_eq!(
+            serde_json::from_str::<Stage>("\"blocked\"").unwrap(),
+            Stage::Blocked
+        );
+        assert!(serde_json::from_str::<Stage>("\"later\"").is_err());
+        let err = read("done").unwrap_err().to_string();
+        assert!(err.contains("todo") && err.contains("blocked"), "{err}");
+        // Written lowercase when not todo; a todo stage writes no key.
+        let doing = read("Doing").unwrap();
+        let md = doing.to_markdown().unwrap();
+        assert!(md.contains("\nstage: doing\n"), "{md}");
+        assert_eq!(Tip::parse("s.md", None, &md).unwrap().front, doing.front);
+        assert!(!read("todo")
+            .unwrap()
+            .to_markdown()
+            .unwrap()
+            .contains("stage"));
+        // JSON always carries it, exactly once, and reads it back.
+        let json = serde_json::to_string(&doing).unwrap();
+        assert_eq!(json.matches("\"stage\"").count(), 1, "{json}");
+        let value: serde_json::Value = serde_json::from_str(&json).unwrap();
+        assert_eq!(value["stage"], "doing");
+        assert_eq!(serde_json::from_str::<Tip>(&json).unwrap(), doing);
+        let plain = Tip::parse("x.md", None, SAMPLE).unwrap();
+        assert_eq!(serde_json::to_value(&plain).unwrap()["stage"], "todo");
+        // A cache written before stages existed loads as todo.
+        let mut old = serde_json::to_value(&plain).unwrap();
+        old.as_object_mut().unwrap().remove("stage");
+        assert_eq!(
+            serde_json::from_value::<Tip>(old).unwrap().front.stage,
+            Stage::Todo
+        );
+    }
+
+    #[test]
+    fn files_without_stage_round_trip_byte_identically() {
+        let text = "---\ntitle: Plain\nkind: task\npriority: normal\nstatus: open\ntags:\n- a\nzz: keep\n---\n\nBody\n";
+        let tip = Tip::parse("p.md", Some("s".into()), text).unwrap();
+        assert_eq!(tip.front.stage, Stage::Todo);
+        assert_eq!(tip.to_markdown().unwrap(), text);
+        let json = serde_json::to_string(&tip).unwrap();
+        let back: Tip = serde_json::from_str(&json).unwrap();
+        assert_eq!(back.to_markdown().unwrap(), text);
+        let reopened = tip.complete(dt("2026-10-01 10:00")).reopen();
+        assert_eq!(reopened.to_markdown().unwrap(), text);
+    }
+
+    #[test]
+    fn done_keeps_the_stage_and_a_recurring_roll_returns_to_todo() {
+        let blocked =
+            "---\ntitle: B\nkind: task\npriority: normal\nstatus: open\nstage: blocked\n---\n";
+        let tip = Tip::parse("b.md", None, blocked).unwrap();
+        let done = tip.complete(dt("2026-10-01 10:00"));
+        assert_eq!(done.front.status, Status::Done);
+        assert_eq!(done.front.stage, Stage::Blocked, "kept for reopen");
+        let reopened = done.reopen();
+        assert_eq!(reopened.front.stage, Stage::Blocked);
+        assert_eq!(reopened.to_markdown().unwrap(), blocked);
+        let recurring = "---\ntitle: R\ndue: 2026-10-05 10:00\nrepeat: weekly on mon at 10:00\nstage: doing\n---\n";
+        let rolled = Tip::parse("r.md", None, recurring)
+            .unwrap()
+            .complete(dt("2026-10-05 11:00"));
+        assert_eq!(rolled.front.status, Status::Open);
+        assert_eq!(rolled.front.stage, Stage::Todo);
+        assert!(!rolled.to_markdown().unwrap().contains("stage"));
     }
 }

@@ -221,6 +221,7 @@ fn execute(
         Command::Check { id, n, off } => change::check(&ctx, &id, n, !off),
         Command::Pin { id } => change::pin(&ctx, &id, true),
         Command::Unpin { id } => change::pin(&ctx, &id, false),
+        Command::Stage { id, stage } => change::stage(&ctx, &id, stage),
         Command::Path => Ok(path_outcome(&folder, source)),
     }
 }

@@ -346,3 +346,29 @@ fn pin_and_unpin() {
         before.replace("pinned: true\n", "")
     );
 }
+
+#[test]
+fn stage_moves_columns_and_todo_restores_the_file() {
+    let dir = folder();
+    let r = cli(dir.path(), &["stage", "camera", "doing", "--json"]).json();
+    assert_eq!(r["data"]["tip"]["stage"], "doing");
+    assert!(read(dir.path(), "camera.md").contains("\nstage: doing\n"));
+    let list = cli(dir.path(), &["list", "--stage", "doing", "--json"]).json();
+    let tips = list["data"]["tips"].as_array().unwrap();
+    assert_eq!(tips.len(), 1);
+    assert_eq!(tips[0]["id"], "camera");
+    let show = cli(dir.path(), &["show", "meeting", "--json"]).json();
+    assert_eq!(show["data"]["tip"]["stage"], "todo", "always present");
+    assert!(cli(dir.path(), &["stage", "camera", "Doing"])
+        .out
+        .starts_with("already doing"));
+    // Done keeps the column; back to todo gives the original bytes.
+    cli(dir.path(), &["done", "camera"]);
+    assert!(read(dir.path(), "camera.md").contains("\nstage: doing\n"));
+    cli(dir.path(), &["reopen", "camera"]);
+    cli(dir.path(), &["stage", "camera", "todo"]);
+    assert_eq!(read(dir.path(), "camera.md"), CAMERA);
+    let bad = cli(dir.path(), &["stage", "camera", "done", "--json"]);
+    assert_eq!(bad.code, EXIT_USAGE);
+    assert_eq!(bad.json()["error"]["code"], "usage");
+}

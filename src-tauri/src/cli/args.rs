@@ -5,7 +5,7 @@ use std::path::PathBuf;
 
 use clap::{Args, Parser, Subcommand, ValueEnum};
 
-use crate::core::tip::{Kind, Priority};
+use crate::core::tip::{Kind, Priority, Stage};
 
 #[derive(Debug, Parser)]
 #[command(
@@ -56,6 +56,12 @@ pub enum Command {
     Pin { id: String },
     /// Unpin a tip.
     Unpin { id: String },
+    /// Move a tip to a board column: todo, doing or blocked.
+    Stage {
+        id: String,
+        #[arg(value_parser = parse_stage)]
+        stage: Stage,
+    },
     /// Print the tips folder in use.
     Path,
 }
@@ -77,6 +83,9 @@ pub struct ListArgs {
     pub kind: Option<Kind>,
     #[arg(long)]
     pub tag: Option<String>,
+    /// Only tips in this board column: todo, doing or blocked.
+    #[arg(long, value_parser = parse_stage)]
+    pub stage: Option<Stage>,
     /// Only tips due before this date or time (YYYY-MM-DD [HH:MM]).
     #[arg(long, value_name = "DATE")]
     pub due_before: Option<String>,
@@ -133,6 +142,15 @@ fn parse_kind(s: &str) -> Result<Kind, String> {
         "reading" => Ok(Kind::Reading),
         "event" => Ok(Kind::Event),
         _ => Err("one of task, deadline, note, reading, event".into()),
+    }
+}
+
+fn parse_stage(s: &str) -> Result<Stage, String> {
+    match s.trim().to_ascii_lowercase().as_str() {
+        "todo" => Ok(Stage::Todo),
+        "doing" => Ok(Stage::Doing),
+        "blocked" => Ok(Stage::Blocked),
+        _ => Err("one of todo, doing, blocked".into()),
     }
 }
 
