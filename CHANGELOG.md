@@ -22,7 +22,7 @@ additions.
 - App shell: a sidebar with the clock, weather and Clawd, a week strip with
   per-day counts and a daily plan; icon tabs for Today, Upcoming, Inbox,
   Pinned, Completed, Board, Calendar and Tags (keys `1`-`8`); Settings at the
-  right. Board and Calendar show a placeholder in this build.
+  right.
 - Today is home: a Next-up card with the first line of the notes and the next
   checklist step, tickable in place; Overdue and Today sections with
   "Reschedule to today" and a per-row "Tomorrow". Upcoming groups by day,
@@ -35,9 +35,45 @@ additions.
   due popover (Today, Tomorrow, This weekend, Next week, No date, date and
   time), priority, stage, pin, tags, Markdown notes with a live checklist,
   figures, links, the paper block and "More" for rare fields.
-- Undo: every action shows a toast with Undo; `Ctrl+Z` walks back the session.
-  Delete moves the file to `.trash/`; Settings > Data lists the trash with
+- Board: To do, In progress, Blocked and Done columns with counts, cards built
+  from the same parts as the row, and an All / Today / This week switch beside
+  the search. Drag a card to another column (into Done completes it; out of
+  Done reopens it into that column), or press `H` / `L` (`Alt+←` / `Alt+→`);
+  drop it on a card of its own column, or press `Alt+↑` / `Alt+↓`, to order
+  it. Every move has an Undo toast. Columns scroll sideways in a narrow window
+  and stack below 600 px.
+- Calendar: the month in Monday-first weeks with each task as a chip on its due
+  day, coloured by urgency or type, "+n more" on full days, today marked and
+  previous / next / Today controls. Click a day for its list, a chip for the
+  panel; drop a task on a day to reschedule it (with Undo). Arrow keys move
+  between days, PageUp / PageDown change month, Enter opens the day. Narrow
+  windows get an agenda instead of the grid.
+- `Ctrl+K` command palette (also the search button in the top nav): find a
+  task and open it, jump to a view, or run an action (new task, reschedule
+  overdue to today, undo, switch theme or density, settings, shortcuts). It is
+  built from the same shortcut table as the tooltips and the `?` sheet.
+- Session undo for done, reopen, delete, snooze, edits, column moves, pin and
+  checklist ticks: every action shows a toast with Undo and `Ctrl+Z` walks
+  back the session (at least 20 steps). Undo writes the previous text back
+  only if the file is still the version the action wrote, and otherwise says
+  so plainly and leaves it alone.
+- Delete moves the task to a synced `.trash/` folder inside the tasks folder,
+  with a `<name>.deleted` sidecar holding the deletion time; restore is
+  byte-identical (a name clash gets a unique name) and entries are purged
+  30 days after deletion. Settings > Data > Recently deleted lists them with
   Restore and Empty trash (the app's only confirmation).
+- Board columns are the `stage` key: `stage: todo | doing | blocked` in the
+  file (omitted means `todo`, written only otherwise; done keeps it so reopen
+  returns there; a recurring task that rolls forward goes back to To do),
+  shown as a pill and picked from the row menu or the panel. CLI:
+  `vindictive-cli stage <id> <stage>` and `list --stage`; `list --json`
+  exposes `stage`.
+- CLI: `vindictive-cli trash` lists the trash, `trash --empty` empties it and
+  `restore <name>` brings a task back.
+- `density` setting: Compact gives 36 px rows instead of 44 px.
+- `VINDICTIVE_TIPS_DIR` and `VINDICTIVE_DATA_DIR` point a run of the app at
+  other folders (tests, screenshots); a run with a data folder override never
+  touches the Windows autostart entry. See docs/DATA-LOCATIONS.md.
 - Capture bar under the list with live, removable chips and a view default
   (Today adds today, a day view that day, a tag view its tag); Enter keeps
   focus. "Added to Inbox" when the new task lands in another view.
@@ -59,16 +95,27 @@ additions.
 
 ### Changed
 
-- The window is a normal app window by default. The always-on-bottom board is
-  now the optional **Desktop widget** mode in Settings; the peek hotkey and the
-  see-through background apply only there. Existing installs are told once,
-  with a one-click switch back.
+- The window is a normal app window by default, with a taskbar button, opening
+  in front and remembering its size and place (`window.json`). The
+  always-on-bottom board is now the optional **Desktop widget** mode in
+  Settings (`window_mode`); the peek hotkey and the see-through background
+  apply only there, and the app window paints an opaque background. Existing
+  installs are moved to app mode once and told once (`window_notice`), with a
+  one-click switch back.
 - The interface says "task" (任务). Files, folders and "tip" appear only in
   Settings > Data. "Open in editor" and "Show in folder" moved to the overflow
   menus.
 - Errors are a plain-language banner with one action; the technical detail is
   in its tooltip and the log.
 - Older themes (NERV, cobalt, paper) map to the dark or light theme.
+
+### Fixed
+
+- Undoing two changes to the same task in a row was always refused as
+  "changed since", because the first undo gave the file a new stamp. The next
+  older entry for that file now follows the new stamp when the file is back at
+  the version it expects.
+- DOMPurify updated to 3.5.1 (GHSA-qm7q-q8h9-jg8q, GHSA-hrxw-jjj6-2g2j).
 
 ### Removed
 

@@ -40,8 +40,9 @@ then the system that carries them out. Components use the tokens in
    fade. No toast for what the user can already see.
 7. **Discoverable first, fast second.** Every action has a visible control
    whose tooltip names its shortcut. Right-click offers the same actions as the
-   hover strip. `?` shows a sheet built from the same table the key handler
-   reads.
+   hover strip. `Ctrl+K` opens a command palette (tasks, views, actions). `?`
+   shows a sheet built from the same table the key handler reads, and the
+   palette names its keys from that table too.
 8. **Human time and words.** Dates read "Tomorrow 10:00", "in 3 days",
    "2 days ago", and become a real date beyond a week, in English and Chinese.
    Capture recognises its parts and shows them as removable chips; anything
@@ -177,9 +178,49 @@ loops. `prefers-reduced-motion: reduce` turns animation and transition off.
   (Markdown, rendered when not focused), live checklist, figures, links, paper
   block, and "More" (repeat, reminders, links, figures, colour, type, place).
   Autosaves.
+- **Board** (`ui/board-view.ts`, `ui/card.ts`, `lib/board.ts`): four columns,
+  To do, In progress, Blocked, Done, each a `--surface` panel (`--r-panel`)
+  with a title, a one-line subtitle and a count, scrolling on its own. Cards
+  are the row's parts stacked (`ui/task-item.ts` holds the ring and the
+  gestures both use): ring, title on up to two lines, one meta line
+  (priority, relative due, steps, type, extras), tags with "+n". Above the
+  columns: the All / Today / This week segmented control and the list header
+  (count, search, Filters). Dropping a card on another column is `set_stage`;
+  into Done is Done; out of Done is reopen into that column. Dropping on a card
+  of the same column orders it just before that card (global `order` keys, so
+  the lists agree). `H` / `L` (`Alt+←` / `Alt+→`) move the focused card a
+  column and focus follows; `Alt+↑` / `Alt+↓` move it within its column.
+  Columns are at least 240 px; the board scrolls sideways when four do not
+  fit and stacks them below 600 px. Empty columns say what belongs there.
+- **Calendar** (`ui/calendar-view.ts`, `lib/month.ts`): previous / Today /
+  next and the month name, then the month in Monday-first weeks (as the week
+  strip). Days outside the month sit on `--bg`; today's number is
+  `--accent-soft` with `--accent` text. A task is a chip on its due day: a dot
+  and time in its tone (urgency when overdue, critical or soon, else its
+  type), then the title; three lines per day, the last becoming "+n more".
+  Times drop out by container query when cells get narrow. Click a day for
+  its list, a chip for the panel; drop a task on a day to reschedule. The grid
+  is one tab stop with roving focus: arrows move by day and week, PageUp /
+  PageDown by month (`CALENDAR_KEYS` in `ui/shortcuts.ts`, also on the sheet),
+  Enter opens the day. Below 600 px an agenda of the month's busy days (task
+  rows under day headings) replaces the grid.
+- **Command palette** (`ui/palette.ts`, `ui/commands.ts`, `lib/palette.ts`):
+  `Ctrl+K` or the search button at the right of the top nav. One field over
+  grouped results: Actions (keys from the shortcut table), Views (the tabs
+  with their numbers, and Settings), Tasks (open, then done; at most eight).
+  Prefix beats word start beats substring beats scattered letters; the group
+  holding the best match comes first. Up / Down choose, Enter runs, Esc or a
+  click outside closes and focus returns.
 - **Toast**: one at a time, bottom centre, about six seconds, with Undo.
 - **Popovers and menus**: stay inside a 300 px window, close on Esc and outside
   click, and return focus to their opener.
+
+## Window background
+
+The Tauri window is transparent so the desktop widget can be see-through. In
+app mode (and before settings load) `html`, `body` and `#app` paint `--bg`;
+`html[data-mode='widget']` keeps the transparent page and mixes `--bg` with the
+opacity setting on `body`. `src/ui/window-mode.test.ts` pins both.
 
 ## UX checks (run on every view)
 

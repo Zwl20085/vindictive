@@ -40,6 +40,11 @@ not a browser tab you will close by accident.
   <img src="docs/assets/app-light.png" alt="The Upcoming view in the light theme with the detail panel open on the right: title, due, priority, stage, tags, notes, figures and links, all editable in place" width="100%">
 </p>
 
+<p align="center">
+  <img src="docs/assets/app-board.png" alt="The Board: To do, In progress, Blocked and Done columns of task cards with counts and subtitles, an All / Today / This week switch and search above them" width="49%">
+  <img src="docs/assets/app-calendar.png" alt="The Calendar in the light theme: December in Monday-first weeks with tasks as small coloured chips on their due days and today marked" width="49%">
+</p>
+
 A normal app window: a sidebar with the clock, weather, Clawd, the week strip
 and a daily plan; icon tabs for Today, Upcoming, Inbox, Pinned, Completed,
 Board, Calendar and Tags; the list in the middle; the detail panel on the
@@ -62,6 +67,16 @@ docs/DESIGN.md has the principles and the design system.
   and pin happen at once with an **Undo** toast; `Ctrl+Z` walks back the
   session. Delete moves the file to `.trash/` in your tasks folder, restorable
   from Settings > Data for 30 days.
+- **Board.** To do, In progress, Blocked and Done, with All / Today / This
+  week and search. Drag a card between columns (into Done completes it, out of
+  Done reopens it) or press `H` / `L`; every move can be undone. The column is
+  the `stage` key in the file.
+- **Calendar.** The month with each task on its due day, coloured by urgency
+  or type. Click a day for its list, drop a task on a day to reschedule it,
+  move between days with the arrow keys. Narrow windows get an agenda.
+- **`Ctrl+K` for everything.** One field finds a task, jumps to a view or runs
+  an action (new task, reschedule overdue to today, undo, theme, density,
+  settings, shortcuts).
 - **One row, the same gestures everywhere.** Click the ring to complete (a short
   strike and fade), hover for pin / snooze / date / delete, right-click for the
   same actions plus stage, "Open in editor" and "Show in folder". Drag a row
@@ -74,8 +89,9 @@ docs/DESIGN.md has the principles and the design system.
 - **Human dates.** "Tomorrow 10:00", "in 3 days", "2 days ago", and the real
   date beyond a week, in both languages.
 - **Keyboard first, discoverable first.** Every control's tooltip names its
-  key: `1`-`8` views, `/` search, `C` done, `P` pin, `D` date, `S` snooze, `E`
-  rename, `Delete`, arrows, `Esc`; `?` shows the sheet.
+  key: `1`-`8` views, `/` search, `Ctrl+K` palette, `C` done, `P` pin, `D`
+  date, `S` snooze, `E` rename, `Delete`, `H` / `L` change column, arrows,
+  `Esc`; `?` shows the sheet.
 - **A real app window.** Taskbar button, opens in front, remembers its size.
   The old always-on-bottom board lives on as **Desktop widget** mode in
   Settings, with its peek hotkey and see-through background.
