@@ -34,7 +34,8 @@
   display: flex;
   flex: 1 0 auto;
   flex-direction: column;
-  min-height: calc(var(--weeks, 5) * 96px + 32px);
+  min-height: calc(var(--weeks, 5) * 112px + 32px);
+  container: calendar / inline-size;
   border: 1px solid var(--border);
   border-radius: var(--r-panel);
   background: var(--surface);
@@ -69,8 +70,9 @@
   flex-direction: column;
   gap: var(--sp-1);
   min-width: 0;
-  min-height: 96px;
+  min-height: 112px;
   padding: var(--sp-2);
+  overflow: hidden;
   cursor: pointer;
   transition: background-color var(--dur-fast) var(--ease);
 }
@@ -198,8 +200,8 @@
   text-transform: uppercase;
 }
 
-/* Narrow but still a grid (600 to 900 px): tighter cells, times dropped. */
-@media (max-width: 899.98px) {
+/* A narrow grid (cells under ~110 px): tighter cells, times dropped (the tooltip and panel have them). */
+@container calendar (max-width: 780px) {
   .cal-cell {
     padding: var(--sp-1);
   }
