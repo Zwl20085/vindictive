@@ -23,34 +23,51 @@ export function captureParts(text: string, now: Date = new Date()): CapturePart[
   return parseCaptureLine(text, now).parts;
 }
 
-export type ChipKind = 'tag' | 'priority' | 'due' | 'place' | 'type';
+export type ChipKind = 'tag' | 'priority' | 'due' | 'repeat' | 'place' | 'type';
 
 /** A recognised part of the capture line, shown as a removable chip. */
 export interface CaptureChip {
   kind: ChipKind;
-  /** What the chip says: `lab`, `high`, `2026-10-15 09:00`, `Lab 302`, `note`. */
+  /** What the chip says: `lab`, `high`, `2026-10-15 09:00`, `weekdays at 09:30`, `Lab 302`, `note`. */
   value: string;
   /** Indices of the whitespace-separated tokens it came from. */
   tokens: readonly number[];
   /** Where in the input it was typed (see `removeChip`). */
   spans: readonly Span[];
+  /** A repeat chip without a typed date: the due date of its first occurrence. */
+  first?: string;
 }
 
-const CHIP_KINDS: ReadonlySet<PartKind> = new Set<PartKind>(['tag', 'priority', 'due', 'place', 'type']);
+const CHIP_KINDS: ReadonlySet<PartKind> = new Set<PartKind>(['tag', 'priority', 'due', 'repeat', 'place', 'type']);
+
+const covers = (outer: readonly Span[], inner: readonly Span[]): boolean => inner.every(([a, b]) => outer.some(([c, d]) => c <= a && b <= d));
+
+/**
+ * A repeat whose due date only comes from the repeat (no date typed) is one
+ * chip: the repeat, carrying the first occurrence and the due's spans, so
+ * removing it takes the repeat's time too. A typed date stays its own chip.
+ */
+type FoldedPart = CapturePart & { first?: string };
+
+function foldRepeat(parts: readonly CapturePart[]): FoldedPart[] {
+  const repeat = parts.find((p) => p.kind === 'repeat');
+  const due = parts.find((p) => p.kind === 'due');
+  if (!repeat || !due || !covers(due.spans, repeat.spans)) return [...parts];
+  return parts.flatMap((p): FoldedPart[] => (p === due ? [] : p === repeat ? [{ ...repeat, spans: due.spans, first: due.value }] : [p]));
+}
 
 /**
  * The parts of a capture line the backend will read, by the same rules as
  * `core/capture.rs`; the last date, time, priority, place and type win. A
- * repeat shows here as the due date of its first occurrence; `captureParts`
- * also returns the repeat itself.
+ * repeat is its own chip; see `foldRepeat` for how it meets the due date.
  */
 export function captureChips(text: string, now: Date = new Date()): CaptureChip[] {
   const tokens = tokenize(text);
   const tokenIndices = (spans: readonly Span[]): number[] =>
     tokens.flatMap((t, i) => (spans.some(([a, b]) => a < t.end && t.start < b) ? [i] : []));
-  return captureParts(text, now)
+  return foldRepeat(captureParts(text, now))
     .filter((p) => CHIP_KINDS.has(p.kind))
-    .map((p) => ({ kind: p.kind as ChipKind, value: p.value, tokens: tokenIndices(p.spans), spans: p.spans }));
+    .map((p) => ({ kind: p.kind as ChipKind, value: p.value, tokens: tokenIndices(p.spans), spans: p.spans, ...(p.first ? { first: p.first } : {}) }));
 }
 
 /** `text` without the spans of `part`; whitespace where a word was removed is single-spaced. */

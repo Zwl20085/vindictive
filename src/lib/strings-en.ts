@@ -116,13 +116,14 @@ export const EN = {
   tryAgain: 'Try again',
   dismiss: 'Dismiss',
   // Capture
-  captureBarPlaceholder: 'Add a task…  try "Call the lab @tomorrow 10:00 #lab"',
+  captureBarPlaceholder: 'Add a task…  try "pay rent friday 5pm #home"',
+  repeatFirst: 'first {when}',
   addTask: 'Add task',
   add: 'Add',
   pressN: 'to add a task',
   removeChip: 'Remove {label}',
   capturePlaceholder: 'What next?',
-  captureHint: '#tag  !high/!low  @today @tomorrow @2026-10-15 09:00  ^"Lab 302"  >note  arXiv/DOI',
+  captureHint: 'pay rent friday 5pm  ·  tomorrow 9am  ·  every monday  ·  #tag  p1  ^"Lab 302"  >note  arXiv/DOI',
   captureSaved: 'Added',
   addTip: 'New task',
   // Detail panel

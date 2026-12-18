@@ -22,6 +22,11 @@ describe('mock capture parsing', () => {
     const tip = parseCaptureText('Submit ＠2026-11-02 ！low', now);
     expect(tip).toMatchObject({ title: 'Submit', priority: 'low', due: '2026-11-02', due_at: '2026-11-02T23:59:00' });
   });
+  it('keeps the repeat of a plain-word line, as the app does', () => {
+    const tip = parseCaptureText('Standup every weekday at 9:30', now);
+    expect(tip).toMatchObject({ title: 'Standup', repeat: 'weekdays at 09:30', due: '2026-10-15 09:30' });
+    expect(parseCaptureText('pay rent friday 5pm', now).repeat).toBeUndefined();
+  });
   it('keeps unknown @words in the title and needs a title', () => {
     expect(parseCaptureText('ping @alice', now).title).toBe('ping @alice');
     expect(parseCaptureText('ping @alice', now).due).toBeUndefined();

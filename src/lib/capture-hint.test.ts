@@ -169,7 +169,30 @@ describe('captureParts', () => {
       ['repeat', 'weekly on mon at 08:00'],
       ['due', '2026-12-21 08:00'],
     ]);
-    expect(captureChips(text, now).map((c) => c.kind)).toEqual(['due']);
+    expect(captureChips(text, now).map((c) => [c.kind, c.value, c.first])).toEqual([['repeat', 'weekly on mon at 08:00', '2026-12-21 08:00']]);
+  });
+  it('a repeat with its own date shows both chips; each removes only its words', () => {
+    const text = 'Pay rent every month on 15th dec 20 #home';
+    const chips = captureChips(text, now);
+    expect(chips.map((c) => [c.kind, c.value])).toEqual([
+      ['tag', 'home'],
+      ['repeat', 'monthly on 15'],
+      ['due', '2026-12-20'],
+    ]);
+    const [, repeat, due] = chips;
+    if (!repeat || !due) throw new Error('missing chips');
+    expect(removeChip(text, repeat)).toBe('Pay rent dec 20 #home');
+    expect(removeChip(text, due)).toBe('Pay rent every month on 15th #home');
+  });
+  it('the repeat chip takes its time with it when removed', () => {
+    for (const text of ['Standup every weekday at 9:30 #team', 'Gym 7am every sat #team']) {
+      const chips = captureChips(text, now);
+      expect(chips.map((c) => c.kind)).toEqual(['tag', 'repeat']);
+      const repeat = chips.find((c) => c.kind === 'repeat');
+      if (!repeat) throw new Error('no repeat chip');
+      expect(removeChip(text, repeat).replace(/\s+/g, ' ')).toMatch(/^(Standup|Gym) #team$/);
+    }
+    expect(captureChips('每天早上8点 背单词', now).map((c) => [c.kind, c.value])).toEqual([['repeat', 'daily at 08:00']]);
   });
   it('a date without a time shows as the date only, as before', () => {
     expect(captureParts('Call mom tomorrow', now)).toEqual([{ kind: 'due', value: '2026-12-19', spans: [[9, 17]] }]);

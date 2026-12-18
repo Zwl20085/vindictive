@@ -64,6 +64,7 @@ export function parseCaptureText(text: string, now = new Date()): Omit<Tip, 'id'
     due: parsed.due ?? undefined,
     due_at: resolveDue(parsed.due ?? undefined),
     location: parsed.location ?? undefined,
+    ...(parsed.repeat ? { repeat: parsed.repeat } : {}),
     body: '',
     remind_at: [],
   };

@@ -1,13 +1,16 @@
 /**
  * The capture bar, fixed under the list. Recognised parts of what is typed
- * show as chips that can be removed; the view may add a default (Today adds
- * today, a day view that day, a tag view its tag), shown as a chip too.
+ * show as chips that can be removed (a repeat in words, "Every weekday
+ * 09:30"); the view may add a default (Today adds today, a day view that
+ * day, a tag view its tag), shown as a chip too, unless the line already
+ * sets it (a repeat sets the due date).
  * Enter adds the task and keeps focus for the next one.
  */
 import { captureChips, removeChip, type CaptureChip, type ChipKind } from '../lib/capture-hint';
 import { dueAtOf } from '../lib/edit';
 import { kindLabel, locale, t, tf, type StringKey } from '../lib/i18n';
 import { relativeDate } from '../lib/reldate';
+import { repeatWords } from '../lib/repeat-words';
 import { parseNaive } from '../lib/time';
 import type { Kind } from '../types';
 import { el, mount } from './dom';
@@ -23,7 +26,7 @@ export interface CaptureDefault {
   value: string;
 }
 
-const CHIP_ICON: Readonly<Record<ChipKind, IconName>> = { tag: 'tag', priority: 'flag', due: 'calendar', place: 'location', type: 'note' };
+const CHIP_ICON: Readonly<Record<ChipKind, IconName>> = { tag: 'tag', priority: 'flag', due: 'calendar', repeat: 'repeat', place: 'location', type: 'note' };
 
 export function chipLabel(kind: ChipKind, value: string, now: Date): string {
   if (kind === 'tag') return `#${value}`;
@@ -33,7 +36,19 @@ export function chipLabel(kind: ChipKind, value: string, now: Date): string {
     const at = parseNaive(dueAtOf(value));
     return at ? relativeDate(at, now, locale(), /\d:\d{2}/.test(value)) : value;
   }
+  if (kind === 'repeat') return repeatWords(value, locale()) ?? value;
   return value;
+}
+
+/** The chip's tooltip: its label, and for a repeat without a typed date when it first falls due. */
+function chipTitle(chip: Pick<CaptureChip, 'kind' | 'value' | 'first'>, label: string, now: Date): string {
+  return chip.first ? `${label} · ${tf('repeatFirst', { when: chipLabel('due', chip.first, now) })}` : label;
+}
+
+/** A view default for `kind` is already given by the line (a repeat sets the due date too). */
+function lineSets(chips: readonly CaptureChip[], d: CaptureDefault): boolean {
+  if (d.kind === 'tag') return chips.some((c) => c.kind === 'tag' && c.value.toLowerCase() === d.value.toLowerCase());
+  return chips.some((c) => c.kind === d.kind || (d.kind === 'due' && c.kind === 'repeat'));
 }
 
 export class CaptureBar {
@@ -99,18 +114,19 @@ export class CaptureBar {
   private activeDefault(chips: readonly CaptureChip[]): CaptureDefault | undefined {
     const d = this.defaults;
     if (!d || this.defaultOff) return undefined;
-    if (d.kind === 'tag' ? chips.some((c) => c.kind === 'tag' && c.value.toLowerCase() === d.value.toLowerCase()) : chips.some((c) => c.kind === d.kind)) return undefined;
-    return d;
+    return lineSets(chips, d) ? undefined : d;
   }
 
-  private chip(kind: ChipKind, value: string, onRemove: () => void, isDefault = false): HTMLElement {
-    const label = chipLabel(kind, value, new Date());
+  private chip(c: Pick<CaptureChip, 'kind' | 'value' | 'first'>, onRemove: () => void, isDefault = false): HTMLElement {
+    const { kind, value } = c;
+    const now = new Date();
+    const label = chipLabel(kind, value, now);
     const remove = el('button', { type: 'button', className: 'chip-remove', 'aria-label': tf('removeChip', { label }), title: tf('removeChip', { label }) }, icon('close'));
     remove.addEventListener('click', () => {
       onRemove();
       this.input.focus();
     });
-    const chip = el('span', { className: `chip${isDefault ? ' chip-default' : ''}` }, icon(CHIP_ICON[kind]), el('span', { text: label }), remove);
+    const chip = el('span', { className: `chip${isDefault ? ' chip-default' : ''}`, title: chipTitle(c, label, now) }, icon(CHIP_ICON[kind]), el('span', { text: label }), remove);
     chip.dataset.kind = kind;
     if (kind === 'priority') chip.dataset.priority = value;
     return chip;
@@ -119,13 +135,13 @@ export class CaptureBar {
   private renderChips(): void {
     const chips = captureChips(this.input.value);
     const nodes = chips.map((c) =>
-      this.chip(c.kind, c.value, () => {
+      this.chip(c, () => {
         this.input.value = removeChip(this.input.value, c);
         this.renderChips();
       }),
     );
     const d = this.activeDefault(chips);
-    if (d) nodes.push(this.chip(d.kind, d.value, () => ((this.defaultOff = true), this.renderChips()), true));
+    if (d) nodes.push(this.chip(d, () => ((this.defaultOff = true), this.renderChips()), true));
     mount(this.chips, ...nodes);
     this.add.disabled = !this.input.value.trim() || this.busy;
   }
