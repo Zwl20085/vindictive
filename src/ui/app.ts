@@ -536,10 +536,6 @@ export class App {
       onSettings: () => this.store.set({ view: { kind: 'settings' } }),
       onSearch: () => this.openSearch(),
       onShortcuts: () => openCheatSheet(this.root, this.store.get().board?.settings),
-      onToggleDone: () => {
-        const s = this.store.get().board?.settings;
-        if (s) void this.saveSettings({ ...s, show_done: !s.show_done });
-      },
       onDock: (dock: Dock) => {
         // save_settings applies the dock on the backend: one call, one emit.
         const s = this.store.get().board?.settings;

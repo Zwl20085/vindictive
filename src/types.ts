@@ -88,7 +88,6 @@ export interface Settings {
   theme: Theme;
   /** Grid columns on the board (2..6). */
   columns: number;
-  show_done: boolean;
   /** UI language. */
   language: Language;
   /** City or place name for the weather panel; empty disables weather. */

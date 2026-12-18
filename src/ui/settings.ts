@@ -141,7 +141,6 @@ export function readSettings(form: HTMLFormElement, base: Settings): Settings {
     always_on_bottom: alwaysOnBottom,
     autostart: bool('autostart'),
     notify_new_tips: bool('notify_new_tips'),
-    show_done: bool('show_done'),
     highlight_words: parseHighlightWords(String(data.get('highlight_words') ?? '')),
   };
 }
@@ -211,7 +210,6 @@ export function renderSettings(options: SettingsOptions): HTMLElement {
       el('p', { className: 'set-hint', id: 'set-highlight-hint', text: t('highlightWordsHint') }),
       check('show_panel', s.show_panel, t('showPanel')),
       check('fit_height', s.fit_height, t('fitHeight')),
-      check('show_done', s.show_done, t('showDoneTiles')),
     ),
     group(
       t('dock'),

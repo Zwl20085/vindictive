@@ -8,7 +8,7 @@ afterEach(() => {
 });
 
 function actions(): ChromeActions {
-  return { onSync: vi.fn(), onOpenFolder: vi.fn(), onSettings: vi.fn(), onToggleDone: vi.fn(), onSearch: vi.fn(), onShortcuts: vi.fn(), onDock: vi.fn(), onQuit: vi.fn() };
+  return { onSync: vi.fn(), onOpenFolder: vi.fn(), onSettings: vi.fn(), onSearch: vi.fn(), onShortcuts: vi.fn(), onDock: vi.fn(), onQuit: vi.fn() };
 }
 
 describe('chrome strip', () => {

@@ -26,7 +26,6 @@ export const SAMPLE_SETTINGS: Settings = {
   notify_new_tips: true,
   theme: (['dark', 'light', 'nerv', 'cobalt', 'paper'] as const).find((x) => x === query.get('theme')) ?? 'dark',
   columns: 4,
-  show_done: false,
   language: query.get('lang') === 'zh' ? 'zh' : 'en',
   weather_location: query.get('weather') ?? 'Tokyo',
   show_panel: query.get('panel') !== '0',

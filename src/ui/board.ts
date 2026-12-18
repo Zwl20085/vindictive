@@ -2,7 +2,7 @@ import type { BoardState, Tip } from '../types';
 import { isFiltering, matchesFilter, type BoardFilter } from '../lib/filter';
 import { t } from '../lib/i18n';
 import { applyManualOrder, orderForMove } from '../lib/order';
-import { isSnoozed } from '../lib/urgency';
+import { viewTips } from '../lib/views';
 import { el } from './dom';
 import type { VersionedResolver } from './images';
 import { renderTile, updateTile } from './tile';
@@ -94,20 +94,12 @@ export function clampColumns(value: number | undefined): number {
   return Math.min(MAX_COLUMNS, Math.max(MIN_COLUMNS, Math.round(value)));
 }
 
-/** Newest `done_at` first; tips without one last. */
-function newestDoneFirst(a: Tip, b: Tip): number {
-  return (b.done_at ?? '').localeCompare(a.done_at ?? '');
-}
-
 /**
- * Tips the board should show: the open, unsnoozed ones in board order (the
- * backend ranking moved by manual `order`), then, when "show done" is on,
- * the completed ones newest first. A filter hides the tips it does not match.
+ * Tips the board shows: the open, unsnoozed ones in board order (the backend
+ * ranking moved by manual `order`). A filter hides the tips it does not match.
  */
 export function visibleTips(state: BoardState, now: Date, filter?: BoardFilter): Tip[] {
-  const open = state.tips.filter((tip) => tip.status !== 'done' && !isSnoozed(tip, now));
-  const done = state.settings.show_done ? state.tips.filter((tip) => tip.status === 'done').sort(newestDoneFirst) : [];
-  const shown = [...applyManualOrder(open), ...done];
+  const shown = viewTips(state, 'all', now);
   return isFiltering(filter) ? shown.filter((tip) => matchesFilter(tip, filter)) : shown;
 }
 

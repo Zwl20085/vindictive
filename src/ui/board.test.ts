@@ -10,7 +10,7 @@ function tip(id: string, extra: Partial<Tip> = {}): Tip {
 }
 
 function board(tips: Tip[], extra: Partial<BoardState> = {}): BoardState {
-  return { tips, settings: { ...SAMPLE_SETTINGS, columns: 3, show_done: false }, now: '2026-11-04T10:00:00', ...extra };
+  return { tips, settings: { ...SAMPLE_SETTINGS, columns: 3 }, now: '2026-11-04T10:00:00', ...extra };
 }
 
 function options(state: BoardState, extra: Partial<BoardOptions> = {}): BoardOptions {
@@ -331,20 +331,6 @@ describe('drag and drop', () => {
 });
 
 describe('completed tiles and search', () => {
-  it('shows done tips after the open ones, newest first, and keeps them out of manual order', () => {
-    const tips = [
-      tip('old-done', { status: 'done', done_at: '2026-10-01 09:00', order: -5 }),
-      tip('a'),
-      tip('new-done', { status: 'done', done_at: '2026-11-03 18:00' }),
-      tip('b'),
-    ];
-    const hidden = renderBoard(options(board(tips)));
-    expect(ids(hidden)).toEqual(['a', 'b']);
-    const state = board(tips);
-    state.settings = { ...state.settings, show_done: true };
-    expect(ids(renderBoard(options(state)))).toEqual(['a', 'b', 'new-done', 'old-done']);
-  });
-
   it('a filter hides non-matching tiles, keeps the NEXT marker and says when nothing matches', () => {
     const tips = [tip('a', { title: 'Calibrate rig' }), tip('b', { title: 'Write rebuttal', tags: ['paper'] })];
     const state = board(tips, { next_up: 'a' });

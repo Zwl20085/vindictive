@@ -63,7 +63,6 @@ pub struct Settings {
     pub notify_new_tips: bool,
     pub theme: Theme,
     pub columns: u32,
-    pub show_done: bool,
     /// UI language of the board and capture windows.
     pub language: Language,
     /// Place name for the weather panel; empty turns weather off.
@@ -98,7 +97,6 @@ impl Default for Settings {
             notify_new_tips: true,
             theme: Theme::Dark,
             columns: 4,
-            show_done: false,
             language: Language::En,
             weather_location: "Nottingham".into(),
             show_panel: true,
@@ -183,6 +181,18 @@ fn parse_shortcut(what: &str, text: &str) -> Result<Shortcut, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn settings_saved_with_show_done_still_load() {
+        // Up to 0.7.0 the board had a "show done" switch; the Done view
+        // replaced it. A saved file that still has the key loads as before.
+        let saved = r#"{"folder":"C:/tips","columns":5,"show_done":true,"language":"zh"}"#;
+        let s: Settings = serde_json::from_str(saved).unwrap();
+        assert_eq!(s.folder, "C:/tips");
+        assert_eq!(s.columns, 5);
+        assert_eq!(s.language, Language::Zh);
+        assert!(!serde_json::to_string(&s).unwrap().contains("show_done"));
+    }
 
     #[test]
     fn defaults_are_valid() {
