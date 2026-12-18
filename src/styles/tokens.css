@@ -1,11 +1,15 @@
 /* Design tokens and state utilities: docs/DESIGN.md. Components use these tokens only.
    Colour values are plain #rrggbb so src/lib/contrast.test.ts can check every pair. */
 :root {
-  /* Type. UI sans for everything read as UI; the heavy serif only for view headings and the Next-up title. */
+  /* Type. Body in the UI sans; DIN-style display lettering (Bahnschrift ships with Windows) for
+     headings, the countdown, clock, dates, counts and micro-labels. No serif anywhere. */
   --font: 'Segoe UI Variable Text', 'Segoe UI', system-ui, -apple-system, 'Microsoft YaHei UI', 'Microsoft YaHei',
     'PingFang SC', 'Noto Sans SC', sans-serif;
-  --font-display: 'Sitka Display', 'Sitka Heading', Georgia, 'Times New Roman', 'Yu Mincho', 'SimSun', 'Songti SC',
-    'Noto Serif SC', serif;
+  --font-display: 'Bahnschrift', 'DIN Alternate', 'Segoe UI Variable Display', 'Segoe UI', 'Microsoft YaHei UI',
+    'Microsoft YaHei', 'PingFang SC', 'Noto Sans SC', sans-serif;
+  /* Headings run semi-condensed. WebView2 snaps Bahnschrift to its named widths (100 % and
+     87.5 %); 90 % would render at full width, so the nearest honoured width is used. */
+  --display-stretch: 87.5%;
   --font-mono: 'Cascadia Mono', Consolas, ui-monospace, monospace;
   --fs-12: 12px;
   --fs-13: 13px;
@@ -13,6 +17,8 @@
   --fs-17: 17px;
   --fs-22: 22px;
   --fs-32: 32px;
+  /* One size above the scale, for the Next-up countdown numerals only. */
+  --fs-48: 48px;
   --w-regular: 400;
   --w-medium: 600;
   --w-bold: 700;
@@ -29,10 +35,12 @@
   --sp-7: 48px;
   --gutter: var(--sp-6);
 
-  /* Shape. */
-  --r-control: 6px;
-  --r-row: 10px;
-  --r-panel: 14px;
+  /* Shape: crisp. The tick (a small square) is the one motif. */
+  --r-control: 2px;
+  --r-row: 4px;
+  --r-panel: 6px;
+  --tick: 8px;
+  --tick-gap: 3px;
   --hit: 28px;
 
   /* Layout. */
@@ -55,66 +63,72 @@
   --cover-bg: var(--bg);
   --cover-surface: var(--surface);
 
-  /* Dark (default). Warm neutrals from the old board, a blue accent. */
-  --bg: #111113;
-  --surface: #18181b;
-  --surface-raised: #212125;
-  --border: #2a2a2f;
-  --border-strong: #3e3e46;
-  --text: #ecebe7;
-  --text-muted: #b0aea8;
-  --text-faint: #8f8d88;
-  --accent: #6aa0ec;
-  --accent-fill: #2f6bcc;
-  --on-accent: #ffffff;
-  --accent-soft: #1b2638;
-  --danger: #f07a6e;
-  --warning: #e3ac4a;
-  --success: #6dbd78;
-  --urgency-overdue: #f07a6e;
-  --urgency-critical: #ee9150;
-  --urgency-soon: #e3ac4a;
-  --urgency-later: #6aa0ec;
-  --urgency-none: #8f8d88;
-  --kind-task: #6aa0ec;
-  --kind-deadline: #ee9150;
-  --kind-note: #b59ae8;
-  --kind-reading: #5fbfae;
-  --kind-event: #d98bb8;
+  /* Dark "graphite" (default). Colour means time: the only hues are the urgency ramp and success;
+     everything else is ink on graphite. The accent is ink itself, so selection and the primary
+     button are an inversion (text-coloured fill, background-coloured label). */
+  --bg: #121416;
+  --surface: #181b1e;
+  --surface-raised: #202428;
+  --border: #2a2f34;
+  --border-strong: #414850;
+  --text: #e8eaec;
+  --text-muted: #aab1b8;
+  --text-faint: #8a929a;
+  --accent: #e8eaec;
+  --accent-fill: #e8eaec;
+  --on-accent: #121416;
+  --accent-soft: #262b30;
+  --danger: #f0766a;
+  --warning: #e2b84c;
+  --success: #6fbf7c;
+  --urgency-overdue: #f0766a;
+  --urgency-critical: #f09a4f;
+  --urgency-soon: #e2b84c;
+  --urgency-later: #7fa8d9;
+  --urgency-none: #8a929a;
+  /* Text on an urgency fill (the Next-up countdown block). */
+  --on-urgency: #121416;
+  /* Kind is told by its icon, not a hue: every kind is muted ink. */
+  --kind-task: #aab1b8;
+  --kind-deadline: #aab1b8;
+  --kind-note: #aab1b8;
+  --kind-reading: #aab1b8;
+  --kind-event: #aab1b8;
   --shadow-pop: 0 8px 24px #00000066;
   --scrim: #000000;
   color-scheme: dark;
 }
 
-/* Light: designed for paper-bright rooms, not an inversion. Surfaces get lighter as they rise. */
+/* Light "paper": cool, not cream; designed, not inverted. Surfaces get lighter as they rise. */
 :root[data-theme='light'] {
-  --bg: #f2f1ed;
-  --surface: #f9f8f5;
+  --bg: #f1f2f0;
+  --surface: #f8f8f6;
   --surface-raised: #ffffff;
-  --border: #e0ded8;
-  --border-strong: #c4c1b9;
-  --text: #1c1c1e;
-  --text-muted: #55534f;
-  --text-faint: #6b6863;
-  --accent: #2459b3;
-  --accent-fill: #2459b3;
+  --border: #dcdedb;
+  --border-strong: #b9bdb8;
+  --text: #16191b;
+  --text-muted: #4c5357;
+  --text-faint: #60676b;
+  --accent: #16191b;
+  --accent-fill: #16191b;
   --on-accent: #ffffff;
-  --accent-soft: #e3ebf8;
-  --danger: #b8352a;
-  --warning: #8a5d00;
-  --success: #2c7436;
-  --urgency-overdue: #b8352a;
-  --urgency-critical: #a84a12;
-  --urgency-soon: #8a5d00;
-  --urgency-later: #2459b3;
-  --urgency-none: #6b6863;
-  --kind-task: #2459b3;
-  --kind-deadline: #a84a12;
-  --kind-note: #6b47b8;
-  --kind-reading: #17685c;
-  --kind-event: #9c3a72;
-  --shadow-pop: 0 8px 24px #1c1c1e29;
-  --scrim: #1c1c1e;
+  --accent-soft: #e4e6e3;
+  --danger: #b3261e;
+  --warning: #7d5a00;
+  --success: #2a6f38;
+  --urgency-overdue: #b3261e;
+  --urgency-critical: #a4470f;
+  --urgency-soon: #7d5a00;
+  --urgency-later: #2c5c94;
+  --urgency-none: #60676b;
+  --on-urgency: #ffffff;
+  --kind-task: #4c5357;
+  --kind-deadline: #4c5357;
+  --kind-note: #4c5357;
+  --kind-reading: #4c5357;
+  --kind-event: #4c5357;
+  --shadow-pop: 0 8px 24px #16191b29;
+  --scrim: #16191b;
   color-scheme: light;
 }
 
@@ -187,6 +201,61 @@ p {
   font-variant-numeric: tabular-nums;
 }
 
+/* Display lettering: headings, the countdown, clock, dates and counts. */
+.display {
+  font-family: var(--font-display);
+  font-variant-numeric: tabular-nums;
+}
+
+/* Micro-label: 12 px display capitals, spaced. */
+.eyebrow {
+  color: var(--text-faint);
+  font-family: var(--font-display);
+  font-size: var(--fs-12);
+  font-weight: var(--w-medium);
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+/* The tick: the one motif. Filled in its hue; hollow when done. */
+.tick {
+  flex: 0 0 auto;
+  display: inline-block;
+  width: var(--tick);
+  height: var(--tick);
+  background: var(--tone, var(--text-faint));
+}
+
+.tick[data-tone='overdue'] {
+  --tone: var(--urgency-overdue);
+}
+
+.tick[data-tone='critical'] {
+  --tone: var(--urgency-critical);
+}
+
+.tick[data-tone='soon'] {
+  --tone: var(--urgency-soon);
+}
+
+.tick[data-tone='later'] {
+  --tone: var(--urgency-later);
+}
+
+.tick[data-tone='none'] {
+  --tone: var(--urgency-none);
+}
+
+.tick[data-tone='done'],
+.tick.is-hollow {
+  background: transparent;
+  border: 1px solid var(--text-faint);
+}
+
+.tick.is-filled {
+  --tone: var(--text);
+}
+
 .icon {
   flex: 0 0 auto;
   display: block;
@@ -208,7 +277,7 @@ p {
 /* ---- State utilities: rest, hover, active, focus-visible, disabled, selected, dragging ---- */
 
 :focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--text);
   outline-offset: 2px;
 }
 
@@ -254,14 +323,15 @@ p {
   transform: none;
 }
 
+/* Selected is ink inversion: text-coloured fill, background-coloured label. */
 .ctl.is-selected,
 .ctl[aria-pressed='true'],
 .ctl[aria-checked='true'] {
-  background: var(--accent-soft);
-  color: var(--accent);
+  background: var(--accent-fill);
+  color: var(--on-accent);
 }
 
-/* The one accent-filled button a view may show. */
+/* The one ink-filled button a view may show. */
 .ctl-primary {
   background: var(--accent-fill);
   color: var(--on-accent);
@@ -270,9 +340,8 @@ p {
 }
 
 .ctl-primary:hover {
-  background: var(--accent-fill);
+  background: var(--text-muted);
   color: var(--on-accent);
-  filter: brightness(1.08);
 }
 
 /* Outlined secondary button. */
@@ -290,7 +359,7 @@ p {
 }
 
 .is-drop-target {
-  outline: 2px dashed var(--accent);
+  outline: 2px dashed var(--text);
   outline-offset: -2px;
 }
 
@@ -316,7 +385,7 @@ kbd {
 ::-webkit-scrollbar-thumb {
   background: var(--border-strong);
   border: 3px solid transparent;
-  border-radius: 10px;
+  border-radius: 0;
   background-clip: padding-box;
 }
 

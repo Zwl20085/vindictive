@@ -1,6 +1,6 @@
 /**
  * Vindictive's own icon set: simple geometric line drawings on a 20 x 20 grid,
- * 1.5 px stroke, round caps. Rendered as inline SVG, 16 or 20 px. No icon
+ * 1.5 px stroke, square caps and mitred joins. Rendered as inline SVG, 16 or 20 px. No icon
  * dependency, no emoji, no unicode glyphs. See docs/DESIGN.md.
  */
 
@@ -80,8 +80,8 @@ export function icon(name: IconName, size: 16 | 20 = 16): SVGSVGElement {
     path.setAttribute('stroke', filled ? 'none' : 'currentColor');
     if (!filled) {
       path.setAttribute('stroke-width', '1.5');
-      path.setAttribute('stroke-linecap', 'round');
-      path.setAttribute('stroke-linejoin', 'round');
+      path.setAttribute('stroke-linecap', 'square');
+      path.setAttribute('stroke-linejoin', 'miter');
     }
     svg.append(path);
   }

@@ -11,7 +11,7 @@
   height: var(--hit);
   padding: 0;
   border: 0;
-  border-radius: 50%;
+  border-radius: var(--r-control);
   background: transparent;
   color: transparent;
   cursor: pointer;
@@ -23,7 +23,7 @@
   width: 20px;
   height: 20px;
   border: 2px solid var(--tone);
-  border-radius: 50%;
+  border-radius: var(--r-control);
   transition: background-color var(--dur-fast) var(--ease);
 }
 
@@ -218,10 +218,7 @@
 }
 
 .block-label {
-  margin-bottom: var(--sp-3);
-  font-size: var(--fs-15);
-  font-weight: var(--w-medium);
-  color: var(--text-muted);
+  margin-bottom: var(--sp-2);
 }
 
 /* ---- List header ---- */
@@ -387,7 +384,7 @@
   top: var(--sp-2);
   bottom: var(--sp-2);
   width: 3px;
-  border-radius: 3px;
+  border-radius: var(--r-control);
   background: var(--accent);
 }
 
@@ -423,7 +420,30 @@
 
 .row.is-completing .ring {
   --tone: var(--success);
-  color: var(--success);
+  color: var(--bg);
+}
+
+/* Completing is a stamp: the square fills in a short stepped snap, then the title strikes through. */
+.is-completing .ring::before {
+  animation: stamp var(--dur-fast) steps(3, end) both;
+}
+
+.is-completing .row-title,
+.is-completing .card-title,
+.is-completing .nextup-title {
+  transition-duration: var(--dur-fast);
+  transition-delay: var(--dur-fast);
+}
+
+@keyframes stamp {
+  from {
+    background: transparent;
+    transform: scale(1.2);
+  }
+  to {
+    background: var(--success);
+    transform: scale(1);
+  }
 }
 
 .row-meta {

@@ -15,6 +15,8 @@ const AA_TEXT = 4.5;
 const AA_UI = 3;
 
 const SURFACES = ['bg', 'surface', 'surface-raised'] as const;
+/** Fills that carry text: the Next-up countdown block takes the task's urgency hue. */
+const URGENCY_FILLS = ['urgency-overdue', 'urgency-critical', 'urgency-soon', 'urgency-later', 'urgency-none'] as const;
 const TEXT = [
   'text',
   'text-muted',
@@ -63,12 +65,27 @@ describe.each(['dark', 'light'] as const)('%s theme tokens', (name) => {
     expect(ratio).toBeGreaterThanOrEqual(AA_TEXT);
   });
 
-  it('text on the accent fill reaches AA', () => {
+  it('text on the accent fill (selection, primary button, today in the ledger) reaches AA', () => {
     expect(contrastRatio(get('on-accent'), get('accent-fill'))).toBeGreaterThanOrEqual(AA_TEXT);
   });
 
-  it.each(SURFACES)('the focus ring and strong borders read on --%s', (bg) => {
+  it('the primary button keeps an AA label when hovered (fill becomes --text-muted)', () => {
+    expect(contrastRatio(get('on-accent'), get('text-muted'))).toBeGreaterThanOrEqual(AA_TEXT);
+  });
+
+  it.each(URGENCY_FILLS)('the countdown numerals (--on-urgency) on the --%s fill reach AA', (fill) => {
+    const ratio = contrastRatio(get('on-urgency'), get(fill));
+    console.info(`${name}: on-urgency on ${fill} = ${ratio.toFixed(2)}`);
+    expect(ratio).toBeGreaterThanOrEqual(AA_TEXT);
+  });
+
+  it.each(SURFACES)('the focus ring (--text), the accent and the strong border read on --%s', (bg) => {
+    expect(contrastRatio(get('text'), get(bg))).toBeGreaterThanOrEqual(AA_UI);
     expect(contrastRatio(get('accent'), get(bg))).toBeGreaterThanOrEqual(AA_UI);
+  });
+
+  it.each([...SURFACES, 'accent-soft'] as const)('urgency ticks and hollow ticks read as UI parts on --%s', (bg) => {
+    for (const tick of [...URGENCY_FILLS, 'text-faint'] as const) expect(contrastRatio(get(tick), get(bg))).toBeGreaterThanOrEqual(AA_UI);
   });
 
   it('three surface levels are distinct tones', () => {

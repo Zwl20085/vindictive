@@ -12,6 +12,7 @@ describe('icon', () => {
       const stroked = p.getAttribute('stroke') === 'currentColor';
       expect(stroked ? p.getAttribute('stroke-width') : p.getAttribute('fill')).toBe(stroked ? '1.5' : 'currentColor');
       expect(p.getAttribute('d')).toMatch(/^M/);
+      if (stroked) expect([p.getAttribute('stroke-linecap'), p.getAttribute('stroke-linejoin')]).toEqual(['square', 'miter']);
     }
   });
 
