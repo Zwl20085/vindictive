@@ -9,6 +9,73 @@ conventional-commit history; the version a commit shipped in is the first
 
 ## [Unreleased]
 
+## [0.8.0] - Unreleased
+
+Vindictive becomes a task app. The interface is rebuilt around eleven
+interaction principles (docs/DESIGN.md): tasks, not files; a real app window;
+edit in place; undo instead of "are you sure"; the app answers "what now?".
+The file format, ids, CLI commands and JSON keys are unchanged apart from
+additions.
+
+### Added
+
+- App shell: a sidebar with the clock, weather and Clawd, a week strip with
+  per-day counts and a daily plan; icon tabs for Today, Upcoming, Inbox,
+  Pinned, Completed, Board, Calendar and Tags (keys `1`-`8`); Settings at the
+  right. Board and Calendar show a placeholder in this build.
+- Today is home: a Next-up card with the first line of the notes and the next
+  checklist step, tickable in place; Overdue and Today sections with
+  "Reschedule to today" and a per-row "Tomorrow". Upcoming groups by day,
+  Completed by the day things were done; a list per day (sidebar) and per tag.
+- One task row everywhere: urgency/priority ring (Done with a short strike and
+  fade), title, steps, stage, aligned meta columns (reminder, repeat, place,
+  priority, relative due, tags collapsing to "+n"), a hover/focus action strip
+  and the same actions on right-click.
+- Detail panel on the right, edited in place and saved automatically: title,
+  due popover (Today, Tomorrow, This weekend, Next week, No date, date and
+  time), priority, stage, pin, tags, Markdown notes with a live checklist,
+  figures, links, the paper block and "More" for rare fields.
+- Undo: every action shows a toast with Undo; `Ctrl+Z` walks back the session.
+  Delete moves the file to `.trash/`; Settings > Data lists the trash with
+  Restore and Empty trash (the app's only confirmation).
+- Capture bar under the list with live, removable chips and a view default
+  (Today adds today, a day view that day, a tag view its tag); Enter keeps
+  focus. "Added to Inbox" when the new task lands in another view.
+- Drag a row onto a day in the sidebar to reschedule it, keeping its time;
+  drag within Inbox or Pinned to reorder.
+- Stages: `stage: todo | doing | blocked` in the file, shown as a pill and
+  picked from the row menu or the panel.
+- Relative dates in English and Chinese: "Tomorrow 10:00", "in 3 days",
+  "2 days ago", then the real date.
+- Designed empty, loading and error states, each with a next move, and a
+  dismissible welcome card on an empty app.
+- Settings as a page that saves as you change it: theme, density (Compact
+  36 px rows), language, window mode, capture hotkey, highlight words, clock
+  and weather, startup, and a Data section (folder, rescan, editor, trash).
+- Design system: semantic colour tokens for a designed dark and light theme,
+  a 4 px spacing scale, three radii, one shadow, one easing, our own inline
+  SVG icon set, and a test that checks AA contrast of every text and urgency
+  colour on every surface in both themes.
+
+### Changed
+
+- The window is a normal app window by default. The always-on-bottom board is
+  now the optional **Desktop widget** mode in Settings; the peek hotkey and the
+  see-through background apply only there. Existing installs are told once,
+  with a one-click switch back.
+- The interface says "task" (任务). Files, folders and "tip" appear only in
+  Settings > Data. "Open in editor" and "Show in folder" moved to the overflow
+  menus.
+- Errors are a plain-language banner with one action; the technical detail is
+  in its tooltip and the log.
+- Older themes (NERV, cobalt, paper) map to the dark or light theme.
+
+### Removed
+
+- The tile mosaic, its colours and sizes, and the big Edit and New forms. The
+  `size` key is still read and preserved but has no interface; `order` now
+  drives manual order in lists; `color` is set under More.
+
 ## [0.7.0] - 2026-12-18
 
 ### Added
