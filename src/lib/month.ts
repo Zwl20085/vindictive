@@ -3,7 +3,7 @@
  * strip), open tasks grouped by due day, chips with a "+n more" overflow.
  * Months are `YYYY-MM` keys, days `YYYY-MM-DD` keys, all in local time.
  */
-import type { BoardState, Kind, Tip } from '../types';
+import type { BoardState, Tip, Urgency } from '../types';
 import { addDays, dayKey, fromDayKey } from './reldate';
 import { parseNaive } from './time';
 import { urgencyOfNaive } from './urgency';
@@ -17,8 +17,8 @@ export interface MonthCell {
   isToday: boolean;
 }
 
-/** What colours a chip: urgency when it presses, else the task's type. */
-export type ChipTone = 'overdue' | 'critical' | 'soon' | Kind;
+/** What colours a chip's edge: colour means time, so the urgency, or done. */
+export type ChipTone = Urgency | 'done';
 
 const pad = (n: number): string => String(n).padStart(2, '0');
 
@@ -97,6 +97,5 @@ export function splitChips(tips: readonly Tip[], lines: number): { shown: Tip[];
 }
 
 export function chipTone(tip: Tip, now: Date): ChipTone {
-  const urgency = urgencyOfNaive(tip.due_at, now);
-  return urgency === 'overdue' || urgency === 'critical' || urgency === 'soon' ? urgency : tip.kind;
+  return tip.status === 'done' ? 'done' : urgencyOfNaive(tip.due_at, now);
 }

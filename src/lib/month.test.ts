@@ -88,10 +88,11 @@ describe('tasksByDay and chips', () => {
     expect(splitChips([], 3)).toEqual({ shown: [], more: 0 });
   });
 
-  it('chip tone: urgency when it matters, else the type colour', () => {
+  it('chip tone: colour means time, so the urgency (whatever the type), and done when done', () => {
     expect(chipTone(tip('x', { due_at: '2026-12-10T23:59:00' }), now)).toBe('overdue');
     expect(chipTone(tip('x', { due_at: '2026-12-18T16:00:00' }), now)).toBe('critical');
-    expect(chipTone(tip('x', { due_at: '2026-12-30T10:00:00', kind: 'event' }), now)).toBe('event');
-    expect(chipTone(tip('x', { due_at: '2026-12-30T10:00:00' }), now)).toBe('task');
+    expect(chipTone(tip('x', { due_at: '2026-12-30T10:00:00', kind: 'event' }), now)).toBe('later');
+    expect(chipTone(tip('x', { due_at: '2026-12-30T10:00:00' }), now)).toBe('later');
+    expect(chipTone(tip('x', { due_at: '2026-12-10T23:59:00', status: 'done' }), now)).toBe('done');
   });
 });
