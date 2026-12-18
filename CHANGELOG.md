@@ -9,7 +9,7 @@ conventional-commit history; the version a commit shipped in is the first
 
 ## [Unreleased]
 
-## [0.8.0] - Unreleased
+## [0.8.0] - 2026-12-18
 
 Vindictive becomes a task app. The interface is rebuilt around eleven
 interaction principles (docs/DESIGN.md): tasks, not files; a real app window;
@@ -489,7 +489,8 @@ plugin version mismatch. 0.5.1 is the same code plus that fix.
 
 - First release: an always-on-top tile board synced with GitHub.
 
-[Unreleased]: https://github.com/Zwl20085/vindictive/compare/v0.6.1...HEAD
+[Unreleased]: https://github.com/Zwl20085/vindictive/compare/v0.8.0...HEAD
+[0.8.0]: https://github.com/Zwl20085/vindictive/compare/v0.6.1...v0.8.0
 [0.6.1]: https://github.com/Zwl20085/vindictive/compare/v0.6.0...v0.6.1
 [0.6.0]: https://github.com/Zwl20085/vindictive/compare/v0.5.3...v0.6.0
 [0.5.3]: https://github.com/Zwl20085/vindictive/compare/v0.5.1...v0.5.3
