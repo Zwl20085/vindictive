@@ -110,6 +110,14 @@
   color-scheme: light;
 }
 
+/* The Tauri window is created transparent so the desktop widget can be see-through. The app window
+   (and the page before settings arrive) paints a fully opaque background on every layer. */
+:root:not([data-mode='widget']),
+:root:not([data-mode='widget']) body,
+:root:not([data-mode='widget']) #app {
+  background: var(--bg);
+}
+
 /* Desktop widget mode: the background may be see-through (Settings > Window); text stays solid. */
 :root[data-mode='widget'] {
   background: transparent;
