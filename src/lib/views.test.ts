@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { BoardState, Tip } from '../types';
 import { filterSections, isManualOrder, listSections, nextUpFor, openTips, tagCounts, viewTips } from './views';
-import { dueCounts, weekDays, weekStart } from './week';
+import { weekDays, weekStart } from './week';
 
 const now = new Date(2026, 8, 21, 11, 0); // Monday
 const naive = (days: number, time = '23:59'): string => {
@@ -111,12 +111,5 @@ describe('week', () => {
     const days = weekDays(now, 1);
     expect(days).toHaveLength(7);
     expect(days[0]?.getDate()).toBe(28);
-  });
-
-  it('counts open dated tasks per day, overdue included on their day', () => {
-    const counts = dueCounts(state, now);
-    expect(counts.get('2026-09-21')).toBe(2);
-    expect(counts.get('2026-09-24')).toBe(2);
-    expect(counts.get('2026-09-19')).toBe(1);
   });
 });

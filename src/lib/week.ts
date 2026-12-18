@@ -1,8 +1,5 @@
-/** The sidebar's week strip and daily plan: Monday-first weeks and per-day due counts. */
-import type { BoardState } from '../types';
-import { addDays, dayKey, startOfDay } from './reldate';
-import { parseNaive } from './time';
-import { openTips } from './views';
+/** Monday-first weeks for the sidebar's week ledger. */
+import { addDays, startOfDay } from './reldate';
 
 export const DAYS_IN_WEEK = 7;
 
@@ -17,16 +14,4 @@ export function weekStart(date: Date): Date {
 export function weekDays(now: Date, offset: number): Date[] {
   const first = addDays(weekStart(now), offset * DAYS_IN_WEEK);
   return Array.from({ length: DAYS_IN_WEEK }, (_, i) => addDays(first, i));
-}
-
-/** Open, not snoozed tasks due on each day (`YYYY-MM-DD` key). */
-export function dueCounts(state: BoardState, now: Date): Map<string, number> {
-  const counts = new Map<string, number>();
-  for (const tip of openTips(state, now)) {
-    const at = parseNaive(tip.due_at);
-    if (!at) continue;
-    const key = dayKey(at);
-    counts.set(key, (counts.get(key) ?? 0) + 1);
-  }
-  return counts;
 }

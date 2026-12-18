@@ -15,13 +15,13 @@ import { isCheatSheetOpen, openCheatSheet } from './cheatsheet';
 import { Controller } from './controller';
 import { DetailPanel } from './detail-panel';
 import { el, mount } from './dom';
-import { dueForDrop } from './drag';
 import { openDuePopover } from './due-popover';
 import { errorLine, showError } from './errors';
 import { cachedResolver, pruneImageCache } from './images';
 import { keyHandlers } from './keys';
 import { isLightboxOpen } from './lightbox';
 import { ListHeader } from './list-header';
+import { dropOnDay, moveColumn, reorder } from './app-moves';
 import { commandActions, noticeActions, settingsActions, type AppContext } from './app-actions';
 import { paletteEntries } from './commands';
 import { isPaletteOpen, openPalette } from './palette';
@@ -40,7 +40,6 @@ import { isListRoute, sameRoute, Store, type Route, type UiState } from './store
 import { toastRegion } from './toast';
 import { WELCOME_KEY } from './empty';
 import { isManualOrder } from '../lib/views';
-import { columnOf, neighbourColumn, orderNear } from '../lib/board';
 import { monthKeyOf, monthOfDay } from '../lib/month';
 import { dayKey } from '../lib/reldate';
 import { TASK_SELECTOR } from './task-item';
@@ -252,7 +251,7 @@ export class App {
         go: (r) => this.go(r),
         onWeek: (weekOffset) => this.store.set({ weekOffset }),
         onDay: (date) => this.go({ view: 'day', date }),
-        onDropDay: (id, key) => this.dropOnDay(id, key),
+        onDropDay: (id, key) => dropOnDay(this.store.get().board, this.controller, id, key),
       }),
     );
     this.el.sidebar.setAttribute('aria-label', t('sideLabel'));
@@ -315,13 +314,8 @@ export class App {
         this.store.set({ calMonth, calDay });
       },
       onOpenDay: (date) => this.go({ view: 'day', date }),
-      onDrop: (id, key) => this.dropOnDay(id, key),
+      onDrop: (id, key) => dropOnDay(this.store.get().board, this.controller, id, key),
     };
-  }
-
-  private dropOnDay(id: string, key: string): void {
-    const tip = this.store.get().board?.tips.find((x) => x.id === id);
-    if (tip) void this.controller.setDue(id, dueForDrop(tip, key));
   }
 
   private renderSettingsPage(state: UiState): void {
@@ -366,30 +360,11 @@ export class App {
       focusSearch: () => (isListRoute(this.store.get().route) ? (this.header.focusSearch(), true) : false),
       openHelp: () => openCheatSheet(this.root, this.store.get().board?.settings),
       undo: () => void this.controller.undo(),
-      moveColumn: (id, step) => this.moveColumn(id, step),
-      reorder: (id, step) => this.reorder(id, step),
+      moveColumn: (id, step) => moveColumn(this.store.get().board, this.controller, id, step),
+      reorder: (id, step) => reorder(this.store.get().board, this.store.get().route, this.controller, this.row(id), id, step),
       openPalette: () => this.openPalette(),
       back: () => this.back(typing, target),
     }), typing);
-  }
-
-  private moveColumn(id: string, step: 1 | -1): boolean {
-    const tip = this.store.get().board?.tips.find((x) => x.id === id);
-    const to = tip ? neighbourColumn(columnOf(tip), step) : undefined;
-    if (!tip || !to) return false;
-    void this.controller.moveToColumn(id, to);
-    return true;
-  }
-
-  /** Alt+Up/Down: swap places with the neighbouring card or row where manual order applies. */
-  private reorder(id: string, step: 1 | -1): boolean {
-    const { board, route } = this.store.get();
-    if (!board || !(route.view === 'board' || (isListRoute(route) && isManualOrder(route.view)))) return false;
-    const item = this.row(id);
-    const target = ((step < 0 ? item?.previousElementSibling : item?.nextElementSibling) as HTMLElement | null | undefined)?.dataset?.id;
-    const order = target ? orderNear(board, id, target, step < 0 ? 'before' : 'after', new Date()) : undefined;
-    if (order !== undefined) void this.controller.setOrder(id, order);
-    return true;
   }
 
   private openPalette(): void {
