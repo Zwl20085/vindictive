@@ -63,9 +63,18 @@ function trashRow(item: TrashItem, actions: DataActions, refresh: () => void): H
 }
 
 /** The inline confirmation for emptying the trash: the one place the app asks first. */
-function confirmEmpty(count: number, onConfirm: () => void): HTMLElement {
+function confirmEmpty(count: number, opener: HTMLElement, onConfirm: () => void): HTMLElement {
   const dialog = el('div', { className: 'confirm', role: 'alertdialog', 'aria-label': t('emptyTrash') });
-  const cancel = button(t('cancel'), () => dialog.remove());
+  const dismiss = (): void => {
+    dialog.remove();
+    opener.focus();
+  };
+  const cancel = button(t('cancel'), dismiss);
+  dialog.addEventListener('keydown', (event) => {
+    if (event.key !== 'Escape') return;
+    event.stopPropagation();
+    dismiss();
+  });
   const go = button(t('emptyTrash'), () => {
     dialog.remove();
     onConfirm();
@@ -84,7 +93,14 @@ function trashSection(actions: DataActions): HTMLElement {
       .listTrash()
       .then((items) => {
         mount(list, ...(items.length ? items.map((item) => trashRow(item, actions, refresh)) : [el('li', { className: 'set-hint', text: t('trashEmpty') })]));
-        const empty = button(t('emptyTrash'), () => box.append(confirmEmpty(items.length, () => void actions.onEmptyTrash().then(refresh))), 'ctl ctl-outline ctl-danger');
+        const empty = button(
+          t('emptyTrash'),
+          () => {
+            box.querySelector('.confirm')?.remove();
+            box.append(confirmEmpty(items.length, empty, () => void actions.onEmptyTrash().then(refresh)));
+          },
+          'ctl ctl-outline ctl-danger',
+        );
         empty.disabled = items.length === 0;
         mount(tools, empty);
       })
