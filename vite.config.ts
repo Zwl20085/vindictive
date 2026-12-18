@@ -18,6 +18,8 @@ export default defineConfig({
   server: {
     port: DEV_PORT,
     strictPort: true,
+    // Cargo output and agent worktrees under the repo churn constantly and crash the watcher on Windows.
+    watch: { ignored: ['**/src-tauri/**', '**/.claude/**'] },
   },
   build: {
     outDir: 'dist',

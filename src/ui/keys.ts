@@ -3,7 +3,7 @@ import { minutesUntilTomorrowMorning } from '../lib/time';
 import type { Tip } from '../types';
 import { TABS } from './nav';
 import { completeWithMotion, type RowHost } from './row-actions';
-import type { KeyHandlers } from './shortcuts';
+import { keyStep, type KeyHandlers } from './shortcuts';
 import type { Route } from './store';
 
 export interface KeyContext {
@@ -16,6 +16,11 @@ export interface KeyContext {
   focusSearch: () => boolean;
   openHelp: () => void;
   undo: () => void;
+  /** Move the task one column left (-1) or right (1); false when there is none. */
+  moveColumn: (id: string, step: 1 | -1) => boolean;
+  /** Move the task up (-1) or down (1) in its column or manual list; false where order does not apply. */
+  reorder: (id: string, step: 1 | -1) => boolean;
+  openPalette: () => void;
   /** Esc: close the panel, clear the search, fold the drawer; true when something closed. */
   back: () => boolean;
 }
@@ -43,6 +48,9 @@ export function keyHandlers(ctx: KeyContext): KeyHandlers {
     search: () => ctx.focusSearch(),
     help: () => (ctx.openHelp(), true),
     undo: () => (ctx.undo(), true),
+    palette: () => (ctx.openPalette(), true),
+    stage: (id, event) => !!id && ctx.moveColumn(id, keyStep(event)),
+    reorder: (id, event) => !!id && ctx.reorder(id, keyStep(event)),
     view: (_id, event) => {
       const tab = TABS[Number(event.key) - 1];
       if (!tab) return false;

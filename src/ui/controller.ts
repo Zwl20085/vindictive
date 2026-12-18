@@ -5,6 +5,7 @@
  * as it is when its turn comes, so the stamp (`base`) is always current.
  */
 import { call, openExternal } from '../api';
+import { moveCommand, type Column } from '../lib/board';
 import { setChecklistItem } from '../lib/checklist';
 import { dueAtOf, editFromTip, tipWithEdit } from '../lib/edit';
 import { countTasks, locale, t, tf, type StringKey } from '../lib/i18n';
@@ -92,6 +93,34 @@ export class Controller {
 
   setStage(id: string, stage: Stage): Promise<boolean> {
     return this.write(id, (b) => patchTip(b, id, (tip) => ({ ...tip, stage })), () => call('set_stage', { id, stage }), tf('toastStage', { stage: t(STAGE_LABEL[stage]) }));
+  }
+
+  /**
+   * A board move: set_stage between open columns, Done into Done, and out of
+   * Done a reopen (plus set_stage when the stored stage differs). One toast;
+   * its Undo walks back every write the move made.
+   */
+  async moveToColumn(id: string, to: Column): Promise<boolean> {
+    const tip = this.tip(id);
+    if (!tip) return false;
+    const move = moveCommand(tip, to);
+    if (move.kind === 'none') return false;
+    if (move.kind === 'done') return this.done(id);
+    if (move.kind === 'stage') return this.setStage(id, move.stage);
+    const stage = move.stage;
+    const writes = tip.stage === stage ? 1 : 2;
+    const command = async (): Promise<BoardState> => {
+      const reopened = await call('reopen', { id });
+      return writes === 2 ? call('set_stage', { id, stage }) : reopened;
+    };
+    try {
+      await this.serial(id, () => optimistic(this.deps, (b) => patchTip(b, id, (x) => ({ ...x, status: 'open', done_at: undefined, stage })), command));
+      showToast(tf('toastStage', { stage: t(STAGE_LABEL[stage]) }), { label: t('undo'), run: () => void this.undo(writes) });
+      return true;
+    } catch (error) {
+      showError(t('errAction'), error);
+      return false;
+    }
   }
 
   setOrder(id: string, order: number): Promise<boolean> {

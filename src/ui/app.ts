@@ -21,7 +21,7 @@ import { cachedResolver, pruneImageCache } from './images';
 import { keyHandlers } from './keys';
 import { isLightboxOpen } from './lightbox';
 import { ListHeader } from './list-header';
-import { captureDefault, renderMain } from './main-view';
+import { captureDefault, renderMain, type MainViewOptions } from './main-view';
 import { closeMenuIfOrphaned, isMenuOpen } from './menu';
 import { brand, renderNav } from './nav';
 import { renderNotices } from './notices';
@@ -35,6 +35,8 @@ import { isListRoute, sameRoute, Store, type Route, type UiState } from './store
 import { toastRegion } from './toast';
 import { WELCOME_KEY } from './empty';
 import { isManualOrder } from '../lib/views';
+import { columnOf, neighbourColumn, orderNear } from '../lib/board';
+import { TASK_SELECTOR } from './task-item';
 
 export const STARTUP_ATTEMPTS = 20;
 export const STARTUP_RETRY_MS = 150;
@@ -196,7 +198,7 @@ export class App {
   }
 
   private row(id: string): HTMLElement | null {
-    return Array.from(this.el.scroll.querySelectorAll<HTMLElement>('.row[data-id]')).find((r) => r.dataset.id === id) ?? null;
+    return Array.from(this.el.scroll.querySelectorAll<HTMLElement>(TASK_SELECTOR)).find((r) => r.dataset.id === id) ?? null;
   }
 
   private render(state: UiState, previous: UiState): void {
@@ -215,7 +217,7 @@ export class App {
     this.panel.update({ visible: state.board?.settings.show_panel ?? true, language: state.board?.settings.language ?? 'en', weather: state.weather, weatherStatus: state.weatherStatus, tips: state.board?.tips });
     if (state.board !== previous.board || state.weekOffset !== previous.weekOffset || state.route !== previous.route || langChanged) this.renderSidebar(state);
     if (state.board !== previous.board || langChanged) mount(e.banners, errorLine(), ...renderNotices(state.board, this.noticeActions()));
-    const mainChanged = state.board !== previous.board || state.route !== previous.route || state.filter !== previous.filter || state.selected !== previous.selected || state.loadError !== previous.loadError;
+    const mainChanged = state.board !== previous.board || state.route !== previous.route || state.filter !== previous.filter || state.selected !== previous.selected || state.loadError !== previous.loadError || state.boardScope !== previous.boardScope;
     if (mainChanged) this.renderMainColumn(state, state.route !== previous.route);
     this.renderDetail(state);
     if (langChanged) this.capture.relabel();
@@ -244,13 +246,24 @@ export class App {
 
   private renderMainColumn(state: UiState, routeChanged = false): void {
     const e = this.el;
-    const focusedRow = (document.activeElement as HTMLElement | null)?.closest?.<HTMLElement>('.row[data-id]')?.dataset.id;
+    const focusedRow = (document.activeElement as HTMLElement | null)?.closest?.<HTMLElement>(TASK_SELECTOR)?.dataset.id;
+    e.scroll.dataset.view = state.route.view;
     this.capture.element.hidden = state.route.view === 'settings';
     this.capture.setDefault(captureDefault(state.route, new Date()));
     if (state.route.view === 'settings') return this.renderSettingsPage(state);
     this.settingsKey = '';
     const scrollTop = e.scroll.scrollTop;
-    const view = renderMain({
+    const view = renderMain(this.mainOptions(state));
+    const searching = document.activeElement === this.header.element.querySelector('input');
+    mount(e.head, view.head);
+    mount(e.scroll, ...view.body);
+    e.scroll.scrollTop = routeChanged ? 0 : scrollTop;
+    if (searching) this.header.focusSearch();
+    if (focusedRow) this.row(focusedRow)?.focus({ preventScroll: true });
+  }
+
+  private mainOptions(state: UiState): MainViewOptions {
+    return {
       route: state.route,
       board: state.board,
       loadError: state.loadError,
@@ -265,13 +278,10 @@ export class App {
       dismissWelcome: () => (localStorage.setItem(WELCOME_KEY, '1'), this.renderMainColumn(this.store.get())),
       onOrder: (id, order) => void this.controller.setOrder(id, order),
       onReschedule: (ids, due) => void this.controller.rescheduleAll(ids, due),
-    });
-    const searching = document.activeElement === this.header.element.querySelector('input');
-    mount(e.head, view.head);
-    mount(e.scroll, ...view.body);
-    e.scroll.scrollTop = routeChanged ? 0 : scrollTop;
-    if (searching) this.header.focusSearch();
-    if (focusedRow) this.row(focusedRow)?.focus({ preventScroll: true });
+      boardScope: state.boardScope,
+      onScope: (boardScope) => this.store.set({ boardScope }),
+      onMove: (id, to) => void this.controller.moveToColumn(id, to),
+    };
   }
 
   private renderSettingsPage(state: UiState): void {
@@ -279,7 +289,7 @@ export class App {
     const key = `settings:${board?.settings.language ?? ''}:${board ? 'ok' : 'none'}`;
     if (this.settingsKey === key) return;
     this.settingsKey = key;
-    const view = renderMain({ route: state.route, board, loadError: state.loadError, filter: state.filter, host: this.rowHost(), header: this.header, welcome: false, go: (r) => this.go(r), focusCapture: () => undefined, retryLoad: () => void this.loadInitialState(), setFilter: () => undefined, dismissWelcome: () => undefined, onOrder: () => undefined, onReschedule: () => undefined });
+    const view = renderMain({ ...this.mainOptions(state), welcome: false });
     mount(this.el.head, view.head);
     if (!board) return mount(this.el.scroll, ...view.body);
     mount(this.el.scroll, renderSettings(board.settings, this.settingsActions()));
@@ -326,19 +336,45 @@ export class App {
     if (isLightboxOpen() || isCheatSheetOpen() || isMenuOpen()) return;
     const target = event.target as HTMLElement | null;
     const typing = !!target?.closest?.('input, textarea, select, [contenteditable="true"]');
-    const rowId = target?.closest?.<HTMLElement>('.row[data-id]')?.dataset.id ?? (this.el.detailSlot.contains(target) ? this.store.get().selected : undefined);
+    const rowId = target?.closest?.<HTMLElement>(TASK_SELECTOR)?.dataset.id ?? (this.el.detailSlot.contains(target) ? this.store.get().selected : undefined);
     dispatchKey(event, rowId, keyHandlers({
       tip: (id) => this.store.get().board?.tips.find((x) => x.id === id),
       rowHost: () => this.rowHost(),
       row: (id) => this.row(id),
-      rows: () => Array.from(this.el.scroll.querySelectorAll<HTMLElement>('.row[data-id]')),
+      rows: () => Array.from(this.el.scroll.querySelectorAll<HTMLElement>(TASK_SELECTOR)),
       go: (r) => this.go(r),
       focusCapture: () => this.capture.focus(),
       focusSearch: () => (isListRoute(this.store.get().route) ? (this.header.focusSearch(), true) : false),
       openHelp: () => openCheatSheet(this.root, this.store.get().board?.settings),
       undo: () => void this.controller.undo(),
+      moveColumn: (id, step) => this.moveColumn(id, step),
+      reorder: (id, step) => this.reorder(id, step),
+      openPalette: () => this.openPalette(),
       back: () => this.back(typing, target),
     }), typing);
+  }
+
+  private moveColumn(id: string, step: 1 | -1): boolean {
+    const tip = this.store.get().board?.tips.find((x) => x.id === id);
+    const to = tip ? neighbourColumn(columnOf(tip), step) : undefined;
+    if (!tip || !to) return false;
+    void this.controller.moveToColumn(id, to);
+    return true;
+  }
+
+  /** Alt+Up/Down: swap places with the neighbouring card or row where manual order applies. */
+  private reorder(id: string, step: 1 | -1): boolean {
+    const { board, route } = this.store.get();
+    if (!board || !(route.view === 'board' || (isListRoute(route) && isManualOrder(route.view)))) return false;
+    const item = this.row(id);
+    const target = ((step < 0 ? item?.previousElementSibling : item?.nextElementSibling) as HTMLElement | null | undefined)?.dataset?.id;
+    const order = target ? orderNear(board, id, target, step < 0 ? 'before' : 'after', new Date()) : undefined;
+    if (order !== undefined) void this.controller.setOrder(id, order);
+    return true;
+  }
+
+  private openPalette(): void {
+    // Filled in with the command palette.
   }
 
   private back(typing: boolean, target: HTMLElement | null): boolean {

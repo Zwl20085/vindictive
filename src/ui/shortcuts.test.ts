@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { t } from '../lib/i18n';
 import { closeCheatSheet, isCheatSheetOpen, openCheatSheet } from './cheatsheet';
-import { dispatchKey, findShortcut, keysOf, SHORTCUTS, viewTooltip, withKey } from './shortcuts';
+import { CALENDAR_KEYS, calendarStep, dispatchKey, findShortcut, keyStep, keysOf, SHORTCUTS, viewTooltip, withKey } from './shortcuts';
 
 const key = (k: string, init: KeyboardEventInit = {}): KeyboardEvent => new KeyboardEvent('keydown', { key: k, cancelable: true, ...init });
 
@@ -18,6 +18,25 @@ describe('shortcut table', () => {
     expect(findShortcut(key('d'))?.action).toBe('date');
     expect(findShortcut(key('ArrowDown'))?.action).toBe('move');
     expect(findShortcut(key('e', { ctrlKey: true }))).toBeUndefined();
+    expect(findShortcut(key('k', { ctrlKey: true }))?.action).toBe('palette');
+    expect(findShortcut(key('h'))?.action).toBe('stage');
+    expect(findShortcut(key('ArrowRight', { altKey: true }))?.action).toBe('stage');
+    expect(findShortcut(key('ArrowUp', { altKey: true }))?.action).toBe('reorder');
+    expect(findShortcut(key('ArrowRight'))).toBeUndefined();
+  });
+
+  it('stage and reorder keys point left/up or right/down; the palette works while typing', () => {
+    expect([key('h'), key('ArrowLeft', { altKey: true }), key('ArrowUp', { altKey: true })].map(keyStep)).toEqual([-1, -1, -1]);
+    expect([key('l'), key('ArrowRight', { altKey: true }), key('ArrowDown', { altKey: true })].map(keyStep)).toEqual([1, 1, 1]);
+    expect(dispatchKey(key('k', { ctrlKey: true }), undefined, { palette: () => true }, true)).toBe(true);
+  });
+
+  it('calendar grid keys come from one table', () => {
+    expect(calendarStep('ArrowLeft')).toEqual({ days: -1 });
+    expect(calendarStep('ArrowDown')).toEqual({ days: 7 });
+    expect(calendarStep('PageUp')).toEqual({ months: -1 });
+    expect(calendarStep('x')).toBeUndefined();
+    for (const row of CALENDAR_KEYS) expect(t(row.label, 'zh')).not.toBe(t(row.label, 'en'));
   });
 
   it('every action has a distinct, translated row', () => {
@@ -51,7 +70,9 @@ describe('shortcut table', () => {
 describe('cheat sheet', () => {
   it('lists the table rows plus the capture hotkey; the peek hotkey only in widget mode; any key closes it', () => {
     const overlay = openCheatSheet(document.body, { hotkey: 'Ctrl+Shift+Space', board_hotkey: 'Ctrl+Alt+P', window_mode: 'app' } as never);
-    expect(overlay.querySelectorAll('tr').length).toBe(SHORTCUTS.length + 1);
+    expect(overlay.querySelectorAll('tr').length).toBe(SHORTCUTS.length + CALENDAR_KEYS.length + 1);
+    expect(overlay.textContent).toContain(t('keyDays'));
+    expect(overlay.textContent).toContain('Ctrl+K');
     expect(overlay.textContent).toContain(t('keyPin'));
     expect(overlay.textContent).not.toContain('Ctrl+Alt+P');
     overlay.dispatchEvent(key('x', { bubbles: true }));

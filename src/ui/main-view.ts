@@ -2,10 +2,12 @@
  * The main column for a route: the fixed heading and the scrolling content,
  * plus the default the capture bar adds in that view.
  */
+import type { BoardScope, Column } from '../lib/board';
 import type { BoardFilter } from '../lib/filter';
 import { t } from '../lib/i18n';
 import { dayKey, fromDayKey } from '../lib/reldate';
 import type { BoardState } from '../types';
+import { renderBoardView } from './board-view';
 import type { CaptureDefault } from './capture-bar';
 import { comingState, emptyState, loadingState } from './empty';
 import type { ListHeader } from './list-header';
@@ -29,6 +31,10 @@ export interface MainViewOptions {
   dismissWelcome: () => void;
   onOrder: (id: string, order: number) => void;
   onReschedule: (ids: readonly string[], due: string) => void;
+  /** Board: the scope switch and moves between columns. */
+  boardScope: BoardScope;
+  onScope: (scope: BoardScope) => void;
+  onMove: (id: string, to: Column) => void;
 }
 
 export interface MainView {
@@ -76,6 +82,9 @@ export function renderMain(o: MainViewOptions): MainView {
       onReschedule: o.onReschedule,
     });
     return { head, body };
+  }
+  if (route.view === 'board') {
+    return { head, body: renderBoardView({ board: o.board, scope: o.boardScope, filter: o.filter, host: o.host, header: o.header, onScope: o.onScope, onMove: o.onMove, onOrder: o.onOrder }) };
   }
   if (route.view === 'tags') return { head, body: [renderTags(o.board, (tag) => o.go({ view: 'tag', tag }), o.focusCapture)] };
   return { head, body: [comingState(heading.title, () => o.go({ view: 'today' }))] };

@@ -1,4 +1,5 @@
 /** Immutable UI state container with subscriptions. */
+import type { BoardScope } from '../lib/board';
 import { NO_FILTER, type BoardFilter } from '../lib/filter';
 import type { ListQuery, ListViewId } from '../lib/views';
 import type { BoardState, Weather } from '../types';
@@ -25,6 +26,8 @@ export interface UiState {
   sidebarOpen: boolean;
   /** Week strip offset from the current week. */
   weekOffset: number;
+  /** Board: All, Today or This week. */
+  boardScope: BoardScope;
 }
 
 export const INITIAL_STATE: UiState = {
@@ -34,6 +37,7 @@ export const INITIAL_STATE: UiState = {
   weatherStatus: 'off',
   sidebarOpen: false,
   weekOffset: 0,
+  boardScope: 'all',
 };
 
 const LIST_VIEWS: ReadonlySet<string> = new Set<ListViewId>(['today', 'upcoming', 'inbox', 'pinned', 'completed', 'day', 'tag']);

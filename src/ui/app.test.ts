@@ -83,9 +83,8 @@ describe('app shell', () => {
     expect($('.view-title').textContent).toBe('Completed');
     expect(rows().every((r) => r.classList.contains('is-done'))).toBe(true);
     press('6');
-    expect($('.empty-title').textContent).toMatch(/Board is coming/);
-    $<HTMLButtonElement>('.empty .ctl').click();
-    expect($('.view-title').textContent).not.toBe('Board');
+    expect($('.view-title').textContent).toBe('Board');
+    expect(document.querySelectorAll('.board-col')).toHaveLength(4);
     press('8');
     const lab = Array.from(document.querySelectorAll<HTMLButtonElement>('.tag-card')).find((b) => b.textContent?.includes('lab'));
     lab?.click();

@@ -1,0 +1,231 @@
+/* Board: four columns of task cards (docs/DESIGN.md, Board). Tokens only. */
+
+/* The board scrolls inside its columns; the main column itself does not. */
+.view-scroll[data-view='board'] {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  padding-bottom: var(--sp-3);
+}
+
+.board-toolbar {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-4);
+  flex: 0 0 auto;
+  min-width: 0;
+}
+
+.board-toolbar .list-header {
+  flex: 1 1 auto;
+  position: static;
+  border-bottom: 0;
+}
+
+.segmented {
+  display: inline-flex;
+  flex: 0 0 auto;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--border);
+  border-radius: var(--r-control);
+  background: var(--surface);
+}
+
+.segment {
+  min-height: calc(var(--hit) - 4px);
+  padding: 0 var(--sp-3);
+}
+
+.board {
+  display: flex;
+  flex: 1 1 auto;
+  gap: var(--sp-3);
+  min-height: 0;
+  margin-top: var(--sp-3);
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding-bottom: var(--sp-1);
+}
+
+.board-col {
+  display: flex;
+  flex: 1 0 240px;
+  flex-direction: column;
+  min-width: 240px;
+  min-height: 0;
+  border: 1px solid var(--border);
+  border-radius: var(--r-panel);
+  background: var(--surface);
+}
+
+.col-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: var(--sp-2);
+  padding: var(--sp-3) var(--sp-3) var(--sp-2) var(--sp-4);
+}
+
+.col-text {
+  min-width: 0;
+}
+
+.col-title {
+  font-size: var(--fs-15);
+  font-weight: var(--w-medium);
+  line-height: var(--lh-heading);
+}
+
+.col-sub {
+  margin-top: var(--sp-1);
+  color: var(--text-faint);
+  font-size: var(--fs-12);
+}
+
+.col-count {
+  flex: 0 0 auto;
+  min-width: 24px;
+  padding: 0 var(--sp-2);
+  border-radius: var(--r-control);
+  background: var(--surface-raised);
+  color: var(--text-muted);
+  font-size: var(--fs-12);
+  line-height: 22px;
+  text-align: center;
+}
+
+.col-cards {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  gap: var(--sp-2);
+  min-height: 0;
+  margin: 0;
+  padding: var(--sp-1) var(--sp-2) var(--sp-3);
+  overflow-y: auto;
+  list-style: none;
+}
+
+.col-empty {
+  padding: var(--sp-4) var(--sp-3);
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--r-row);
+  color: var(--text-faint);
+  font-size: var(--fs-13);
+  text-align: center;
+}
+
+.board-col.is-drop-target {
+  outline-offset: -1px;
+  background: var(--accent-soft);
+}
+
+.board-hint {
+  flex: 0 0 auto;
+  margin-top: var(--sp-2);
+  color: var(--text-faint);
+  font-size: var(--fs-12);
+}
+
+/* ---- The card ---- */
+.task-card {
+  display: grid;
+  grid-template-columns: var(--hit) minmax(0, 1fr);
+  align-items: start;
+  gap: var(--sp-2);
+  padding: var(--sp-2) var(--sp-3) var(--sp-3) var(--sp-2);
+  border: 1px solid var(--border);
+  border-radius: var(--r-row);
+  background: var(--surface-raised);
+  cursor: pointer;
+  transition:
+    border-color var(--dur-fast) var(--ease),
+    opacity var(--dur-complete) var(--ease);
+}
+
+.task-card:hover {
+  border-color: var(--border-strong);
+}
+
+.task-card.is-selected {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.card-main {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  min-width: 0;
+  padding-top: var(--sp-1);
+}
+
+.card-title {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+  overflow-wrap: anywhere;
+  text-decoration: line-through transparent;
+  transition: text-decoration-color var(--dur-complete) var(--ease);
+}
+
+.card-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-1) var(--sp-3);
+  color: var(--text-muted);
+  font-size: var(--fs-13);
+}
+
+.card-tags {
+  font-size: var(--fs-13);
+}
+
+.task-card.is-done .card-title {
+  color: var(--text-muted);
+  text-decoration-color: var(--text-faint);
+}
+
+.task-card.is-completing {
+  opacity: 0.35;
+}
+
+.task-card.is-completing .card-title {
+  text-decoration-color: var(--text-muted);
+}
+
+/* Narrow: one column under the other; the page scrolls instead of the columns. */
+@media (max-width: 599.98px) {
+  .view-scroll[data-view='board'] {
+    display: block;
+    overflow-y: auto;
+  }
+
+  .board-toolbar {
+    flex-wrap: wrap;
+    gap: var(--sp-2);
+  }
+
+  .board {
+    flex-direction: column;
+    overflow: visible;
+  }
+
+  .board-col {
+    flex: 0 0 auto;
+    min-width: 0;
+  }
+
+  .col-cards {
+    overflow: visible;
+  }
+}
+
+/* The board names its columns; the toolbar keeps only the count beside the search. */
+.board-toolbar .list-label {
+  display: none;
+}

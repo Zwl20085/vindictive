@@ -4,6 +4,7 @@ import './styles/sidebar.css';
 import './styles/clawd.css';
 import './styles/list.css';
 import './styles/cards.css';
+import './styles/board.css';
 import './styles/capture-bar.css';
 import './styles/detail.css';
 import './styles/overlays.css';

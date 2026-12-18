@@ -5,7 +5,7 @@
  */
 import { t, type StringKey } from '../lib/i18n';
 
-export type ShortcutAction = 'new' | 'search' | 'help' | 'view' | 'undo' | 'open' | 'complete' | 'pin' | 'date' | 'snooze' | 'rename' | 'delete' | 'move' | 'back';
+export type ShortcutAction = 'new' | 'search' | 'palette' | 'help' | 'view' | 'undo' | 'open' | 'complete' | 'pin' | 'date' | 'snooze' | 'rename' | 'delete' | 'stage' | 'reorder' | 'move' | 'back';
 
 export interface Shortcut {
   action: ShortcutAction;
@@ -21,6 +21,15 @@ export interface Shortcut {
 
 /** No Ctrl, Alt or Meta (Shift is part of keys like `?`). */
 const bare = (e: KeyboardEvent): boolean => !e.ctrlKey && !e.altKey && !e.metaKey;
+/** Alt (and nothing else but Shift) plus one of `names`. */
+const alt =
+  (...names: string[]) =>
+  (e: KeyboardEvent): boolean =>
+    e.altKey && !e.ctrlKey && !e.metaKey && names.includes(e.key);
+const ctrl =
+  (name: string) =>
+  (e: KeyboardEvent): boolean =>
+    (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === name;
 const key =
   (...names: string[]) =>
   (e: KeyboardEvent): boolean =>
@@ -31,8 +40,9 @@ export const VIEW_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8'] as const;
 export const SHORTCUTS: readonly Shortcut[] = [
   { action: 'new', keys: ['N'], label: 'keyNew', onRow: false, match: key('n', 'N') },
   { action: 'search', keys: ['/'], label: 'keySearch', onRow: false, match: key('/') },
+  { action: 'palette', keys: ['Ctrl+K'], label: 'keyPalette', onRow: false, inFields: true, match: ctrl('k') },
   { action: 'view', keys: ['1', '…', '8'], label: 'keyViews', onRow: false, match: key(...VIEW_KEYS) },
-  { action: 'undo', keys: ['Ctrl+Z'], label: 'keyUndo', onRow: false, match: (e) => (e.ctrlKey || e.metaKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === 'z' },
+  { action: 'undo', keys: ['Ctrl+Z'], label: 'keyUndo', onRow: false, match: ctrl('z') },
   { action: 'help', keys: ['?'], label: 'keyHelp', onRow: false, match: key('?') },
   { action: 'open', keys: ['Enter'], label: 'keyOpen', onRow: true, match: key('Enter') },
   { action: 'complete', keys: ['C'], label: 'keyComplete', onRow: true, match: key('c', 'C') },
@@ -41,9 +51,35 @@ export const SHORTCUTS: readonly Shortcut[] = [
   { action: 'snooze', keys: ['S'], label: 'keySnooze', onRow: true, match: key('s', 'S') },
   { action: 'rename', keys: ['E'], label: 'keyRename', onRow: true, match: key('e', 'E') },
   { action: 'delete', keys: ['Delete'], label: 'keyDelete', onRow: true, match: key('Delete') },
+  { action: 'stage', keys: ['H', 'L'], label: 'keyStage', onRow: true, match: (e) => key('h', 'H', 'l', 'L')(e) || alt('ArrowLeft', 'ArrowRight')(e) },
+  { action: 'reorder', keys: ['Alt+↑', 'Alt+↓'], label: 'keyReorder', onRow: true, match: alt('ArrowUp', 'ArrowDown') },
   { action: 'move', keys: ['↑', '↓'], label: 'keyMove', onRow: false, match: key('ArrowUp', 'ArrowDown', 'j', 'k') },
   { action: 'back', keys: ['Esc'], label: 'keyBack', onRow: false, inFields: true, match: key('Escape') },
 ];
+
+/** Which way a `stage` or `reorder` key points: -1 left / up, 1 right / down. */
+export function keyStep(event: KeyboardEvent): 1 | -1 {
+  return ['h', 'H', 'ArrowLeft', 'ArrowUp'].includes(event.key) ? -1 : 1;
+}
+
+/**
+ * Keys inside the calendar's month grid (it handles them itself, so focus
+ * moves between days, not tasks). The sheet lists them from this table too.
+ */
+export const CALENDAR_KEYS: readonly { keys: readonly string[]; label: StringKey; days: Readonly<Record<string, number>>; months?: Readonly<Record<string, number>> }[] = [
+  { keys: ['←', '→', '↑', '↓'], label: 'keyDays', days: { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -7, ArrowDown: 7 } },
+  { keys: ['PgUp', 'PgDn'], label: 'keyMonths', days: {}, months: { PageUp: -1, PageDown: 1 } },
+  { keys: ['Enter'], label: 'keyOpenDay', days: {} },
+];
+
+/** The grid move for `key`: days or months to step, or `undefined` when the grid does not use it. */
+export function calendarStep(key: string): { days: number } | { months: number } | undefined {
+  for (const row of CALENDAR_KEYS) {
+    if (row.days[key] !== undefined) return { days: row.days[key] as number };
+    if (row.months?.[key] !== undefined) return { months: row.months[key] as number };
+  }
+  return undefined;
+}
 
 /** The shortcut `event` triggers, if any. */
 export function findShortcut(event: KeyboardEvent): Shortcut | undefined {
@@ -84,5 +120,5 @@ export function dispatchKey(event: KeyboardEvent, rowId: string | undefined, han
 
 /** Sheet rows: keys and the translated label. */
 export function shortcutRows(): { keys: readonly string[]; label: string }[] {
-  return SHORTCUTS.map((s) => ({ keys: s.keys, label: t(s.label) }));
+  return [...SHORTCUTS, ...CALENDAR_KEYS].map((s) => ({ keys: s.keys, label: t(s.label) }));
 }
