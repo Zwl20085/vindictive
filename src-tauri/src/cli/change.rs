@@ -1,5 +1,5 @@
 //! Commands that write: `add`, `edit`, `done`, `reopen`, `snooze`, `delete`,
-//! `check`, `pin`, `unpin`. Each reads the tips fresh, changes one file through the folder
+//! `check`, `pin`, `unpin`, `stage`, `trash`, `restore`. Each reads the tips fresh, changes one file through the folder
 //! store's conflict check, and reports the tip as written. The running board
 //! picks the change up on its next scan.
 
@@ -13,7 +13,7 @@ use super::Outcome;
 use crate::app::board::Board;
 use crate::core::edit::{self, TipEdit};
 use crate::core::timeparse::{format_dt, parse_datetime, parse_offset};
-use crate::core::tip::{slugify, FrontMatter, Status, Tip};
+use crate::core::tip::{slugify, FrontMatter, Stage, Status, Tip};
 use crate::core::{capture, checklist, template};
 use crate::sync::folder::{FolderError, FolderStore};
 
@@ -215,10 +215,73 @@ pub fn delete(ctx: &Ctx, id: &str) -> Result<Outcome, CliError> {
         .sha
         .as_deref()
         .ok_or_else(|| CliError::new("conflict", "tip has no stamp"))?;
-    ctx.store.delete(&tip.path, stamp)?;
+    let name = ctx.store.trash(&tip.path, stamp, ctx.now)?;
     Ok(Outcome {
-        text: format!("deleted: {}", tip.id),
-        data: json!({ "id": tip.id, "path": tip.path }),
+        text: format!(
+            "deleted: {} (in the trash as {name}; `restore {name}` brings it back)",
+            tip.id
+        ),
+        data: json!({ "id": tip.id, "path": tip.path, "trash": name }),
+    })
+}
+
+/// Deleted tips, newest first.
+pub fn trash_list(ctx: &Ctx) -> Result<Outcome, CliError> {
+    let items = ctx.store.list_trash()?;
+    let text = if items.is_empty() {
+        "the trash is empty".to_string()
+    } else {
+        items
+            .iter()
+            .map(|i| {
+                format!(
+                    "{}  {}  {}",
+                    i.deleted_at.format("%Y-%m-%d %H:%M"),
+                    i.name,
+                    i.title
+                )
+            })
+            .collect::<Vec<_>>()
+            .join("\n")
+    };
+    Ok(Outcome {
+        text,
+        data: json!({ "items": items }),
+    })
+}
+
+/// Delete everything in the trash for good.
+pub fn trash_empty(ctx: &Ctx) -> Result<Outcome, CliError> {
+    let removed = ctx.store.empty_trash()?;
+    Ok(Outcome {
+        text: format!("emptied the trash: {removed} tips deleted for good"),
+        data: json!({ "removed": removed }),
+    })
+}
+
+/// Move `name` (as `trash` lists it; `.md` may be left off) back into the
+/// folder byte for byte, under the next free name if its own is taken.
+pub fn restore(ctx: &Ctx, name: &str) -> Result<Outcome, CliError> {
+    let name = name.trim();
+    let name = if name.to_ascii_lowercase().ends_with(".md") {
+        name.to_string()
+    } else {
+        format!("{name}.md")
+    };
+    let rel = ctx.store.restore(&name)?;
+    let tip = ctx
+        .store
+        .read_text(&rel)
+        .ok()
+        .and_then(|(text, stamp)| Tip::parse(&rel, Some(stamp), &text).ok());
+    let view = tip.as_ref().map(|t| TipView::of(t, false, false));
+    let text = match &view {
+        Some(v) => format!("restored: {}", line(v).trim_start()),
+        None => format!("restored: {rel}"),
+    };
+    Ok(Outcome {
+        text,
+        data: json!({ "path": rel, "tip": view }),
     })
 }
 
@@ -261,4 +324,18 @@ pub fn pin(ctx: &Ctx, id: &str, on: bool) -> Result<Outcome, CliError> {
     };
     let saved = save(ctx.store, tip.with_front(front))?;
     Ok(written(if on { "pinned" } else { "unpinned" }, &saved))
+}
+
+/// Move a tip to a board column; a tip already there is not rewritten.
+pub fn stage(ctx: &Ctx, id: &str, stage: Stage) -> Result<Outcome, CliError> {
+    let tip = find(ctx.loaded, id)?;
+    if tip.front.stage == stage {
+        return Ok(written(&format!("already {}", stage.name()), tip));
+    }
+    let front = FrontMatter {
+        stage,
+        ..tip.front.clone()
+    };
+    let saved = save(ctx.store, tip.with_front(front))?;
+    Ok(written(&format!("moved to {}", stage.name()), &saved))
 }

@@ -6,7 +6,7 @@ use chrono::NaiveDateTime;
 use serde::Serialize;
 
 use crate::core::checklist;
-use crate::core::tip::{Kind, Priority, Status, Tip};
+use crate::core::tip::{Kind, Priority, Stage, Status, Tip};
 
 #[derive(Debug, Serialize)]
 pub struct Progress {
@@ -24,6 +24,8 @@ pub struct TipView {
     pub kind: Kind,
     pub priority: Priority,
     pub status: Status,
+    /// Board column as stored (`todo` when the file has no `stage`).
+    pub stage: Stage,
     pub next: bool,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub due: Option<String>,
@@ -74,6 +76,7 @@ impl TipView {
             kind: f.kind,
             priority: f.priority,
             status: f.status,
+            stage: f.stage,
             next,
             due: f.due.clone(),
             due_at: tip.due_at,
@@ -116,6 +119,9 @@ pub fn line(v: &TipView) -> String {
     }
     if let Some(due) = &v.due_at {
         meta.push(format!("due {}", due.format("%Y-%m-%d %H:%M")));
+    }
+    if !v.stage.is_todo() {
+        meta.push(v.stage.name().into());
     }
     if v.pinned {
         meta.push("pinned".into());

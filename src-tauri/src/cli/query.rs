@@ -55,10 +55,12 @@ fn matches(tip: &Tip, args: &ListArgs, now: NaiveDateTime, cutoff: Option<NaiveD
             .iter()
             .any(|t| t.eq_ignore_ascii_case(want.trim_start_matches('#')))
     });
+    let stage = args.stage.map_or(true, |s| f.stage == s);
     let due = cutoff.map_or(true, |c| tip.due_at.is_some_and(|d| d < c));
     status
         && kind
         && tag
+        && stage
         && due
         && args
             .search
@@ -152,6 +154,7 @@ mod tests {
             status: StatusFilter::Open,
             kind: None,
             tag: None,
+            stage: None,
             due_before: None,
             search: None,
         }
@@ -177,7 +180,7 @@ mod tests {
                 tip("c-task", "location: Lab 302\n"),
                 tip("d-done", "status: done\n"),
                 tip("e-snoozed", "snoozed_until: 2026-10-05 09:00\n"),
-                tip("f-moved", "kind: note\norder: -1\n"),
+                tip("f-moved", "kind: note\norder: -1\nstage: doing\n"),
             ],
             broken: Vec::new(),
         }
@@ -191,6 +194,8 @@ mod tests {
         assert_eq!(ids(&out), vec!["f-moved", "b-urgent", "c-task", "a-note"]);
         assert_eq!(out.data["next"], "b-urgent");
         assert_eq!(out.data["tips"][1]["next"], true);
+        assert_eq!(out.data["tips"][0]["stage"], "doing");
+        assert_eq!(out.data["tips"][1]["stage"], "todo", "always present");
         assert!(
             out.text
                 .lines()
@@ -214,6 +219,14 @@ mod tests {
         assert_eq!(with(&|a| a.status = StatusFilter::Done), vec!["d-done"]);
         assert_eq!(with(&|a| a.status = StatusFilter::All).len(), 6);
         assert_eq!(with(&|a| a.tag = Some("#LAB".into())), vec!["b-urgent"]);
+        assert_eq!(
+            with(&|a| a.stage = Some(crate::core::tip::Stage::Doing)),
+            vec!["f-moved"]
+        );
+        assert_eq!(
+            with(&|a| a.stage = Some(crate::core::tip::Stage::Todo)),
+            vec!["b-urgent", "c-task", "a-note"]
+        );
         assert_eq!(with(&|a| a.search = Some("lab 302".into())), vec!["c-task"]);
         assert_eq!(
             with(&|a| a.search = Some("BODY OF A".into())),

@@ -346,3 +346,88 @@ fn pin_and_unpin() {
         before.replace("pinned: true\n", "")
     );
 }
+
+#[test]
+fn stage_moves_columns_and_todo_restores_the_file() {
+    let dir = folder();
+    let r = cli(dir.path(), &["stage", "camera", "doing", "--json"]).json();
+    assert_eq!(r["data"]["tip"]["stage"], "doing");
+    assert!(read(dir.path(), "camera.md").contains("\nstage: doing\n"));
+    let list = cli(dir.path(), &["list", "--stage", "doing", "--json"]).json();
+    let tips = list["data"]["tips"].as_array().unwrap();
+    assert_eq!(tips.len(), 1);
+    assert_eq!(tips[0]["id"], "camera");
+    let show = cli(dir.path(), &["show", "meeting", "--json"]).json();
+    assert_eq!(show["data"]["tip"]["stage"], "todo", "always present");
+    assert!(cli(dir.path(), &["stage", "camera", "Doing"])
+        .out
+        .starts_with("already doing"));
+    // Done keeps the column; back to todo gives the original bytes.
+    cli(dir.path(), &["done", "camera"]);
+    assert!(read(dir.path(), "camera.md").contains("\nstage: doing\n"));
+    cli(dir.path(), &["reopen", "camera"]);
+    cli(dir.path(), &["stage", "camera", "todo"]);
+    assert_eq!(read(dir.path(), "camera.md"), CAMERA);
+    let bad = cli(dir.path(), &["stage", "camera", "done", "--json"]);
+    assert_eq!(bad.code, EXIT_USAGE);
+    assert_eq!(bad.json()["error"]["code"], "usage");
+}
+
+#[test]
+fn delete_moves_to_the_trash_and_restore_is_byte_identical() {
+    let dir = folder();
+    let d = cli(dir.path(), &["delete", "camera", "--json"]).json();
+    assert_eq!(d["data"]["trash"], "camera.md");
+    assert!(!dir.path().join("camera.md").exists());
+    assert_eq!(read(dir.path(), ".trash/camera.md"), CAMERA);
+    // Never listed as a task, by any command.
+    let list = cli(dir.path(), &["list", "--status", "all", "--json"]).json();
+    let ids: Vec<&str> = list["data"]["tips"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|t| t["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(ids, vec!["meeting"]);
+    assert_eq!(
+        cli(dir.path(), &["show", "camera", "--json"]).json()["error"]["code"],
+        "not_found"
+    );
+    let trash = cli(dir.path(), &["trash", "--json"]).json();
+    assert_eq!(trash["data"]["items"][0]["name"], "camera.md");
+    assert_eq!(trash["data"]["items"][0]["title"], "Submit camera-ready");
+    assert!(trash["data"]["items"][0]["deleted_at"].is_string());
+    // `.md` may be left off.
+    let r = cli(dir.path(), &["restore", "camera", "--json"]).json();
+    assert_eq!(r["data"]["path"], "camera.md");
+    assert_eq!(r["data"]["tip"]["id"], "camera");
+    assert_eq!(read(dir.path(), "camera.md"), CAMERA);
+    let again = cli(dir.path(), &["restore", "camera", "--json"]);
+    assert_eq!(again.code, EXIT_FAILURE);
+    assert_eq!(again.json()["error"]["code"], "not_found");
+    assert_eq!(cli(dir.path(), &["trash"]).out.trim(), "the trash is empty");
+}
+
+#[test]
+fn restore_onto_a_taken_name_and_empty_the_trash() {
+    let dir = folder();
+    cli(dir.path(), &["delete", "camera"]);
+    std::fs::write(
+        dir.path().join("camera.md"),
+        "---\ntitle: New camera\n---\n",
+    )
+    .unwrap();
+    let r = cli(dir.path(), &["restore", "camera.md", "--json"]).json();
+    assert_eq!(r["data"]["path"], "camera-2.md");
+    assert_eq!(read(dir.path(), "camera-2.md"), CAMERA);
+    cli(dir.path(), &["delete", "camera"]);
+    cli(dir.path(), &["delete", "meeting"]);
+    let e = cli(dir.path(), &["trash", "--empty", "--json"]).json();
+    assert_eq!(e["data"]["removed"], 2);
+    assert!(
+        cli(dir.path(), &["trash", "--json"]).json()["data"]["items"]
+            .as_array()
+            .unwrap()
+            .is_empty()
+    );
+}

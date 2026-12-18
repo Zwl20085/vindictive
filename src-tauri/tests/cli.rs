@@ -85,3 +85,40 @@ fn an_agent_session_through_pipes() {
     let (code, err) = vindictive(dir.path(), &["snooze", &id], "");
     assert_eq!((code, &err["error"]["code"]), (2, &Value::from("usage")));
 }
+
+#[test]
+fn delete_and_restore_through_the_binary_keep_the_bytes() {
+    let dir = seeded();
+    let file = dir.path().join("group-meeting.md");
+    let before = std::fs::read(&file).unwrap();
+    let (code, stage) = vindictive(dir.path(), &["stage", "group-meeting", "blocked"], "");
+    assert_eq!(
+        (code, &stage["data"]["tip"]["stage"]),
+        (0, &Value::from("blocked"))
+    );
+    let (_, staged) = vindictive(dir.path(), &["stage", "group-meeting", "todo"], "");
+    assert_eq!(staged["data"]["tip"]["stage"], "todo");
+    let after_stage = std::fs::read(&file).unwrap();
+
+    let (code, deleted) = vindictive(dir.path(), &["delete", "group-meeting"], "");
+    assert_eq!(code, 0, "{deleted}");
+    assert!(!file.exists());
+    let (_, list) = vindictive(dir.path(), &["list", "--status", "all"], "");
+    assert!(!list["data"]["tips"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .any(|t| t["id"] == "group-meeting"));
+    let (_, trash) = vindictive(dir.path(), &["trash"], "");
+    let name = trash["data"]["items"][0]["name"]
+        .as_str()
+        .unwrap()
+        .to_string();
+    let (code, restored) = vindictive(dir.path(), &["restore", &name], "");
+    assert_eq!(
+        (code, &restored["data"]["path"]),
+        (0, &Value::from("group-meeting.md"))
+    );
+    assert_eq!(std::fs::read(&file).unwrap(), after_stage);
+    assert!(!before.is_empty());
+}

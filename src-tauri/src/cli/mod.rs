@@ -218,9 +218,13 @@ fn execute(
         Command::Reopen { id } => change::reopen(&ctx, &id),
         Command::Snooze { id, when } => change::snooze(&ctx, &id, &when),
         Command::Delete { id } => change::delete(&ctx, &id),
+        Command::Trash { empty: false } => change::trash_list(&ctx),
+        Command::Trash { empty: true } => change::trash_empty(&ctx),
+        Command::Restore { name } => change::restore(&ctx, &name),
         Command::Check { id, n, off } => change::check(&ctx, &id, n, !off),
         Command::Pin { id } => change::pin(&ctx, &id, true),
         Command::Unpin { id } => change::pin(&ctx, &id, false),
+        Command::Stage { id, stage } => change::stage(&ctx, &id, stage),
         Command::Path => Ok(path_outcome(&folder, source)),
     }
 }

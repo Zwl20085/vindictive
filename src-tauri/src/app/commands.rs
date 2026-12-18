@@ -11,6 +11,7 @@ use tauri_plugin_dialog::DialogExt;
 
 use super::settings::{Dock, Language, Settings};
 use super::state::{now, AppState, BoardState};
+use super::undo::UndoKind;
 use super::{editor, hotkeys, windows};
 use crate::core::capture;
 use crate::core::edit::{self, TipEdit};
@@ -46,7 +47,9 @@ pub async fn mark_done(
 ) -> Result<BoardState, String> {
     let tip = find(&state, &id)?;
     let done = tip.complete(now());
-    state.save_tip(&app, done, "done").await?;
+    state
+        .save_tip_undoable(&app, done, UndoKind::Done, "done")
+        .await?;
     Ok(state.snapshot())
 }
 
@@ -57,7 +60,9 @@ pub async fn reopen(
     id: String,
 ) -> Result<BoardState, String> {
     let tip = find(&state, &id)?;
-    state.save_tip(&app, tip.reopen(), "reopen").await?;
+    state
+        .save_tip_undoable(&app, tip.reopen(), UndoKind::Reopen, "reopen")
+        .await?;
     Ok(state.snapshot())
 }
 
@@ -76,7 +81,7 @@ pub async fn snooze(
     let tip = find(&state, &id)?;
     let until = now() + Duration::minutes(minutes);
     state
-        .save_tip(&app, tip.snooze_until(until), "snooze")
+        .save_tip_undoable(&app, tip.snooze_until(until), UndoKind::Snooze, "snooze")
         .await?;
     Ok(state.snapshot())
 }
@@ -101,7 +106,7 @@ pub async fn set_color(
     let mut front = tip.front.clone();
     front.color = color;
     state
-        .save_tip(&app, tip.with_front(front), "colour")
+        .save_tip_undoable(&app, tip.with_front(front), UndoKind::Edit, "colour")
         .await?;
     Ok(state.snapshot())
 }
@@ -121,7 +126,9 @@ pub async fn set_size(
     let tip = find(&state, &id)?;
     let mut front = tip.front.clone();
     front.size = size;
-    state.save_tip(&app, tip.with_front(front), "size").await?;
+    state
+        .save_tip_undoable(&app, tip.with_front(front), UndoKind::Edit, "size")
+        .await?;
     Ok(state.snapshot())
 }
 
@@ -141,7 +148,9 @@ pub async fn set_order(
     let tip = find(&state, &id)?;
     let mut front = tip.front.clone();
     front.order = order;
-    state.save_tip(&app, tip.with_front(front), "move").await?;
+    state
+        .save_tip_undoable(&app, tip.with_front(front), UndoKind::Edit, "move")
+        .await?;
     Ok(state.snapshot())
 }
 
@@ -159,7 +168,9 @@ pub async fn update_tip(
     let tip = find(&state, &id)?;
     check_base(&tip, base.as_deref())?;
     let edited = edit::apply(&tip, edit)?;
-    state.save_tip(&app, edited, "edit").await?;
+    state
+        .save_tip_undoable(&app, edited, UndoKind::Edit, "edit")
+        .await?;
     Ok(state.snapshot())
 }
 
@@ -196,7 +207,12 @@ pub fn fit_window(app: AppHandle, state: State<'_, AppState>, height: f64) -> Re
     if !height.is_finite() || height <= 0.0 {
         return Err("bad height".into());
     }
-    windows::fit_main(&app, state.settings().dock, height)
+    let settings = state.settings();
+    // The app window keeps the size the user gives it.
+    if !settings.is_widget() {
+        return Ok(());
+    }
+    windows::fit_main(&app, settings.dock, height)
 }
 
 /// Open the tip's file in the editor; returns the file path. Async and on a
@@ -245,39 +261,6 @@ pub async fn pick_folder(app: AppHandle) -> Result<Option<String>, String> {
         .map(|p| p.into_path().map(|p| p.display().to_string()))
         .transpose()
         .map_err(|e| format!("cannot use that folder: {e}"))
-}
-
-/// Delete a tip's file and drop it from the board.
-#[tauri::command]
-pub async fn delete_tip(
-    app: AppHandle,
-    state: State<'_, AppState>,
-    id: String,
-) -> Result<BoardState, String> {
-    let tip = find(&state, &id)?;
-    let stamp = tip
-        .sha
-        .clone()
-        .ok_or("this tip has not been loaded from its file yet; try again in a moment")?;
-    let store = state.store()?;
-    log::info!("vindictive: delete {id}");
-    let path = tip.path.clone();
-    let deleted = tauri::async_runtime::spawn_blocking(move || {
-        store.delete(&path, &stamp).map_err(|e| e.to_string())
-    })
-    .await
-    .map_err(|e| format!("delete failed: {e}"))?;
-    match deleted {
-        Ok(()) => {
-            state.update_board(|board| board.remove(&id));
-            state.emit(&app);
-            Ok(state.snapshot())
-        }
-        Err(e) => {
-            let _ = state.sync(&app).await;
-            Err(e)
-        }
-    }
 }
 
 #[tauri::command]
@@ -439,16 +422,22 @@ pub async fn save_settings(
     }
     // Hotkeys before the save: one another app owns rejects the whole save
     // and the old hotkeys stay registered.
-    hotkeys::switch(&app, &previous, &clean)?;
+    // In app mode the peek hotkey is off (`for_windows`), so a mode change
+    // registers or releases it here.
+    hotkeys::switch(&app, &previous.for_windows(), &clean.for_windows())?;
     // Save first: if that fails the board and the old folder stay as they were.
     if let Err(e) = state.set_settings(clean.clone()) {
-        if let Err(back) = hotkeys::switch(&app, &clean, &previous) {
+        if let Err(back) = hotkeys::switch(&app, &clean.for_windows(), &previous.for_windows()) {
             log::warn!("restoring the old hotkeys: {back}");
         }
         return Err(e);
     }
     if folder_changed {
-        state.with(|i| i.broken.clear());
+        state.with(|i| {
+            i.broken.clear();
+            // Entries name files of the old folder.
+            i.undo.clear();
+        });
         state.replace_board(Default::default());
     }
     windows::apply_settings(&app, &previous, &clean);
@@ -526,14 +515,31 @@ pub fn hide_capture(app: AppHandle) -> Result<(), String> {
 
 #[tauri::command]
 pub fn dock_window(app: AppHandle, state: State<'_, AppState>, dock: Dock) -> Result<(), String> {
-    windows::dock_main(&app, dock)?;
-    let settings = Settings {
-        dock,
-        ..state.settings()
-    };
+    let current = state.settings();
+    // Docking moves the widget only; the choice is kept for a switch back.
+    if current.is_widget() {
+        windows::dock_main(&app, dock)?;
+    }
+    let settings = Settings { dock, ..current };
     state.set_settings(settings)?;
     state.emit(&app);
     Ok(())
+}
+
+/// The user has read the one-time notice that the board became an app
+/// window. Returns the saved settings.
+#[tauri::command]
+pub fn dismiss_window_notice(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<Settings, String> {
+    let settings = Settings {
+        window_notice: false,
+        ..state.settings()
+    };
+    state.set_settings(settings.clone())?;
+    state.emit(&app);
+    Ok(settings)
 }
 
 /// Frontend errors land in the same log file as backend ones.

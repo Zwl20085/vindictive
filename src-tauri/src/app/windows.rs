@@ -9,6 +9,7 @@ use tauri::{
 };
 use tauri_plugin_autostart::ManagerExt as _;
 
+use super::app_window;
 use super::hotkeys;
 use super::peek;
 use super::settings::{Dock, Settings};
@@ -159,6 +160,11 @@ pub fn size_main_half(app: &AppHandle) -> Result<(), String> {
     let scale = w.scale_factor().map_err(|e| e.to_string())?;
     announce_main(app, Some(size.to_logical(scale)));
     w.set_size(size).map_err(|e| e.to_string())
+}
+
+/// Tell the board its inner size is about to become `size` (logical px).
+pub fn announce_size(app: &AppHandle, size: LogicalSize<f64>) {
+    announce_main(app, Some(size));
 }
 
 /// Every programmatic size or position change of the board goes through
@@ -333,10 +339,23 @@ pub fn apply_layer(w: &WebviewWindow, top: bool, bottom: bool) {
 /// React to a settings change. Errors are logged, never fatal. Hotkeys are
 /// not touched here: `hotkeys::switch` runs before the save, so that a
 /// combination another app owns rejects it.
+///
+/// A change of window mode rebuilds the window for the new mode at once (no
+/// restart). Otherwise layers and dock follow the settings in widget mode
+/// only; in app mode `for_windows` keeps both layers off.
 pub fn apply_settings(app: &AppHandle, previous: &Settings, next: &Settings) {
     if previous.autostart != next.autostart {
         apply_autostart(app, next.autostart);
     }
+    if previous.window_mode != next.window_mode {
+        if next.is_widget() {
+            app_window::leave(app, next);
+        } else {
+            app_window::enter(app);
+        }
+        return;
+    }
+    let (previous, next) = (&previous.for_windows(), &next.for_windows());
     if previous.always_on_top != next.always_on_top
         || previous.always_on_bottom != next.always_on_bottom
     {
@@ -345,7 +364,7 @@ pub fn apply_settings(app: &AppHandle, previous: &Settings, next: &Settings) {
             apply_layer(&w, next.always_on_top, next.always_on_bottom);
         }
     }
-    if previous.dock != next.dock {
+    if next.is_widget() && previous.dock != next.dock {
         if let Err(e) = dock_main(app, next.dock) {
             log::warn!("dock failed: {e}");
         }
@@ -354,10 +373,19 @@ pub fn apply_settings(app: &AppHandle, previous: &Settings, next: &Settings) {
 
 /// Apply everything at startup.
 pub fn apply_initial(app: &AppHandle, settings: &Settings) {
-    if let Err(e) = hotkeys::register_all(app, settings) {
+    if let Err(e) = hotkeys::register_all(app, &settings.for_windows()) {
         log::warn!("{e}");
     }
     apply_autostart(app, settings.autostart);
+    if settings.is_widget() {
+        start_widget(app, settings);
+    } else {
+        app_window::enter(app);
+    }
+}
+
+/// The widget as it has always started: layer, half-screen size, dock, show.
+pub fn start_widget(app: &AppHandle, settings: &Settings) {
     if let Ok(w) = window(app, MAIN) {
         apply_layer(&w, settings.always_on_top, settings.always_on_bottom);
     }

@@ -28,7 +28,7 @@ const SHARING_VIOLATION: i32 = 32;
 
 /// Serialises check-write-rename and delete within this process, so two
 /// quick actions on one tip cannot interleave.
-static WRITE_LOCK: Mutex<()> = Mutex::new(());
+pub(super) static WRITE_LOCK: Mutex<()> = Mutex::new(());
 /// Makes every temp file name unique.
 static TMP_COUNTER: AtomicU64 = AtomicU64::new(0);
 
@@ -44,6 +44,8 @@ pub enum FolderError {
     Changing(String),
     #[error("{0} is in use by another program (OneDrive or an editor); try again in a moment")]
     InUse(String),
+    #[error("{0} is not in the trash; it may have been restored or emptied already")]
+    NotInTrash(String),
     #[error("refusing path {0:?}: it must stay inside the tips folder")]
     BadPath(String),
     #[error("{what} {path}: {source}")]
@@ -148,10 +150,28 @@ impl FolderStore {
         let path = self.resolve(rel)?;
         let _guard = WRITE_LOCK.lock().unwrap_or_else(|p| p.into_inner());
         self.check_unchanged(rel, &path, expected)?;
+        self.write_checked(rel, &path, text)
+    }
+
+    /// Like `write_text` over an existing file, also returning the text the
+    /// file had just before (read under the same lock, after the stamp
+    /// check): `(previous text, new stamp)`. Used to record an undo step.
+    pub fn replace_text(&self, rel: &str, text: &str, expected: &str) -> Result<(String, String)> {
+        let path = self.resolve(rel)?;
+        let _guard = WRITE_LOCK.lock().unwrap_or_else(|p| p.into_inner());
+        self.check_unchanged(rel, &path, Some(expected))?;
+        let previous = std::fs::read_to_string(&path).map_err(|e| io("cannot read", &path, e))?;
+        let stamp = self.write_checked(rel, &path, text)?;
+        Ok((previous, stamp))
+    }
+
+    /// Write through a temp file and rename; the caller holds `WRITE_LOCK`
+    /// and has checked the stamp.
+    fn write_checked(&self, rel: &str, path: &Path, text: &str) -> Result<String> {
         let n = TMP_COUNTER.fetch_add(1, Ordering::Relaxed);
         let tmp = path.with_file_name(format!(
             ".{}.{}-{n}.tmp",
-            file_name(&path),
+            file_name(path),
             std::process::id()
         ));
         let result = write_durably(&tmp, text)
@@ -159,7 +179,7 @@ impl FolderStore {
             // A rename keeps the temp file's time and length, so this is the
             // stamp of the new file even if something touches it right after.
             .and_then(|()| self.stamp(&tmp))
-            .and_then(|stamp| replace(rel, &tmp, &path).map(|()| stamp));
+            .and_then(|stamp| replace(rel, &tmp, path).map(|()| stamp));
         if result.is_err() {
             let _ = std::fs::remove_file(&tmp);
         }
@@ -208,7 +228,12 @@ impl FolderStore {
         }
     }
 
-    fn check_unchanged(&self, rel: &str, path: &Path, expected: Option<&str>) -> Result<()> {
+    pub(super) fn check_unchanged(
+        &self,
+        rel: &str,
+        path: &Path,
+        expected: Option<&str>,
+    ) -> Result<()> {
         let current = match std::fs::metadata(path) {
             Ok(meta) => Some(stamp_of(&meta)),
             Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
@@ -255,7 +280,7 @@ fn replace(rel: &str, tmp: &Path, path: &Path) -> Result<()> {
 
 /// Run `op`, retrying a few times on "in use" errors. The error is
 /// `Err(Ok(InUse))` when it never got free, `Err(Err(io))` otherwise.
-fn retry_in_use(
+pub(super) fn retry_in_use(
     rel: &str,
     mut op: impl FnMut() -> std::io::Result<()>,
 ) -> std::result::Result<(), std::result::Result<FolderError, std::io::Error>> {
@@ -277,7 +302,7 @@ fn is_in_use(e: &std::io::Error) -> bool {
 }
 
 /// `.name.md.<pid>-<n>.tmp`, written by `write_text`.
-fn is_tmp_name(name: &str) -> bool {
+pub(super) fn is_tmp_name(name: &str) -> bool {
     name.starts_with('.') && name.ends_with(".tmp")
 }
 
@@ -377,7 +402,7 @@ fn is_computer_name_suffix(suffix: &str) -> bool {
 
 /// Write `text` to a new file and flush it to disk before it is renamed
 /// over the original, so a crash cannot leave an empty tip behind.
-fn write_durably(path: &Path, text: &str) -> std::io::Result<()> {
+pub(super) fn write_durably(path: &Path, text: &str) -> std::io::Result<()> {
     use std::io::Write;
     let mut file = std::fs::File::create(path)?;
     file.write_all(text.as_bytes())?;
@@ -405,7 +430,7 @@ fn file_name(path: &Path) -> String {
         .unwrap_or_default()
 }
 
-fn io(what: &'static str, path: &Path, source: std::io::Error) -> FolderError {
+pub(super) fn io(what: &'static str, path: &Path, source: std::io::Error) -> FolderError {
     FolderError::Io {
         what,
         path: path.to_path_buf(),
@@ -538,6 +563,27 @@ mod tests {
             .filter(Result::is_ok)
             .count();
         assert_eq!(ok, 1, "exactly one write wins; the rest see a conflict");
+    }
+
+    #[test]
+    fn replace_text_returns_the_previous_text_and_checks_the_stamp() {
+        let (s, _dir) = store();
+        let first = s.write_text("a.md", "one\r\n", None).unwrap();
+        let (previous, second) = s.replace_text("a.md", "two", &first).unwrap();
+        assert_eq!(previous, "one\r\n");
+        assert_eq!(
+            s.read_text("a.md").unwrap(),
+            ("two".to_string(), second.clone())
+        );
+        assert!(matches!(
+            s.replace_text("a.md", "three", &first),
+            Err(FolderError::Conflict(_))
+        ));
+        assert!(matches!(
+            s.replace_text("new.md", "x", &second),
+            Err(FolderError::Conflict(_))
+        ));
+        assert_eq!(s.read_text("a.md").unwrap().0, "two");
     }
 
     #[test]

@@ -16,6 +16,7 @@ use tauri::{AppHandle, Emitter, Manager, Runtime};
 use super::board::{Board, SyncPlan};
 use super::settings::Settings;
 use super::storage::Storage;
+use super::undo::{self, UndoKind, UndoStack};
 use crate::core::nextup::{next_up, ordered};
 use crate::core::tip::Tip;
 use crate::sync::folder::{conflict_summary, FileEntry, FolderError, FolderStore};
@@ -71,6 +72,8 @@ pub struct Inner {
     pub pending_wipe: bool,
     /// OneDrive conflict copies in the last listing, as one line.
     pub conflicts: Option<String>,
+    /// Changes this session can take back, newest last.
+    pub undo: UndoStack,
 }
 
 pub struct AppState {
@@ -93,6 +96,8 @@ pub struct BoardState {
     pub sync_error: Option<String>,
     pub settings: Settings,
     pub now: NaiveDateTime,
+    /// True when `undo` has something to take back.
+    pub can_undo: bool,
 }
 
 /// Local wall-clock time, truncated to whole seconds so it serialises as
@@ -159,6 +164,7 @@ impl AppState {
                 sync_error: i.sync_error.clone(),
                 settings: i.settings.clone(),
                 now,
+                can_undo: !i.undo.is_empty(),
             }
         })
     }
@@ -425,6 +431,42 @@ impl AppState {
         text: &str,
         message: &str,
     ) -> Result<Tip, String> {
+        self.write_tip(app, tip, text, message, None).await
+    }
+
+    /// `save_tip` for a user's change: the file's previous text is recorded
+    /// so `undo` can put it back.
+    pub async fn save_tip_undoable<R: Runtime>(
+        &self,
+        app: &AppHandle<R>,
+        tip: Tip,
+        kind: UndoKind,
+        message: &str,
+    ) -> Result<Tip, String> {
+        let text = tip.to_markdown().map_err(|e| e.to_string())?;
+        self.write_tip(app, tip, &text, message, Some(kind)).await
+    }
+
+    /// `save_tip_text` for a user's change, recorded for `undo`.
+    pub async fn save_tip_text_undoable<R: Runtime>(
+        &self,
+        app: &AppHandle<R>,
+        tip: Tip,
+        text: &str,
+        kind: UndoKind,
+        message: &str,
+    ) -> Result<Tip, String> {
+        self.write_tip(app, tip, text, message, Some(kind)).await
+    }
+
+    async fn write_tip<R: Runtime>(
+        &self,
+        app: &AppHandle<R>,
+        tip: Tip,
+        text: &str,
+        message: &str,
+        undo_kind: Option<UndoKind>,
+    ) -> Result<Tip, String> {
         let store = self.store()?;
         if let Some(reason) = self.with(|i| i.broken.get(&tip.path).map(|b| b.reason.clone())) {
             return Err(format!(
@@ -434,21 +476,28 @@ impl AppState {
         }
         log::info!("vindictive: {message} {}", tip.id);
         let written = {
-            let (path, text, base) = (tip.path.clone(), text.to_string(), tip.sha.clone());
+            let (text, target) = (text.to_string(), tip.clone());
             tauri::async_runtime::spawn_blocking(move || {
-                store
-                    .write_text(&path, &text, base.as_deref())
-                    .map_err(|e| e.to_string())
+                match undo_kind {
+                    Some(kind) => undo::write_recorded(&store, &target, &text, kind),
+                    None => store
+                        .write_text(&target.path, &text, target.sha.as_deref())
+                        .map(|stamp| (stamp, None)),
+                }
+                .map_err(|e| e.to_string())
             })
             .await
             .map_err(|e| format!("write failed: {e}"))?
         };
         match written {
-            Ok(stamp) => {
+            Ok((stamp, entry)) => {
                 let saved = Tip {
                     sha: Some(stamp),
                     ..tip
                 };
+                if let Some(entry) = entry {
+                    self.with(|i| i.undo.push(entry));
+                }
                 let upserted = saved.clone();
                 self.update_board(move |board| board.upsert(upserted));
                 self.emit(app);
@@ -749,6 +798,66 @@ title: Fixed now
         assert!(state.sync_inner().unwrap().0);
         assert!(state.with(|i| i.board.tips.is_empty()));
         assert!(!state.with(|i| i.pending_wipe));
+    }
+
+    #[test]
+    fn trashed_tips_are_never_scanned_and_the_wipe_guard_holds() {
+        let folder = tempfile::tempdir().unwrap();
+        let data = tempfile::tempdir().unwrap();
+        let state = state_in(folder.path(), data.path());
+        write_tip(folder.path(), "a.md", "A");
+        write_tip(folder.path(), "b.md", "B");
+        state.sync_inner().unwrap();
+        let store = FolderStore::open(folder.path()).unwrap();
+        let at = now();
+        // Deleted from the app: the file goes to the trash and the tip off
+        // the board at once.
+        let stamp = state.tip("a").unwrap().sha.unwrap();
+        store.trash("a.md", &stamp, at).unwrap();
+        state.update_board(|b| b.remove("a"));
+        assert_eq!(state.sync_inner().unwrap(), (false, vec![]));
+        assert!(state.tip("a").is_none(), "the trashed copy is not read");
+        // Deleting the last tip leaves an empty listing and an empty board,
+        // so there is nothing for the two-scan guard to hold back.
+        let stamp = state.tip("b").unwrap().sha.unwrap();
+        store.trash("b.md", &stamp, at).unwrap();
+        state.update_board(|b| b.remove("b"));
+        assert_eq!(state.sync_inner().unwrap(), (false, vec![]));
+        assert!(!state.with(|i| i.pending_wipe));
+        assert!(state.with(|i| i.board.tips.is_empty()));
+        // Deleted elsewhere (the CLI) while the board still shows it: the
+        // trash folder does not count as content, and the guard still asks
+        // for a second empty scan.
+        store.restore("b.md").unwrap();
+        state.sync_inner().unwrap();
+        let stamp = state.tip("b").unwrap().sha.unwrap();
+        store.trash("b.md", &stamp, at).unwrap();
+        assert_eq!(state.sync_inner().unwrap(), (false, vec![]));
+        assert!(state.with(|i| i.pending_wipe));
+        assert!(state.sync_inner().unwrap().0);
+        assert!(state.with(|i| i.board.tips.is_empty()));
+    }
+
+    #[test]
+    fn board_state_says_whether_undo_has_something() {
+        use super::super::undo::{UndoAction, UndoEntry};
+        let data = tempfile::tempdir().unwrap();
+        let state = AppState::load(Storage::new(data.path().to_path_buf()));
+        let json = serde_json::to_value(state.snapshot()).unwrap();
+        assert_eq!(json["can_undo"], false);
+        state.with(|i| {
+            i.undo.push(UndoEntry {
+                kind: UndoKind::Delete,
+                action: UndoAction::Restore {
+                    trash_name: "a.md".into(),
+                },
+            })
+        });
+        assert!(state.snapshot().can_undo);
+        assert_eq!(
+            serde_json::to_value(state.snapshot()).unwrap()["can_undo"],
+            true
+        );
     }
 
     #[test]

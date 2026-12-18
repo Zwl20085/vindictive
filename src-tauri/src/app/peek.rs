@@ -19,6 +19,7 @@ use std::time::{Duration, Instant};
 
 use tauri::{AppHandle, Manager};
 
+use super::app_window;
 use super::foreground;
 use super::settings::Settings;
 use super::state::AppState;
@@ -146,8 +147,10 @@ fn stamp(at: &Mutex<Option<Instant>>) {
     *at.lock().unwrap_or_else(|p| p.into_inner()) = Some(Instant::now());
 }
 
-/// Peek once: show, lift, drop back or hide, depending on the board.
+/// Peek once: show, lift, drop back or hide, depending on the board. In
+/// app mode (no layers) that is show or hide.
 pub fn toggle(app: &AppHandle, settings: &Settings) -> Result<(), String> {
+    let settings = &settings.for_windows();
     let w = app
         .get_webview_window(windows::MAIN)
         .ok_or("board window missing")?;
@@ -219,6 +222,9 @@ fn lift(app: &AppHandle) -> Result<(), String> {
 /// every other window.
 pub fn reveal(app: &AppHandle) -> Result<(), String> {
     let settings = AppState::from_app(app).settings();
+    if !settings.is_widget() {
+        return app_window::bring_to_front(app);
+    }
     if settings.always_on_bottom && !PEEKING.load(Ordering::SeqCst) {
         lift(app)
     } else {
@@ -233,6 +239,7 @@ pub fn drop_back(app: &AppHandle, settings: &Settings) {
     if !PEEKING.swap(false, Ordering::SeqCst) {
         return;
     }
+    let settings = settings.for_windows();
     if let Some(w) = app.get_webview_window(windows::MAIN) {
         windows::apply_layer(&w, settings.always_on_top, settings.always_on_bottom);
     }

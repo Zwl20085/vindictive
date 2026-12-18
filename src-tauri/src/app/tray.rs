@@ -8,7 +8,7 @@ use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent}
 use tauri::{AppHandle, Manager};
 
 use super::state::AppState;
-use super::{peek, updater, windows};
+use super::{app_window, peek, updater, windows};
 
 const ID_SHOW: &str = "show";
 const ID_SYNC: &str = "sync";
@@ -78,7 +78,13 @@ pub fn build(app: &AppHandle) -> tauri::Result<()> {
                 }
                 let app = tray.app_handle();
                 let settings = AppState::from_app(app).settings();
-                if let Err(e) = peek::toggle(app, &settings) {
+                // The app window comes to the front; the widget peeks.
+                let result = if settings.is_widget() {
+                    peek::toggle(app, &settings)
+                } else {
+                    app_window::bring_to_front(app)
+                };
+                if let Err(e) = result {
                     log::warn!("{e}");
                 }
             }
