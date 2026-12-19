@@ -122,3 +122,50 @@ fn delete_and_restore_through_the_binary_keep_the_bytes() {
     assert_eq!(std::fs::read(&file).unwrap(), after_stage);
     assert!(!before.is_empty());
 }
+
+#[test]
+fn agent_additions_through_the_binary() {
+    let dir = seeded();
+    let (code, summary) = vindictive(dir.path(), &["summary"], "");
+    assert_eq!(code, 0, "{summary}");
+    for key in [
+        "overdue",
+        "due_today",
+        "upcoming_7d",
+        "inbox",
+        "pinned",
+        "done_today",
+    ] {
+        assert!(summary["data"][key].is_u64(), "{key}: {summary}");
+    }
+    let (_, list) = vindictive(dir.path(), &["list"], "");
+    assert_eq!(summary["data"]["next"]["id"], list["data"]["next"]);
+
+    let (_, limited) = vindictive(dir.path(), &["list", "--sort", "due", "--limit", "2"], "");
+    assert_eq!(limited["data"]["tips"].as_array().unwrap().len(), 2);
+    assert_eq!(
+        limited["data"]["total"],
+        list["data"]["tips"].as_array().unwrap().len()
+    );
+
+    let (code, added) = vindictive(
+        dir.path(),
+        &["add", "Notes from stdin", "--stdin"],
+        "- [ ] one\n",
+    );
+    assert_eq!(code, 0, "{added}");
+    let id = added["data"]["tip"]["id"].as_str().unwrap().to_string();
+    assert_eq!(added["data"]["tip"]["checklist"]["total"], 1);
+
+    let (code, batch) = vindictive(
+        dir.path(),
+        &["done", &id, "group-meeting", "no-such-tip"],
+        "",
+    );
+    assert_eq!(code, 1, "{batch}");
+    assert_eq!(batch["error"]["code"], "partial");
+    assert_eq!(batch["data"]["succeeded"], 2);
+    assert_eq!(batch["data"]["results"][2]["error"]["code"], "not_found");
+    let (code, batch) = vindictive(dir.path(), &["delete", &id, "group-meeting"], "");
+    assert_eq!((code, &batch["ok"]), (0, &Value::from(true)), "{batch}");
+}

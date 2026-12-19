@@ -7,13 +7,46 @@ use std::collections::HashSet;
 use chrono::NaiveDateTime;
 use serde_json::json;
 
-use super::args::{ListArgs, StatusFilter};
+use super::args::{DueFilter, ListArgs, SortKey, StatusFilter};
 use super::store::{find, CliError, Loaded};
 use super::view::{full, line, TipView};
 use super::Outcome;
 use crate::core::nextup::{next_up, ordered};
 use crate::core::timeparse::parse_due;
-use crate::core::tip::{Status, Tip};
+use crate::core::tip::{Priority, Status, Tip};
+
+/// Days from today to the day of `at` (negative: an earlier day).
+pub fn day_offset(at: NaiveDateTime, now: NaiveDateTime) -> i64 {
+    (at.date() - now.date()).num_days()
+}
+
+/// `--due`: by the day of the due date, as the board's views count days.
+fn due_matches(tip: &Tip, filter: DueFilter, now: NaiveDateTime) -> bool {
+    let offset = tip.due_at.map(|d| day_offset(d, now));
+    match filter {
+        DueFilter::Overdue => offset.is_some_and(|o| o < 0),
+        DueFilter::Today => offset == Some(0),
+        DueFilter::Week => offset.is_some_and(|o| (0..=7).contains(&o)),
+        DueFilter::None => tip.due_at.is_none(),
+    }
+}
+
+/// `shown` (in board order) in the order `key` asks for; a stable sort, so
+/// ties keep board order.
+fn sorted(mut shown: Vec<&Tip>, key: SortKey) -> Vec<&Tip> {
+    let rank = |p: Priority| match p {
+        Priority::High => 0u8,
+        Priority::Normal => 1,
+        Priority::Low => 2,
+    };
+    match key {
+        SortKey::Board => {}
+        SortKey::Due => shown.sort_by_key(|t| (t.due_at.is_none(), t.due_at)),
+        SortKey::Priority => shown.sort_by_key(|t| rank(t.front.priority)),
+        SortKey::Title => shown.sort_by_cached_key(|t| t.front.title.to_lowercase()),
+    }
+    shown
+}
 
 /// Every tip in board order: the open, unsnoozed ones by score, then the
 /// rest (snoozed and done) in file-name order.
@@ -56,7 +89,8 @@ fn matches(tip: &Tip, args: &ListArgs, now: NaiveDateTime, cutoff: Option<NaiveD
             .any(|t| t.eq_ignore_ascii_case(want.trim_start_matches('#')))
     });
     let stage = args.stage.map_or(true, |s| f.stage == s);
-    let due = cutoff.map_or(true, |c| tip.due_at.is_some_and(|d| d < c));
+    let due = cutoff.map_or(true, |c| tip.due_at.is_some_and(|d| d < c))
+        && args.due.map_or(true, |d| due_matches(tip, d, now));
     status
         && kind
         && tag
@@ -93,13 +127,20 @@ pub fn list(loaded: &Loaded, args: &ListArgs, now: NaiveDateTime) -> Result<Outc
         .into_iter()
         .filter(|t| matches(t, args, now, cutoff))
         .collect();
-    let views: Vec<TipView> = manual_order(shown)
+    let shown = sorted(manual_order(shown), args.sort);
+    let total = shown.len();
+    let views: Vec<TipView> = shown
         .into_iter()
+        .take(args.limit.unwrap_or(usize::MAX))
         .map(|t| TipView::of(t, next.as_deref() == Some(t.id.as_str()), false))
         .collect();
     let mut text: Vec<String> = views.iter().map(line).collect();
     if text.is_empty() {
         text.push("no tips match".into());
+    }
+    if total > views.len() {
+        let more = total - views.len();
+        text.push(format!("({more} more; raise --limit to see them)"));
     }
     text.extend(
         loaded
@@ -108,7 +149,7 @@ pub fn list(loaded: &Loaded, args: &ListArgs, now: NaiveDateTime) -> Result<Outc
             .map(|b| format!("broken: {}: {}", b.path, b.error)),
     );
     Ok(Outcome {
-        data: json!({ "tips": views, "next": next, "broken": loaded.broken }),
+        data: json!({ "tips": views, "next": next, "broken": loaded.broken, "total": total }),
         text: text.join("\n"),
     })
 }
@@ -157,6 +198,9 @@ mod tests {
             stage: None,
             due_before: None,
             search: None,
+            due: None,
+            sort: SortKey::Board,
+            limit: None,
         }
     }
 
