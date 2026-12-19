@@ -12,6 +12,8 @@ pub mod hotkeys;
 pub mod notify;
 pub mod overrides;
 pub mod peek;
+#[cfg(test)]
+mod perf;
 pub mod scheduler;
 pub mod settings;
 pub mod state;

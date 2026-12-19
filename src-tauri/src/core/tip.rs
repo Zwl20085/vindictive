@@ -346,8 +346,8 @@ pub struct FrontMatter {
 
 /// A tip as the UI sees it: frontmatter plus resolved timestamps plus where it
 /// lives in the tips folder.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(into = "TipJson", from = "TipJson")]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(from = "TipJson")]
 pub struct Tip {
     /// Stable identifier: the file name without `.md`.
     pub id: String,
@@ -414,6 +414,57 @@ struct TipJson {
     snoozed_until_at: Option<NaiveDateTime>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     warnings: Vec<String>,
+}
+
+/// `TipJson` by reference, for the common tip whose stage is `todo` and
+/// whose unknown keys are not named like a tip field: the frontmatter can
+/// then be flattened as it is, so serialising (the board state sent to the
+/// window on every change, the offline cache) copies nothing. Field order
+/// and skips match `TipJson`, so the JSON is the same byte for byte.
+#[derive(Serialize)]
+struct TipJsonRef<'a> {
+    id: &'a str,
+    path: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    sha: Option<&'a str>,
+    stage: Stage,
+    #[serde(flatten)]
+    front: &'a FrontMatter,
+    body: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    due_at: Option<&'a NaiveDateTime>,
+    remind_at: &'a [NaiveDateTime],
+    #[serde(skip_serializing_if = "Option::is_none")]
+    snoozed_until_at: Option<&'a NaiveDateTime>,
+    #[serde(skip_serializing_if = "<[String]>::is_empty")]
+    warnings: &'a [String],
+}
+
+impl Serialize for Tip {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let plain = self.front.stage.is_todo()
+            && !self
+                .front
+                .extra
+                .keys()
+                .any(|k| TIP_KEYS.contains(&k.as_str()));
+        if !plain {
+            return TipJson::from(self.clone()).serialize(serializer);
+        }
+        TipJsonRef {
+            id: &self.id,
+            path: &self.path,
+            sha: self.sha.as_deref(),
+            stage: Stage::Todo,
+            front: &self.front,
+            body: &self.body,
+            due_at: self.due_at.as_ref(),
+            remind_at: &self.remind_at,
+            snoozed_until_at: self.snoozed_until_at.as_ref(),
+            warnings: &self.warnings,
+        }
+        .serialize(serializer)
+    }
 }
 
 impl From<Tip> for TipJson {
@@ -602,6 +653,7 @@ impl Tip {
         self.with_front(front)
     }
 
+    #[cfg(test)]
     pub fn with_paper(&self, paper: Paper) -> Tip {
         let mut front = self.front.clone();
         front.paper = Some(paper);
@@ -698,6 +750,26 @@ mod tests {
             Status::Open,
             "original must not be mutated"
         );
+    }
+
+    #[test]
+    fn borrowed_json_is_byte_identical_to_the_owned_shape() {
+        let texts = [
+            "---\ntitle: Plain\n---\nbody\n",
+            "---\ntitle: Full\nkind: deadline\npriority: high\ndue: 2026-10-02 16:00\nremind: [-1h, nonsense]\ntags: [a, b]\nobsidian: {x: 1}\npinned: true\norder: 2.5\n---\n",
+            "---\ntitle: Doing\nstage: doing\n---\n",
+            "---\ntitle: Shadow\nid: 20240101\nbody: from yaml\n---\ntext\n",
+            "---\ntitle: Snoozed\nsnoozed_until: 2026-10-05 09:00\ndue: someday\n---\n",
+        ];
+        for (n, text) in texts.iter().enumerate() {
+            for sha in [None, Some("1-2".to_string())] {
+                let tip = Tip::parse(&format!("t{n}.md"), sha, text).unwrap();
+                let owned = serde_json::to_string(&TipJson::from(tip.clone())).unwrap();
+                assert_eq!(serde_json::to_string(&tip).unwrap(), owned, "{text}");
+                let back: Tip = serde_json::from_str(&owned).unwrap();
+                assert_eq!(back, tip);
+            }
+        }
     }
 
     #[test]

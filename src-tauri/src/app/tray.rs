@@ -113,6 +113,7 @@ fn on_menu(app: &AppHandle, id: &str) {
             Ok(())
         }
         ID_QUIT => {
+            AppState::from_app(app).flush_cache();
             app.exit(0);
             Ok(())
         }

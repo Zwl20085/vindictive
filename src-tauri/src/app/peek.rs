@@ -122,6 +122,7 @@ pub fn blur_check(
     }
 }
 
+#[cfg(test)]
 /// True when a blur check ends the peek now.
 pub fn blur_drops(
     since_lift: Option<Duration>,

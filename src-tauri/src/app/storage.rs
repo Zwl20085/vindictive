@@ -3,7 +3,9 @@
 
 use std::collections::BTreeSet;
 use std::io::Write;
-use std::path::{Path, PathBuf};
+#[cfg(test)]
+use std::path::Path;
+use std::path::PathBuf;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::time::Duration;
 
@@ -34,6 +36,7 @@ impl Storage {
         Self { dir }
     }
 
+    #[cfg(test)]
     pub fn dir(&self) -> &Path {
         &self.dir
     }
@@ -60,8 +63,18 @@ impl Storage {
         tips.into_iter().map(forget_legacy_agent_stamp).collect()
     }
 
+    #[cfg(test)]
     pub fn save_cache(&self, tips: &[Tip]) -> Result<(), String> {
-        self.write(CACHE_FILE, &tips)
+        let text = serde_json::to_string(tips).map_err(|e| e.to_string())?;
+        self.write_text(CACHE_FILE, &text)
+    }
+
+    /// Save the cache from its already built (compact) JSON text. A failure
+    /// is logged: the cache only speeds up the next start.
+    pub fn save_cache_json(&self, text: &str) {
+        if let Err(e) = self.write_text(CACHE_FILE, text) {
+            log::warn!("cache not saved: {e}");
+        }
     }
 
     pub fn load_fired(&self) -> BTreeSet<String> {
@@ -98,13 +111,18 @@ impl Storage {
     /// Windows a reader or virus scanner holding the target causes a
     /// transient sharing violation.
     fn write<T: Serialize>(&self, name: &str, value: &T) -> Result<(), String> {
+        let text = serde_json::to_string_pretty(value).map_err(|e| e.to_string())?;
+        self.write_text(name, &text)
+    }
+
+    /// `write` for JSON text already built.
+    fn write_text(&self, name: &str, text: &str) -> Result<(), String> {
         std::fs::create_dir_all(&self.dir).map_err(|e| format!("cannot create data dir: {e}"))?;
         let path = self.dir.join(name);
         let n = TMP_COUNTER.fetch_add(1, Ordering::Relaxed);
         let tmp = self
             .dir
             .join(format!("{name}.{}-{n}.tmp", std::process::id()));
-        let text = serde_json::to_string_pretty(value).map_err(|e| e.to_string())?;
         let written = (|| {
             let mut file = std::fs::File::create(&tmp)?;
             file.write_all(text.as_bytes())?;

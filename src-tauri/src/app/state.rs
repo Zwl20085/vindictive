@@ -7,35 +7,27 @@ use std::collections::{BTreeSet, HashMap, HashSet};
 use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::Mutex;
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 use chrono::{Local, NaiveDateTime, Timelike};
 use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, Runtime};
 
-use super::board::{Board, SyncPlan};
+use super::board::Board;
 use super::settings::Settings;
 use super::storage::Storage;
 use super::undo::{self, UndoKind, UndoStack};
-use crate::core::nextup::{next_up, ordered};
+use crate::core::nextup::ranked;
 use crate::core::tip::Tip;
-use crate::sync::folder::{conflict_summary, FileEntry, FolderError, FolderStore};
+use crate::sync::folder::FolderStore;
 use crate::sync::weather::Weather;
+
+mod scan;
 
 pub const EVENT_BOARD_UPDATED: &str = "board-updated";
 const IMAGE_CACHE_MAX: usize = 64;
-/// More new tips than this in one scan is a bulk arrival (a folder that came
-/// back, a big copy), not something to toast about tip by tip.
-const MAX_ANNOUNCED_NEW_TIPS: usize = 10;
-/// From this many new tips on, they are also a bulk arrival when they make
-/// up more than half of the board.
-const BULK_MIN_NEW_TIPS: usize = 3;
 /// Weather older than this is refetched.
 pub const WEATHER_FRESH_MINUTES: i64 = 20;
-/// A broken file whose stamp has not changed is still read again after
-/// this long: a quick fix of the same length can land in the same
-/// filesystem timestamp tick and leave the stamp as it was.
-const BROKEN_RETRY: Duration = Duration::from_secs(5);
 
 /// A file that could not be loaded.
 #[derive(Debug, Clone)]
@@ -46,11 +38,6 @@ pub struct Broken {
     pub reason: String,
     /// When it was last read.
     pub last_attempt: Instant,
-}
-
-/// A broken file read at `last_attempt` is due for another read at `now`.
-fn retry_due(last_attempt: Instant, now: Instant) -> bool {
-    now.saturating_duration_since(last_attempt) >= BROKEN_RETRY
 }
 
 #[derive(Debug, Default)]
@@ -74,6 +61,12 @@ pub struct Inner {
     pub conflicts: Option<String>,
     /// Changes this session can take back, newest last.
     pub undo: UndoStack,
+    /// The board changed since the offline cache was last written. The
+    /// cache is written by `flush_cache` (every scheduler tick, after its
+    /// scan, and on quit), not on every change: it only speeds up the next
+    /// start, and a stale entry is read again from its file by the first
+    /// scan (its stamp differs).
+    pub cache_dirty: bool,
 }
 
 pub struct AppState {
@@ -137,6 +130,7 @@ impl AppState {
         self.with(|i| i.settings.clone())
     }
 
+    #[cfg(test)]
     /// A full copy of the board. Prefer `tip` or `with` for lookups.
     pub fn board(&self) -> Board {
         self.with(|i| i.board.clone())
@@ -150,7 +144,7 @@ impl AppState {
     pub fn snapshot(&self) -> BoardState {
         let now = now();
         self.with(|i| {
-            let open = ordered(&i.board.tips, now);
+            let (next_up, open) = ranked(&i.board.tips, now);
             let open_ids: HashSet<&str> = open.iter().map(|t| t.id.as_str()).collect();
             let hidden = i
                 .board
@@ -158,7 +152,7 @@ impl AppState {
                 .iter()
                 .filter(|t| !open_ids.contains(t.id.as_str()));
             BoardState {
-                next_up: next_up(&i.board.tips, now),
+                next_up,
                 tips: open.iter().copied().chain(hidden).cloned().collect(),
                 last_sync: i.last_sync,
                 sync_error: i.sync_error.clone(),
@@ -190,13 +184,28 @@ impl AppState {
 
     /// Replace the board with `f(current board)` under one lock, so the
     /// change cannot race with a sync applying its own result in between.
-    pub fn update_board(&self, f: impl FnOnce(&Board) -> Board) {
-        let tips = self.with(|i| {
-            i.board = f(&i.board);
-            i.board.tips.clone()
+    /// `f` gets the board by value, so an update moves the tips instead of
+    /// copying them. The offline cache follows at the next `flush_cache`.
+    pub fn update_board(&self, f: impl FnOnce(Board) -> Board) {
+        self.with(|i| {
+            i.board = f(std::mem::take(&mut i.board));
+            i.cache_dirty = true;
         });
-        if let Err(e) = self.storage.save_cache(&tips) {
-            log::warn!("cache not saved: {e}");
+    }
+
+    /// Write the offline cache if the board changed since it was last
+    /// written. The JSON is built under the lock (no copy of the board) and
+    /// written to disk after it is released.
+    pub fn flush_cache(&self) {
+        let text = self.with(|i| {
+            if !i.cache_dirty {
+                return None;
+            }
+            i.cache_dirty = false;
+            cache_json(&i.board.tips)
+        });
+        if let Some(text) = text {
+            self.storage.save_cache_json(&text);
         }
     }
 
@@ -274,140 +283,6 @@ impl AppState {
             self.emit(app);
         }
         result.map(|(_, new_ids)| new_ids)
-    }
-
-    /// `(board changed, ids of new tips)`.
-    fn sync_inner(&self) -> Result<(bool, Vec<String>), String> {
-        let store = self.store()?;
-        // Board first, listing second: a tip created in between is then in
-        // the listing (and read), never mistaken for a deleted one. Only the
-        // path -> stamp pairs are taken, not the whole board.
-        let seen: Vec<(String, Option<String>)> = self.with(|i| {
-            i.board
-                .tips
-                .iter()
-                .map(|t| (t.path.clone(), t.sha.clone()))
-                .collect()
-        });
-        let listing = store.list().map_err(|e| e.to_string())?;
-        // The copies stay on the board as tips; the summary only flags them.
-        let conflicts = conflict_summary(&listing);
-        self.with(|i| i.conflicts = conflicts);
-        if listing.is_empty() && !seen.is_empty() {
-            // Apply an empty folder only when two scans in a row agree.
-            let confirmed = self.with(|i| {
-                let confirmed = i.pending_wipe;
-                i.pending_wipe = !confirmed;
-                confirmed
-            });
-            if !confirmed {
-                log::warn!(
-                    "tips folder is empty but the board has {} tips; waiting for the next scan",
-                    seen.len()
-                );
-                return Ok((false, Vec::new()));
-            }
-        } else {
-            self.with(|i| i.pending_wipe = false);
-        }
-        let stamps: HashMap<&str, &str> = listing
-            .iter()
-            .map(|f| (f.path.as_str(), f.stamp.as_str()))
-            .collect();
-        // A broken file is retried once it changes (or is gone), and also
-        // every `BROKEN_RETRY`, since a quick same-length fix can keep the
-        // stamp. An entry being retried stays (with its error) until the
-        // read succeeds, so the sync dot does not flicker.
-        let now_instant = Instant::now();
-        let skipped: HashSet<String> = self.with(|i| {
-            i.broken
-                .retain(|path, b| stamps.get(path.as_str()) == Some(&b.stamp.as_str()));
-            i.broken
-                .iter()
-                .filter(|(_, b)| !retry_due(b.last_attempt, now_instant))
-                .map(|(path, _)| path.clone())
-                .collect()
-        });
-        let mut plan = plan(&seen, &listing);
-        plan.to_fetch.retain(|path| !skipped.contains(path));
-        if plan.to_fetch.is_empty() && plan.removed.is_empty() {
-            return Ok((false, Vec::new()));
-        }
-        // First tip per path wins, as `Iterator::find` did before.
-        let seen: HashMap<&str, &Option<String>> = seen
-            .iter()
-            .rev()
-            .map(|(p, sha)| (p.as_str(), sha))
-            .collect();
-        let mut fetched = Vec::with_capacity(plan.to_fetch.len());
-        for path in &plan.to_fetch {
-            let failed = match store.read_text(path) {
-                Ok((text, stamp)) => match Tip::parse(path, Some(stamp.clone()), &text) {
-                    Ok(tip) => {
-                        self.with(|i| i.broken.remove(path));
-                        fetched.push(tip);
-                        continue;
-                    }
-                    Err(e) => (stamp, e.to_string()),
-                },
-                // Mid-write: the next scan reads the finished file.
-                Err(FolderError::Changing(_)) => continue,
-                Err(e) => (stamps[path.as_str()].to_string(), e.to_string()),
-            };
-            let (stamp, reason) = failed;
-            let broken = Broken {
-                stamp,
-                reason,
-                last_attempt: Instant::now(),
-            };
-            self.with(|i| i.broken.insert(path.clone(), broken));
-        }
-        let (changed, new_ids, tips) = self.with(|i| {
-            // Apply against the *current* board, skipping any tip a command
-            // wrote while the files above were read: that write is newer.
-            let current = &i.board;
-            let now_shas: HashMap<&str, &Option<String>> = current
-                .tips
-                .iter()
-                .rev()
-                .map(|t| (t.path.as_str(), &t.sha))
-                .collect();
-            let untouched = |path: &str| now_shas.get(path) == seen.get(path);
-            let fetched: Vec<Tip> = fetched.into_iter().filter(|t| untouched(&t.path)).collect();
-            let removed: Vec<String> = plan
-                .removed
-                .iter()
-                .filter(|p| untouched(p))
-                .cloned()
-                .collect();
-            let had_tips = !current.tips.is_empty();
-            let (next, new_ids) = current.apply(fetched, &removed);
-            let changed = next != *current;
-            if changed {
-                i.board = next;
-                i.image_cache.clear();
-            }
-            let new_ids = if !had_tips {
-                Vec::new()
-            } else if is_bulk(new_ids.len(), i.board.tips.len()) {
-                log::info!("{} new tips at once; not announcing them", new_ids.len());
-                Vec::new()
-            } else {
-                new_ids
-            };
-            let tips = if changed {
-                i.board.tips.clone()
-            } else {
-                Vec::new()
-            };
-            (changed, new_ids, tips)
-        });
-        if changed {
-            if let Err(e) = self.storage.save_cache(&tips) {
-                log::warn!("cache not saved: {e}");
-            }
-        }
-        Ok((changed, new_ids))
     }
 
     /// Write a tip to its file and update the board with the new stamp.
@@ -556,32 +431,12 @@ fn coalesced(
     }
 }
 
-/// What to read and what is gone, from the board's `(path, stamp)` pairs
-/// and the folder listing. Same result as `Board::plan`, without needing a
-/// copy of the board.
-fn plan(seen: &[(String, Option<String>)], files: &[FileEntry]) -> SyncPlan {
-    let known: HashMap<&str, &str> = seen
-        .iter()
-        .map(|(p, sha)| (p.as_str(), sha.as_deref().unwrap_or("")))
-        .collect();
-    let to_fetch = files
-        .iter()
-        .filter(|f| known.get(f.path.as_str()) != Some(&f.stamp.as_str()))
-        .map(|f| f.path.clone())
-        .collect();
-    let present: HashSet<&str> = files.iter().map(|f| f.path.as_str()).collect();
-    let removed = seen
-        .iter()
-        .filter(|(p, _)| !present.contains(p.as_str()))
-        .map(|(p, _)| p.clone())
-        .collect();
-    SyncPlan { to_fetch, removed }
-}
-
-/// `new` tips arriving on a board of `total` (counting them) are a bulk
-/// arrival: too many to toast one by one.
-fn is_bulk(new: usize, total: usize) -> bool {
-    new > MAX_ANNOUNCED_NEW_TIPS || (new >= BULK_MIN_NEW_TIPS && new * 2 > total)
+/// The offline cache's text for `tips`; `None` (logged) if it cannot be
+/// built, which leaves the previous cache in place.
+fn cache_json(tips: &[Tip]) -> Option<String> {
+    serde_json::to_string(tips)
+        .map_err(|e| log::warn!("cache not built: {e}"))
+        .ok()
 }
 
 /// Broken files and conflict copies together, for the sync dot.
@@ -608,7 +463,6 @@ fn broken_summary(broken: &HashMap<String, Broken>) -> Option<String> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::sync::folder::FolderStore;
 
     fn state_in(folder: &Path, data: &Path) -> AppState {
         let state = AppState::load(Storage::new(data.to_path_buf()));
@@ -618,224 +472,6 @@ mod tests {
         };
         state.with(|i| i.settings = settings);
         state
-    }
-
-    #[test]
-    fn scan_loads_changes_and_reports_quiet_folders() {
-        let folder = tempfile::tempdir().unwrap();
-        let data = tempfile::tempdir().unwrap();
-        let state = state_in(folder.path(), data.path());
-        let store = FolderStore::open(folder.path()).unwrap();
-        store
-            .write_text(
-                "a.md",
-                "---
-title: A
----
-",
-                None,
-            )
-            .unwrap();
-
-        let (changed, new_ids) = state.sync_inner().unwrap();
-        assert!(changed);
-        assert!(new_ids.is_empty(), "first load announces nothing");
-        assert_eq!(state.board().get("a").unwrap().front.title, "A");
-
-        assert_eq!(state.sync_inner().unwrap(), (false, vec![]));
-
-        store
-            .write_text(
-                "b.md",
-                "---
-title: B
----
-",
-                None,
-            )
-            .unwrap();
-        assert_eq!(state.sync_inner().unwrap(), (true, vec!["b".to_string()]));
-
-        std::fs::remove_file(folder.path().join("a.md")).unwrap();
-        assert!(state.sync_inner().unwrap().0);
-        assert!(state.board().get("a").is_none());
-    }
-
-    #[test]
-    fn broken_files_are_skipped_until_saved_again() {
-        let folder = tempfile::tempdir().unwrap();
-        let data = tempfile::tempdir().unwrap();
-        let state = state_in(folder.path(), data.path());
-        std::fs::write(
-            folder.path().join("bad.md"),
-            "---
-title: [unclosed
----
-",
-        )
-        .unwrap();
-        state.sync_inner().unwrap();
-        assert!(state.board().get("bad").is_none());
-        assert_eq!(state.sync_inner().unwrap(), (false, vec![]));
-        let summary = state.with(|i| broken_summary(&i.broken)).unwrap();
-        assert!(summary.starts_with("cannot load bad.md"), "{summary}");
-        std::fs::write(
-            folder.path().join("bad.md"),
-            "---
-title: Fixed now
----
-",
-        )
-        .unwrap();
-        // The fix has the same length; on a fast machine both writes can
-        // share a timestamp tick, so move the clock on explicitly.
-        set_mtime(
-            &folder.path().join("bad.md"),
-            std::time::SystemTime::now() + Duration::from_secs(2),
-        );
-        state.sync_inner().unwrap();
-        assert_eq!(state.board().get("bad").unwrap().front.title, "Fixed now");
-        assert!(state.with(|i| i.broken.is_empty()));
-    }
-
-    fn set_mtime(path: &Path, when: std::time::SystemTime) {
-        std::fs::File::options()
-            .write(true)
-            .open(path)
-            .unwrap()
-            .set_modified(when)
-            .unwrap();
-    }
-
-    #[test]
-    fn broken_files_are_retried_when_the_stamp_cannot_tell() {
-        let folder = tempfile::tempdir().unwrap();
-        let data = tempfile::tempdir().unwrap();
-        let state = state_in(folder.path(), data.path());
-        let path = folder.path().join("bad.md");
-        std::fs::write(&path, "---\ntitle: [unclosed\n---\n").unwrap();
-        let first = std::fs::metadata(&path).unwrap().modified().unwrap();
-        state.sync_inner().unwrap();
-        assert!(state.with(|i| i.broken.contains_key("bad.md")));
-
-        // Same length, same modification time: the stamp is unchanged.
-        std::fs::write(&path, "---\ntitle: Fixed now\n---\n").unwrap();
-        set_mtime(&path, first);
-        assert_eq!(state.sync_inner().unwrap(), (false, vec![]));
-        assert!(state.board().get("bad").is_none(), "skipped while recent");
-        let summary = state.with(|i| sync_summary(&i.broken, None)).unwrap();
-        assert!(summary.starts_with("cannot load bad.md"), "{summary}");
-
-        // Once the retry interval has passed, it is read again.
-        state.with(|i| {
-            let b = i.broken.get_mut("bad.md").unwrap();
-            b.last_attempt = b.last_attempt.checked_sub(BROKEN_RETRY).unwrap();
-        });
-        assert!(state.sync_inner().unwrap().0);
-        assert_eq!(state.board().get("bad").unwrap().front.title, "Fixed now");
-        assert!(state.with(|i| i.broken.is_empty()));
-    }
-
-    #[test]
-    fn retry_is_due_after_the_interval() {
-        let t = Instant::now();
-        assert!(!retry_due(t, t));
-        assert!(!retry_due(t, t + BROKEN_RETRY - Duration::from_millis(1)));
-        assert!(retry_due(t, t + BROKEN_RETRY));
-        // A clock that seems to run backwards never triggers a retry.
-        assert!(!retry_due(t + BROKEN_RETRY, t));
-    }
-
-    #[test]
-    fn missing_folder_is_reported() {
-        let data = tempfile::tempdir().unwrap();
-        let state = state_in(&data.path().join("gone"), data.path());
-        assert!(state.sync_inner().is_err());
-        let unset = AppState::load(Storage::new(data.path().to_path_buf()));
-        assert!(unset.store().unwrap_err().contains("Settings"));
-    }
-
-    #[test]
-    fn non_utf8_files_are_reported_not_retried() {
-        let folder = tempfile::tempdir().unwrap();
-        let data = tempfile::tempdir().unwrap();
-        let state = state_in(folder.path(), data.path());
-        std::fs::write(folder.path().join("gbk.md"), [0xC4u8, 0xE3, 0xBA, 0xC3]).unwrap();
-        state.sync_inner().unwrap();
-        assert!(state.with(|i| i.broken.contains_key("gbk.md")));
-        assert_eq!(state.sync_inner().unwrap(), (false, vec![]));
-    }
-
-    fn write_tip(folder: &Path, name: &str, title: &str) {
-        std::fs::write(folder.join(name), format!("---\ntitle: {title}\n---\n")).unwrap();
-    }
-
-    #[test]
-    fn empty_folder_wipes_only_after_two_scans() {
-        let folder = tempfile::tempdir().unwrap();
-        let data = tempfile::tempdir().unwrap();
-        let state = state_in(folder.path(), data.path());
-        write_tip(folder.path(), "a.md", "A");
-        write_tip(folder.path(), "b.md", "B");
-        state.sync_inner().unwrap();
-
-        // The folder blinks out for one scan and comes back: nothing changes
-        // and nothing is announced as new.
-        std::fs::remove_file(folder.path().join("a.md")).unwrap();
-        std::fs::remove_file(folder.path().join("b.md")).unwrap();
-        assert_eq!(state.sync_inner().unwrap(), (false, vec![]));
-        assert_eq!(state.with(|i| i.board.tips.len()), 2);
-        write_tip(folder.path(), "a.md", "A");
-        write_tip(folder.path(), "b.md", "B");
-        let (_, new_ids) = state.sync_inner().unwrap();
-        assert!(new_ids.is_empty(), "{new_ids:?}");
-        assert!(!state.with(|i| i.pending_wipe));
-
-        // Empty on two scans in a row: really emptied.
-        std::fs::remove_file(folder.path().join("a.md")).unwrap();
-        std::fs::remove_file(folder.path().join("b.md")).unwrap();
-        assert_eq!(state.sync_inner().unwrap(), (false, vec![]));
-        assert!(state.sync_inner().unwrap().0);
-        assert!(state.with(|i| i.board.tips.is_empty()));
-        assert!(!state.with(|i| i.pending_wipe));
-    }
-
-    #[test]
-    fn trashed_tips_are_never_scanned_and_the_wipe_guard_holds() {
-        let folder = tempfile::tempdir().unwrap();
-        let data = tempfile::tempdir().unwrap();
-        let state = state_in(folder.path(), data.path());
-        write_tip(folder.path(), "a.md", "A");
-        write_tip(folder.path(), "b.md", "B");
-        state.sync_inner().unwrap();
-        let store = FolderStore::open(folder.path()).unwrap();
-        let at = now();
-        // Deleted from the app: the file goes to the trash and the tip off
-        // the board at once.
-        let stamp = state.tip("a").unwrap().sha.unwrap();
-        store.trash("a.md", &stamp, at).unwrap();
-        state.update_board(|b| b.remove("a"));
-        assert_eq!(state.sync_inner().unwrap(), (false, vec![]));
-        assert!(state.tip("a").is_none(), "the trashed copy is not read");
-        // Deleting the last tip leaves an empty listing and an empty board,
-        // so there is nothing for the two-scan guard to hold back.
-        let stamp = state.tip("b").unwrap().sha.unwrap();
-        store.trash("b.md", &stamp, at).unwrap();
-        state.update_board(|b| b.remove("b"));
-        assert_eq!(state.sync_inner().unwrap(), (false, vec![]));
-        assert!(!state.with(|i| i.pending_wipe));
-        assert!(state.with(|i| i.board.tips.is_empty()));
-        // Deleted elsewhere (the CLI) while the board still shows it: the
-        // trash folder does not count as content, and the guard still asks
-        // for a second empty scan.
-        store.restore("b.md").unwrap();
-        state.sync_inner().unwrap();
-        let stamp = state.tip("b").unwrap().sha.unwrap();
-        store.trash("b.md", &stamp, at).unwrap();
-        assert_eq!(state.sync_inner().unwrap(), (false, vec![]));
-        assert!(state.with(|i| i.pending_wipe));
-        assert!(state.sync_inner().unwrap().0);
-        assert!(state.with(|i| i.board.tips.is_empty()));
     }
 
     #[test]
@@ -860,56 +496,6 @@ title: Fixed now
             serde_json::to_value(state.snapshot()).unwrap()["can_undo"],
             true
         );
-    }
-
-    #[test]
-    fn bulk_arrivals_are_not_announced() {
-        let folder = tempfile::tempdir().unwrap();
-        let data = tempfile::tempdir().unwrap();
-        let state = state_in(folder.path(), data.path());
-        write_tip(folder.path(), "a.md", "A");
-        write_tip(folder.path(), "b.md", "B");
-        state.sync_inner().unwrap();
-
-        // Three new tips on a board of two: more than half, so a bulk arrival.
-        for n in 0..3 {
-            write_tip(folder.path(), &format!("x{n}.md"), "X");
-        }
-        let (changed, new_ids) = state.sync_inner().unwrap();
-        assert!(changed);
-        assert!(new_ids.is_empty(), "{new_ids:?}");
-
-        // One more is announced as usual.
-        write_tip(folder.path(), "c.md", "C");
-        assert_eq!(state.sync_inner().unwrap(), (true, vec!["c".to_string()]));
-
-        assert!(is_bulk(11, 1000));
-        assert!(!is_bulk(10, 1000));
-        assert!(!is_bulk(2, 3));
-        assert!(is_bulk(3, 5));
-        assert!(!is_bulk(3, 6));
-    }
-
-    #[test]
-    fn plan_matches_board_plan() {
-        let tips: Vec<Tip> = [("a.md", "1"), ("b.md", "2"), ("c.md", "3")]
-            .iter()
-            .map(|(p, sha)| Tip::parse(p, Some(sha.to_string()), "---\ntitle: T\n---\n").unwrap())
-            .collect();
-        let board = Board::new(tips);
-        let listing: Vec<FileEntry> = [("a.md", "1"), ("b.md", "changed"), ("d.md", "4")]
-            .iter()
-            .map(|(p, s)| FileEntry {
-                path: p.to_string(),
-                stamp: s.to_string(),
-            })
-            .collect();
-        let seen: Vec<(String, Option<String>)> = board
-            .tips
-            .iter()
-            .map(|t| (t.path.clone(), t.sha.clone()))
-            .collect();
-        assert_eq!(plan(&seen, &listing), board.plan(&listing));
     }
 
     #[test]
@@ -939,44 +525,21 @@ title: Fixed now
         let state = state_in(folder.path(), data.path());
         let tip = Tip::parse("a.md", Some("1".into()), "---\ntitle: A\n---\n").unwrap();
         state.update_board(|b| b.upsert(tip.clone()));
-        assert_eq!(state.tip("a"), Some(tip));
-        assert_eq!(state.storage().load_cache().len(), 1);
+        assert_eq!(state.tip("a"), Some(tip.clone()));
+        assert!(state.storage().load_cache().is_empty(), "written on flush");
+        state.flush_cache();
+        assert_eq!(state.storage().load_cache(), vec![tip]);
+        // Nothing changed since: no rewrite.
+        std::fs::remove_file(
+            state
+                .storage()
+                .dir()
+                .join(super::super::storage::CACHE_FILE),
+        )
+        .unwrap();
+        state.flush_cache();
+        assert!(state.storage().load_cache().is_empty());
         assert!(state.tip("missing").is_none());
-    }
-
-    #[test]
-    fn conflict_copies_are_flagged_and_kept() {
-        let folder = tempfile::tempdir().unwrap();
-        let data = tempfile::tempdir().unwrap();
-        let state = state_in(folder.path(), data.path());
-        write_tip(folder.path(), "a.md", "A");
-        write_tip(folder.path(), "a-DESKTOP-AB12CD3.md", "A");
-        state.sync_inner().unwrap();
-        let conflicts = state.with(|i| i.conflicts.clone());
-        let summary = state.with(|i| sync_summary(&i.broken, i.conflicts.as_deref()));
-        assert_eq!(summary, conflicts);
-        assert!(conflicts
-            .unwrap()
-            .contains("a-DESKTOP-AB12CD3.md (of a.md)"));
-        assert_eq!(
-            state.with(|i| i.board.tips.len()),
-            2,
-            "copies are not hidden"
-        );
-        let broken: HashMap<String, Broken> = [(
-            "b.md".to_string(),
-            Broken {
-                stamp: "s".to_string(),
-                reason: "bad".to_string(),
-                last_attempt: Instant::now(),
-            },
-        )]
-        .into();
-        assert_eq!(
-            sync_summary(&broken, Some("c")).as_deref(),
-            Some("cannot load b.md: bad; c")
-        );
-        assert_eq!(sync_summary(&HashMap::new(), None), None);
     }
 
     #[test]

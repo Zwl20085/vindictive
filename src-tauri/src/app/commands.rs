@@ -555,6 +555,7 @@ pub fn frontend_log(level: String, message: String) {
 
 #[tauri::command]
 pub fn quit(app: AppHandle) {
+    AppState::from_app(&app).flush_cache();
     app.exit(0);
 }
 

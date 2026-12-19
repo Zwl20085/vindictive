@@ -15,6 +15,8 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 
 use thiserror::Error;
 
+pub use super::conflicts::conflict_summary;
+
 /// Sub-folder used when the user has not picked one.
 pub const DEFAULT_FOLDER_NAME: &str = "Vindictive";
 /// Attempts at replacing a file another program (OneDrive, antivirus, an
@@ -66,10 +68,11 @@ pub struct FileEntry {
 }
 
 impl FileEntry {
+    #[cfg(test)]
     /// True if this file looks like a OneDrive conflict copy of another file
     /// in `listing` (`notes-DESKTOP-AB12CD3.md` next to `notes.md`).
     pub fn is_conflict_copy(&self, listing: &[FileEntry]) -> bool {
-        conflict_original(&self.path, listing).is_some()
+        super::conflicts::conflict_original(&self.path, listing).is_some()
     }
 }
 
@@ -139,6 +142,31 @@ impl FolderStore {
         Ok((text, before))
     }
 
+    /// `read_text` for a file just returned by `list`, without the full
+    /// path resolution: a plain name that is still a regular file (not a
+    /// link) with the listed stamp is read directly, and its stamp checked
+    /// again after the read. Anything else (renamed, rewritten, replaced by
+    /// a link) goes through `read_text`. Same result, same guarantees, one
+    /// `canonicalize` fewer per file, which dominates a cold scan on Windows.
+    pub fn read_listed(&self, entry: &FileEntry) -> Result<(String, String)> {
+        let plain = !entry.path.is_empty()
+            && !entry.path.contains(['/', '\\', ':'])
+            && entry.path != ".."
+            && entry.path != ".";
+        let path = self.root.join(&entry.path);
+        let listed_and_unchanged = plain
+            && std::fs::symlink_metadata(&path)
+                .is_ok_and(|m| m.is_file() && stamp_of(&m) == entry.stamp);
+        if !listed_and_unchanged {
+            return self.read_text(&entry.path);
+        }
+        let text = std::fs::read_to_string(&path).map_err(|e| io("cannot read", &path, e))?;
+        if self.stamp(&path)? != entry.stamp {
+            return Err(FolderError::Changing(entry.path.clone()));
+        }
+        Ok((text, entry.stamp.clone()))
+    }
+
     pub fn read_bytes(&self, rel: &str) -> Result<Vec<u8>> {
         let path = self.resolve(rel)?;
         std::fs::read(&path).map_err(|e| io("cannot read", &path, e))
@@ -186,6 +214,7 @@ impl FolderStore {
         result
     }
 
+    #[cfg(test)]
     /// Delete `rel` if it is still the version with stamp `expected`.
     pub fn delete(&self, rel: &str, expected: &str) -> Result<()> {
         let path = self.resolve(rel)?;
@@ -351,84 +380,6 @@ fn is_tip_name(name: &str) -> bool {
     lower.ends_with(".md") && !name.starts_with('.') && !name.starts_with('~')
 }
 
-/// The file in `listing` that `name` is a OneDrive conflict copy of, if any.
-///
-/// OneDrive keeps both sides of a conflict by renaming one to
-/// `<stem>-<ComputerName>[-<n>].<ext>`; Explorer-style copies are
-/// `<stem> (<n>).<ext>`. A name only counts when the original is also in
-/// the listing, so an ordinary file like `plan-B.md` is not flagged unless
-/// `plan.md` exists too.
-pub fn conflict_original<'a>(name: &str, listing: &'a [FileEntry]) -> Option<&'a str> {
-    let (stem, ext) = name.rsplit_once('.')?;
-    conflict_stems(stem).into_iter().find_map(|base| {
-        let original = format!("{base}.{ext}");
-        listing
-            .iter()
-            .find(|f| f.path.eq_ignore_ascii_case(&original))
-            .map(|f| f.path.as_str())
-    })
-}
-
-/// Every conflict copy in `listing`, paired with its original.
-pub fn conflict_copies(listing: &[FileEntry]) -> Vec<(&str, &str)> {
-    listing
-        .iter()
-        .filter_map(|f| Some((f.path.as_str(), conflict_original(&f.path, listing)?)))
-        .collect()
-}
-
-/// One line for the sync summary, `None` when there are no conflict copies.
-pub fn conflict_summary(listing: &[FileEntry]) -> Option<String> {
-    let copies = conflict_copies(listing);
-    let (first, original) = copies.first()?;
-    let more = match copies.len() {
-        1 => String::new(),
-        n => format!(" and {} more", n - 1),
-    };
-    Some(format!(
-        "OneDrive kept a conflict copy: {first} (of {original}){more}; merge and delete the copy"
-    ))
-}
-
-/// Stems `stem` could be a conflict copy of, most specific first.
-fn conflict_stems(stem: &str) -> Vec<&str> {
-    let mut out = Vec::new();
-    // `notes (2)`
-    if let Some(base) = stem.strip_suffix(')').and_then(|s| {
-        let (base, n) = s.rsplit_once(" (")?;
-        (!n.is_empty() && n.bytes().all(|b| b.is_ascii_digit())).then_some(base)
-    }) {
-        out.push(base);
-    }
-    // `notes-DESKTOP-AB12CD3`, `notes-WORKPC-2`: try every `-` as the split.
-    for (i, _) in stem.match_indices('-') {
-        let (base, suffix) = (&stem[..i], &stem[i + 1..]);
-        if !base.is_empty() && is_computer_name_suffix(suffix) {
-            out.push(base);
-        }
-    }
-    out
-}
-
-/// A Windows computer name as OneDrive writes it, upper case, optionally
-/// followed by `-<n>`: at most 15 characters of `A-Z`, `0-9` and `-`,
-/// with at least one letter.
-fn is_computer_name_suffix(suffix: &str) -> bool {
-    let host = match suffix.rsplit_once('-') {
-        Some((host, n)) if !n.is_empty() && n.bytes().all(|b| b.is_ascii_digit()) => host,
-        _ => suffix,
-    };
-    let shaped = |s: &str| {
-        (1..=15).contains(&s.len())
-            && !s.starts_with('-')
-            && !s.ends_with('-')
-            && s.bytes().any(|b| b.is_ascii_uppercase())
-            && s.bytes()
-                .all(|b| b.is_ascii_uppercase() || b.is_ascii_digit() || b == b'-')
-    };
-    shaped(host) || shaped(suffix)
-}
-
 /// Write `text` to a new file and flush it to disk before it is renamed
 /// over the original, so a crash cannot leave an empty tip behind.
 pub(super) fn write_durably(path: &Path, text: &str) -> std::io::Result<()> {
@@ -530,6 +481,65 @@ mod tests {
         let next = s.write_text("a.md", "hello again", Some(&stamp)).unwrap();
         assert_ne!(next, stamp);
         assert_eq!(s.read_text("a.md").unwrap().0, "hello again");
+    }
+
+    #[test]
+    fn read_listed_matches_read_text() {
+        let (s, dir) = store();
+        s.write_text("a.md", "alpha", None).unwrap();
+        std::fs::write(dir.path().join("b.md"), "beta").unwrap();
+        for entry in s.list().unwrap() {
+            assert_eq!(
+                s.read_listed(&entry).unwrap(),
+                s.read_text(&entry.path).unwrap()
+            );
+        }
+    }
+
+    #[test]
+    fn read_listed_rereads_a_file_changed_since_the_listing() {
+        let (s, dir) = store();
+        s.write_text("a.md", "one", None).unwrap();
+        let entry = s.list().unwrap().remove(0);
+        std::fs::write(dir.path().join("a.md"), "changed after listing").unwrap();
+        let (text, stamp) = s.read_listed(&entry).unwrap();
+        assert_eq!(text, "changed after listing");
+        assert_ne!(stamp, entry.stamp, "the fresh stamp, never the listed one");
+        assert_eq!(stamp, s.list().unwrap()[0].stamp);
+    }
+
+    #[test]
+    fn read_listed_refuses_what_read_text_refuses() {
+        let (s, _dir) = store();
+        for bad in ["../x.md", "a/../../x.md", "C:x.md", ".."] {
+            let entry = FileEntry {
+                path: bad.into(),
+                stamp: "1-1".into(),
+            };
+            assert!(s.read_listed(&entry).is_err(), "{bad}");
+        }
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn read_listed_does_not_follow_links_out_of_the_folder() {
+        let (s, dir) = store();
+        let outside = tempfile::tempdir().unwrap();
+        std::fs::write(outside.path().join("secret.md"), "secret").unwrap();
+        let link = dir.path().join("link.md");
+        // Creating symlinks needs Developer Mode or admin; skip without it.
+        if std::os::windows::fs::symlink_file(outside.path().join("secret.md"), &link).is_err() {
+            return;
+        }
+        let meta = std::fs::metadata(&link).unwrap();
+        let entry = FileEntry {
+            path: "link.md".into(),
+            stamp: stamp_of(&meta),
+        };
+        assert!(matches!(
+            s.read_listed(&entry),
+            Err(FolderError::BadPath(_))
+        ));
     }
 
     #[test]
@@ -674,61 +684,6 @@ mod tests {
             s.resolve("out/new.md"),
             Err(FolderError::BadPath(_))
         ));
-    }
-
-    fn entries(names: &[&str]) -> Vec<FileEntry> {
-        names
-            .iter()
-            .map(|n| FileEntry {
-                path: n.to_string(),
-                stamp: "1-1".into(),
-            })
-            .collect()
-    }
-
-    #[test]
-    fn detects_onedrive_conflict_copies() {
-        let listing = entries(&[
-            "notes.md",
-            "notes-DESKTOP-AB12CD3.md",
-            "plan.md",
-            "plan-LAPTOP-9X-2.md",
-            "todo (1).md",
-            "todo.md",
-            "2026-10-01-coil.md",
-            "2026-10-01-coil-check.md",
-            "orphan-DESKTOP-ZZ.md",
-            "report-B.md",
-        ]);
-        let copies = conflict_copies(&listing);
-        assert_eq!(
-            copies,
-            vec![
-                ("notes-DESKTOP-AB12CD3.md", "notes.md"),
-                ("plan-LAPTOP-9X-2.md", "plan.md"),
-                ("todo (1).md", "todo.md"),
-            ]
-        );
-        assert!(listing[1].is_conflict_copy(&listing));
-        assert!(!listing[0].is_conflict_copy(&listing));
-        assert!(
-            !listing[7].is_conflict_copy(&listing),
-            "lower-case slug is not a computer name"
-        );
-        assert!(!listing[8].is_conflict_copy(&listing), "no original");
-        let summary = conflict_summary(&listing).unwrap();
-        assert!(summary.contains("notes-DESKTOP-AB12CD3.md (of notes.md) and 2 more"));
-        assert_eq!(conflict_summary(&entries(&["a.md"])), None);
-    }
-
-    #[test]
-    fn computer_name_shapes() {
-        for ok in ["DESKTOP-AB12CD3", "WORKPC", "PC-2", "LAPTOP-9X-12"] {
-            assert!(is_computer_name_suffix(ok), "{ok}");
-        }
-        for no in ["check", "Desktop", "123", "-X", "X-", "ABCDEFGHIJKLMNOPQ"] {
-            assert!(!is_computer_name_suffix(no), "{no}");
-        }
     }
 
     #[test]
