@@ -4,7 +4,7 @@ Thanks for helping. Vindictive is small on purpose; keep it that way.
 
 Vindictive is Windows-only: it is developed, tested and released on Windows
 10/11 with WebView2, and CI runs on `windows-latest`. You need Rust stable
-with the MSVC toolchain and Node 20 or later (see `.nvmrc`).
+with the MSVC toolchain and Node 24 (see `.nvmrc`; 22.22+ also works).
 
 ## Workflow
 

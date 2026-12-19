@@ -199,7 +199,8 @@ Prerequisites:
 - [Microsoft C++ Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/)
   with the *Desktop development with C++* workload (the Rust MSVC toolchain
   needs its linker)
-- Node 20.19 or later (`.nvmrc` pins 20; Vite 8 needs 20.19+)
+- Node 24.15 or later (`.nvmrc` pins 24; Node 22.22+ also works, the
+  floor set by Vitest 5 and jsdom 31)
 - [WebView2 runtime](https://developer.microsoft.com/microsoft-edge/webview2/)
   (already present on Windows 11)
 
