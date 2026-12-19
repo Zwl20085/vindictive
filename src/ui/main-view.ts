@@ -15,6 +15,7 @@ import { emptyState, loadingState } from './empty';
 import type { ListHeader } from './list-header';
 import { renderHead, renderListBody, viewHeading } from './list-view';
 import type { RowHost } from './row-actions';
+import { renderScore, type ScoreOptions } from './score-view';
 import { isListRoute, type Route } from './store';
 import { summaryLine } from './summary-line';
 import { renderTags } from './tags-view';
@@ -40,6 +41,8 @@ export interface MainViewOptions {
   onMove: (id: string, to: Column) => void;
   /** Calendar: what the calendar view needs besides the board and the row host. */
   calendar: Omit<CalendarOptions, 'board' | 'host'>;
+  /** Score: the listed day and how to change it. */
+  score: Pick<ScoreOptions, 'day' | 'onDay'>;
 }
 
 export interface MainView {
@@ -58,6 +61,7 @@ const PAGE_HEADS = {
   board: ['viewBoard', 'subBoard'],
   calendar: ['viewCalendar', 'subCalendar'],
   tags: ['viewTags', 'subTags'],
+  score: ['viewScore', 'subScore'],
   settings: ['settings', 'settingsSub'],
 } as const;
 
@@ -92,6 +96,7 @@ export function renderMain(o: MainViewOptions): MainView {
     return { head, body: renderBoardView({ board: o.board, scope: o.boardScope, filter: o.filter, host: o.host, header: o.header, onScope: o.onScope, onMove: o.onMove, onOrder: o.onOrder }) };
   }
   if (route.view === 'calendar') return { head, body: renderCalendar({ ...o.calendar, board: o.board, host: o.host }) };
+  if (route.view === 'score') return { head, body: renderScore({ ...o.score, board: o.board, host: o.host, go: o.go, focusCapture: o.focusCapture }) };
   if (route.view === 'tags') return { head, body: [renderTags(o.board, (tag) => o.go({ view: 'tag', tag }), o.focusCapture)] };
   return { head, body: [] };
 }

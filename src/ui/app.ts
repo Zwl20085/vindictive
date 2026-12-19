@@ -235,7 +235,7 @@ export class App {
     if (state.board !== previous.board || langChanged || state.trayHint !== previous.trayHint) {
       mount(e.banners, errorLine(), ...renderNotices(state.board, { ...noticeActions(this.appContext()), dismissTrayHint: () => this.store.set({ trayHint: false }) }, state.trayHint));
     }
-    const mainChanged = state.board !== previous.board || state.route !== previous.route || state.filter !== previous.filter || state.loadError !== previous.loadError || state.boardScope !== previous.boardScope || state.calMonth !== previous.calMonth || state.calDay !== previous.calDay;
+    const mainChanged = state.board !== previous.board || state.route !== previous.route || state.filter !== previous.filter || state.loadError !== previous.loadError || state.boardScope !== previous.boardScope || state.calMonth !== previous.calMonth || state.calDay !== previous.calDay || state.scoreDay !== previous.scoreDay;
     if (mainChanged) this.renderMainColumn(state, state.route !== previous.route);
     // Opening or closing a task only moves the selection mark; the rows stay.
     else if (state.selected !== previous.selected) markSelected(e.scroll, state.selected);
@@ -303,6 +303,7 @@ export class App {
       onScope: (boardScope) => this.store.set({ boardScope }),
       onMove: (id, to) => void this.controller.moveToColumn(id, to),
       calendar: this.calendarOptions(state),
+      score: { day: state.scoreDay, onDay: (scoreDay) => this.store.set({ scoreDay }) },
     };
   }
 

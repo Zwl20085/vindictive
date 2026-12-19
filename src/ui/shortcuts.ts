@@ -35,13 +35,13 @@ const key =
   (e: KeyboardEvent): boolean =>
     bare(e) && names.includes(e.key);
 
-export const VIEW_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8'] as const;
+export const VIEW_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9'] as const;
 
 export const SHORTCUTS: readonly Shortcut[] = [
   { action: 'new', keys: ['N'], label: 'keyNew', onRow: false, match: key('n', 'N') },
   { action: 'search', keys: ['/'], label: 'keySearch', onRow: false, match: key('/') },
   { action: 'palette', keys: ['Ctrl+K'], label: 'keyPalette', onRow: false, inFields: true, match: ctrl('k') },
-  { action: 'view', keys: ['1', '…', '8'], label: 'keyViews', onRow: false, match: key(...VIEW_KEYS) },
+  { action: 'view', keys: ['1', '…', '9'], label: 'keyViews', onRow: false, match: key(...VIEW_KEYS) },
   { action: 'undo', keys: ['Ctrl+Z'], label: 'keyUndo', onRow: false, match: ctrl('z') },
   { action: 'help', keys: ['?'], label: 'keyHelp', onRow: false, match: key('?') },
   { action: 'open', keys: ['Enter'], label: 'keyOpen', onRow: true, match: key('Enter') },
@@ -71,6 +71,9 @@ export const CALENDAR_KEYS: readonly { keys: readonly string[]; label: StringKey
   { keys: ['PgUp', 'PgDn'], label: 'keyMonths', days: {}, months: { PageUp: -1, PageDown: 1 } },
   { keys: ['Enter'], label: 'keyOpenDay', days: {} },
 ];
+
+/** Keys inside the Score view's tick calendar (`lib/score-grid.ts` `stepCell` does the moving). */
+export const SCORE_KEYS: readonly { keys: readonly string[]; label: StringKey }[] = [{ keys: ['←', '→', '↑', '↓', 'Enter'], label: 'keyScoreDays' }];
 
 /** The grid move for `key`: days or months to step, or `undefined` when the grid does not use it. */
 export function calendarStep(key: string): { days: number } | { months: number } | undefined {
@@ -120,5 +123,5 @@ export function dispatchKey(event: KeyboardEvent, rowId: string | undefined, han
 
 /** Sheet rows: keys and the translated label. */
 export function shortcutRows(): { keys: readonly string[]; label: string }[] {
-  return [...SHORTCUTS, ...CALENDAR_KEYS].map((s) => ({ keys: s.keys, label: t(s.label) }));
+  return [...SHORTCUTS, ...CALENDAR_KEYS, ...SCORE_KEYS].map((s) => ({ keys: s.keys, label: t(s.label) }));
 }

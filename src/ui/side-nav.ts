@@ -1,6 +1,6 @@
 /**
  * The sidebar's navigation: every view as a labelled row (icon, name, count),
- * keys 1 to 8 in the tooltips. The current view is ink-inverted. Today shows
+ * keys 1 to 9 in the tooltips. The current view is ink-inverted. Today shows
  * its overdue part in the overdue hue before the total.
  */
 import type { NavCounts } from '../lib/day-summary';

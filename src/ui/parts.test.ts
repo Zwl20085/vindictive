@@ -49,7 +49,7 @@ describe('nav', () => {
     const openPalette = vi.fn();
     const nav = renderNav({ view: 'day', date: '2026-09-22' }, false, { go, toggleSidebar: vi.fn(), openPalette });
     const tabs = Array.from(nav.querySelectorAll<HTMLButtonElement>('.tab'));
-    expect(tabs).toHaveLength(10);
+    expect(tabs).toHaveLength(11);
     const find = nav.querySelector<HTMLButtonElement>('.tab-palette') as HTMLButtonElement;
     expect(find.title).toBe('Command palette (Ctrl+K)');
     find.click();

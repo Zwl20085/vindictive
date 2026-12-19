@@ -96,6 +96,10 @@
   --kind-event: #aab1b8;
   --shadow-pop: 0 8px 24px #00000066;
   --scrim: #000000;
+  /* Score's tick calendar: ink steps for 1, 2 to 3, 4+ finishes a day (3:1 on every surface). */
+  --score-1: #70777e;
+  --score-2: #aab1b8;
+  --score-3: #e8eaec;
   color-scheme: dark;
 }
 
@@ -129,6 +133,9 @@
   --kind-event: #4c5357;
   --shadow-pop: 0 8px 24px #16191b29;
   --scrim: #16191b;
+  --score-1: #7d8388;
+  --score-2: #4c5357;
+  --score-3: #16191b;
   color-scheme: light;
 }
 

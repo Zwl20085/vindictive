@@ -10,6 +10,8 @@ import './styles/cards.css';
 import './styles/tags.css';
 import './styles/board.css';
 import './styles/calendar.css';
+import './styles/score.css';
+import './styles/score-calendar.css';
 import './styles/capture-bar.css';
 import './styles/detail.css';
 import './styles/notes.css';

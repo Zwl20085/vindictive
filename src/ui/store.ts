@@ -6,7 +6,7 @@ import type { BoardState, Weather } from '../types';
 import type { WeatherStatus } from './panel';
 
 /** Tabs that are not task lists. */
-export type PageId = 'board' | 'calendar' | 'tags' | 'settings';
+export type PageId = 'board' | 'calendar' | 'tags' | 'settings' | 'score';
 export type Route = ListQuery | { view: PageId };
 export type SyncStatus = 'ok' | 'syncing' | 'error' | 'idle';
 
@@ -33,6 +33,8 @@ export interface UiState {
   calDay?: string;
   /** The app window was closed to the tray once this session: say so when it shows again. */
   trayHint?: boolean;
+  /** Score: the day whose finished tasks are listed under the tick calendar. */
+  scoreDay?: string;
 }
 
 export const INITIAL_STATE: UiState = {
