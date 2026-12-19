@@ -35,8 +35,16 @@ pub(crate) fn tip_text(n: usize) -> String {
         2 => format!("due: 2026-{month:02}-{day:02} 14:30\nremind: [-1h]\n"),
         _ => format!("due: 2027-{month:02}-{day:02}\n"),
     };
-    let status = if n % 7 == 0 { "status: done\n" } else { "" };
-    let pinned = if n % 97 == 0 { "pinned: true\n" } else { "" };
+    let status = if n.is_multiple_of(7) {
+        "status: done\n"
+    } else {
+        ""
+    };
+    let pinned = if n.is_multiple_of(97) {
+        "pinned: true\n"
+    } else {
+        ""
+    };
     format!(
         "---\ntitle: Generated task number {n}\nkind: {kind}\npriority: {priority}\n{due}{status}{pinned}\
          tags: [lab, t{}]\nlocation: Room {}\nobsidian_id: {n}\n---\n\n\

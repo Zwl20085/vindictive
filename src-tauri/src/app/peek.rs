@@ -88,7 +88,7 @@ pub fn already_dropped(step: PeekStep, since_blur_drop: Option<Duration>) -> boo
 
 /// True when a loss of focus means the user left the lifted board.
 pub fn blur_ends_peek(since_lift: Option<Duration>) -> bool {
-    !since_lift.is_some_and(|d| d < LIFT_GRACE)
+    since_lift.is_none_or(|d| d >= LIFT_GRACE)
 }
 
 /// What a pending blur check does next.

@@ -16,7 +16,7 @@ use tauri::{AppHandle, Emitter, Manager, Runtime};
 use super::board::Board;
 use super::settings::Settings;
 use super::storage::Storage;
-use super::undo::{UndoKind, UndoStack};
+use super::undo::UndoStack;
 use crate::core::nextup::ranked;
 use crate::core::tip::Tip;
 use crate::sync::folder::FolderStore;
@@ -387,7 +387,7 @@ mod tests {
 
     #[test]
     fn board_state_says_whether_undo_has_something() {
-        use super::super::undo::{UndoAction, UndoEntry};
+        use super::super::undo::{UndoAction, UndoEntry, UndoKind};
         let data = tempfile::tempdir().unwrap();
         let state = AppState::load(Storage::new(data.path().to_path_buf()));
         let json = serde_json::to_value(state.snapshot()).unwrap();

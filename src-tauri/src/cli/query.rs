@@ -82,24 +82,21 @@ fn matches(tip: &Tip, args: &ListArgs, now: NaiveDateTime, cutoff: Option<NaiveD
         StatusFilter::Done => f.status == Status::Done,
         StatusFilter::All => true,
     };
-    let kind = args.kind.map_or(true, |k| f.kind == k);
-    let tag = args.tag.as_deref().map_or(true, |want| {
+    let kind = args.kind.is_none_or(|k| f.kind == k);
+    let tag = args.tag.as_deref().is_none_or(|want| {
         f.tags
             .iter()
             .any(|t| t.eq_ignore_ascii_case(want.trim_start_matches('#')))
     });
-    let stage = args.stage.map_or(true, |s| f.stage == s);
-    let due = cutoff.map_or(true, |c| tip.due_at.is_some_and(|d| d < c))
-        && args.due.map_or(true, |d| due_matches(tip, d, now));
+    let stage = args.stage.is_none_or(|s| f.stage == s);
+    let due = cutoff.is_none_or(|c| tip.due_at.is_some_and(|d| d < c))
+        && args.due.is_none_or(|d| due_matches(tip, d, now));
     status
         && kind
         && tag
         && stage
         && due
-        && args
-            .search
-            .as_deref()
-            .map_or(true, |s| contains_text(tip, s))
+        && args.search.as_deref().is_none_or(|s| contains_text(tip, s))
 }
 
 /// Case-insensitive `needle` in the title, body, tags or location.
