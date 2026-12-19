@@ -20,6 +20,8 @@ mod view;
 mod agent_tests;
 #[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod write_tests;
 
 use std::ffi::OsString;
 use std::io::{Read, Write};

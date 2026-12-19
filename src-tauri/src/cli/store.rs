@@ -169,11 +169,22 @@ pub fn find<'a>(loaded: &'a Loaded, query: &str) -> Result<&'a Tip, CliError> {
 
 /// Write `tip` back over the version it was read from (its stamp); a file
 /// changed since is a conflict. Returns the tip with its new stamp.
+/// The file keeps its own layout: only the keys that changed are rewritten
+/// (`Tip::render_over`); a new file gets the canonical one.
 pub fn save(store: &FolderStore, tip: Tip) -> Result<Tip, CliError> {
-    let text = tip
+    let canonical = tip
         .to_markdown()
         .map_err(|e| CliError::new("io", e.to_string()))?;
-    save_text(store, tip, &text)
+    let Some(base) = tip.sha.as_deref() else {
+        return save_text(store, tip, &canonical);
+    };
+    let (_, stamp) = store.rewrite(&tip.path, base, |previous| {
+        tip.render_over(previous).unwrap_or(canonical)
+    })?;
+    Ok(Tip {
+        sha: Some(stamp),
+        ..tip
+    })
 }
 
 /// Like `save`, with the file text given.

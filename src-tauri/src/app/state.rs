@@ -16,13 +16,14 @@ use tauri::{AppHandle, Emitter, Manager, Runtime};
 use super::board::Board;
 use super::settings::Settings;
 use super::storage::Storage;
-use super::undo::{self, UndoKind, UndoStack};
+use super::undo::{UndoKind, UndoStack};
 use crate::core::nextup::ranked;
 use crate::core::tip::Tip;
 use crate::sync::folder::FolderStore;
 use crate::sync::weather::Weather;
 
 mod scan;
+mod write;
 
 pub const EVENT_BOARD_UPDATED: &str = "board-updated";
 const IMAGE_CACHE_MAX: usize = 64;
@@ -283,108 +284,6 @@ impl AppState {
             self.emit(app);
         }
         result.map(|(_, new_ids)| new_ids)
-    }
-
-    /// Write a tip to its file and update the board with the new stamp.
-    pub async fn save_tip<R: Runtime>(
-        &self,
-        app: &AppHandle<R>,
-        tip: Tip,
-        message: &str,
-    ) -> Result<Tip, String> {
-        let text = tip.to_markdown().map_err(|e| e.to_string())?;
-        self.save_tip_text(app, tip, &text, message).await
-    }
-
-    /// Like `save_tip`, but writes `text` verbatim (used for the new-tip
-    /// template, whose comments the serialiser would drop). `message` is the
-    /// action for the log ("done", "edit"); it must not hold tip content.
-    pub async fn save_tip_text<R: Runtime>(
-        &self,
-        app: &AppHandle<R>,
-        tip: Tip,
-        text: &str,
-        message: &str,
-    ) -> Result<Tip, String> {
-        self.write_tip(app, tip, text, message, None).await
-    }
-
-    /// `save_tip` for a user's change: the file's previous text is recorded
-    /// so `undo` can put it back.
-    pub async fn save_tip_undoable<R: Runtime>(
-        &self,
-        app: &AppHandle<R>,
-        tip: Tip,
-        kind: UndoKind,
-        message: &str,
-    ) -> Result<Tip, String> {
-        let text = tip.to_markdown().map_err(|e| e.to_string())?;
-        self.write_tip(app, tip, &text, message, Some(kind)).await
-    }
-
-    /// `save_tip_text` for a user's change, recorded for `undo`.
-    pub async fn save_tip_text_undoable<R: Runtime>(
-        &self,
-        app: &AppHandle<R>,
-        tip: Tip,
-        text: &str,
-        kind: UndoKind,
-        message: &str,
-    ) -> Result<Tip, String> {
-        self.write_tip(app, tip, text, message, Some(kind)).await
-    }
-
-    async fn write_tip<R: Runtime>(
-        &self,
-        app: &AppHandle<R>,
-        tip: Tip,
-        text: &str,
-        message: &str,
-        undo_kind: Option<UndoKind>,
-    ) -> Result<Tip, String> {
-        let store = self.store()?;
-        if let Some(reason) = self.with(|i| i.broken.get(&tip.path).map(|b| b.reason.clone())) {
-            return Err(format!(
-                "{} has an error; fix it in the editor and save first ({reason})",
-                tip.path
-            ));
-        }
-        log::info!("vindictive: {message} {}", tip.id);
-        let written = {
-            let (text, target) = (text.to_string(), tip.clone());
-            tauri::async_runtime::spawn_blocking(move || {
-                match undo_kind {
-                    Some(kind) => undo::write_recorded(&store, &target, &text, kind),
-                    None => store
-                        .write_text(&target.path, &text, target.sha.as_deref())
-                        .map(|stamp| (stamp, None)),
-                }
-                .map_err(|e| e.to_string())
-            })
-            .await
-            .map_err(|e| format!("write failed: {e}"))?
-        };
-        match written {
-            Ok((stamp, entry)) => {
-                let saved = Tip {
-                    sha: Some(stamp),
-                    ..tip
-                };
-                if let Some(entry) = entry {
-                    self.with(|i| i.undo.push(entry));
-                }
-                let upserted = saved.clone();
-                self.update_board(move |board| board.upsert(upserted));
-                self.emit(app);
-                Ok(saved)
-            }
-            Err(e) => {
-                // Usually a conflict: the file changed on disk. Reload it so
-                // the board shows the current version, then report.
-                let _ = self.sync(app).await;
-                Err(e)
-            }
-        }
     }
 
     pub fn from_app<R: Runtime>(app: &AppHandle<R>) -> tauri::State<'_, AppState> {

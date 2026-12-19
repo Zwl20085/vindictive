@@ -133,11 +133,31 @@ pub fn write_recorded(
     text: &str,
     kind: UndoKind,
 ) -> Result<(String, Option<UndoEntry>), FolderError> {
+    write_tip_file(store, tip, text, false, Some(kind))
+}
+
+/// Write `tip` and return the new stamp, plus an undo entry of `kind` when
+/// asked for and the file existed before. With `over_file`, an existing
+/// file is rewritten from its current text keeping its layout
+/// (`Tip::render_over`), and `text` (the canonical text) is the fallback;
+/// otherwise `text` is written as it is. A new file is always `text`.
+pub fn write_tip_file(
+    store: &FolderStore,
+    tip: &Tip,
+    text: &str,
+    over_file: bool,
+    kind: Option<UndoKind>,
+) -> Result<(String, Option<UndoEntry>), FolderError> {
     let Some(base) = tip.sha.as_deref() else {
         return store.write_text(&tip.path, text, None).map(|s| (s, None));
     };
-    let (before, written) = store.replace_text(&tip.path, text, base)?;
-    let entry = UndoEntry {
+    let (before, written) = store.rewrite(&tip.path, base, |previous| match over_file {
+        true => tip
+            .render_over(previous)
+            .unwrap_or_else(|_| text.to_string()),
+        false => text.to_string(),
+    })?;
+    let entry = kind.map(|kind| UndoEntry {
         kind,
         action: UndoAction::Rewrite {
             path: tip.path.clone(),
@@ -145,8 +165,8 @@ pub fn write_recorded(
             base: base.to_string(),
             written: written.clone(),
         },
-    };
-    Ok((written, Some(entry)))
+    });
+    Ok((written, entry))
 }
 
 /// Said when the file changed after the step being undone.
@@ -231,6 +251,43 @@ mod tests {
             back.sha,
             loaded(&store, "gm.md").sha,
             "the board gets the new stamp"
+        );
+    }
+
+    /// The board's done (`mark_done` -> `save_tip_undoable` ->
+    /// `write_tip_file` over the file): only the moved keys change, and
+    /// undo gives the exact bytes back.
+    #[test]
+    fn done_over_a_hand_written_file_changes_only_its_dates_and_undo_restores_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = FolderStore::open(dir.path()).unwrap();
+        std::fs::write(dir.path().join("gm.md"), RECURRING).unwrap();
+        let tip = loaded(&store, "gm.md");
+        let done = tip.complete(dt("2026-10-05 11:00")).unwrap();
+        let canonical = done.to_markdown().unwrap();
+        let (_, entry) =
+            write_tip_file(&store, &done, &canonical, true, Some(UndoKind::Done)).unwrap();
+        let want = RECURRING
+            .replace("due: 2026-10-05 10:00", "due: 2026-10-12 10:00")
+            .replace("stage: doing\r\n", "done_at: 2026-10-05 11:00\r\n");
+        assert_eq!(
+            std::fs::read_to_string(dir.path().join("gm.md")).unwrap(),
+            want
+        );
+        undo_rewrite(&store, &entry.unwrap()).unwrap();
+        assert_eq!(
+            std::fs::read(dir.path().join("gm.md")).unwrap(),
+            RECURRING.as_bytes()
+        );
+        // A repeating task whose due cannot be read is refused before any write.
+        let bad = "---\ntitle: R\ndue: next friday\nrepeat: daily\n---\n";
+        std::fs::write(dir.path().join("bad.md"), bad).unwrap();
+        assert!(loaded(&store, "bad.md")
+            .complete(dt("2026-10-05 11:00"))
+            .is_err());
+        assert_eq!(
+            std::fs::read_to_string(dir.path().join("bad.md")).unwrap(),
+            bad
         );
     }
 

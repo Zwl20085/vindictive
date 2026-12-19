@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use chrono::NaiveDateTime;
 use serde::{Deserialize, Serialize};
 
-use super::frontmatter::{join, split, FrontmatterError};
+use super::frontmatter::{from_yaml, join, split, FrontmatterError};
 use super::timeparse::{format_dt, is_offset, parse_due, parse_remind};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Default)]
@@ -527,13 +527,13 @@ impl Tip {
     /// Parse a Markdown file with YAML frontmatter.
     pub fn parse(path: &str, sha: Option<String>, text: &str) -> Result<Tip, TipError> {
         let (yaml, body) = split(text)?;
-        let front: FrontMatter = serde_yaml::from_str(yaml)?;
+        let front: FrontMatter = from_yaml(yaml)?;
         if front.title.trim().is_empty() {
             return Err(TipError::MissingTitle);
         }
         // Only the source text shows whether `arxiv` was written unquoted.
         let arxiv_is_number = front.arxiv.is_some()
-            && serde_yaml::from_str::<serde_yaml::Value>(yaml)
+            && from_yaml::<serde_yaml::Value>(yaml)
                 .is_ok_and(|v| v.get("arxiv").is_some_and(serde_yaml::Value::is_number));
         let mut tip = Tip::from_parts(path, sha, front, body.to_string());
         if arxiv_is_number {

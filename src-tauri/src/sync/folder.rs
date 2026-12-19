@@ -185,11 +185,24 @@ impl FolderStore {
     /// file had just before (read under the same lock, after the stamp
     /// check): `(previous text, new stamp)`. Used to record an undo step.
     pub fn replace_text(&self, rel: &str, text: &str, expected: &str) -> Result<(String, String)> {
+        self.rewrite(rel, expected, |_| text.to_string())
+    }
+
+    /// Like `replace_text`, with the new text made by `render` from the
+    /// file's current text, read under the same lock after the stamp check
+    /// (a tip written over the file it came from, keeping its layout).
+    pub fn rewrite(
+        &self,
+        rel: &str,
+        expected: &str,
+        render: impl FnOnce(&str) -> String,
+    ) -> Result<(String, String)> {
         let path = self.resolve(rel)?;
         let _guard = WRITE_LOCK.lock().unwrap_or_else(|p| p.into_inner());
         self.check_unchanged(rel, &path, Some(expected))?;
         let previous = std::fs::read_to_string(&path).map_err(|e| io("cannot read", &path, e))?;
-        let stamp = self.write_checked(rel, &path, text)?;
+        let text = render(&previous);
+        let stamp = self.write_checked(rel, &path, &text)?;
         Ok((previous, stamp))
     }
 
