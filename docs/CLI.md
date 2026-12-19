@@ -19,7 +19,9 @@ and cmd reports its exit code as 0, so one exe could not serve both.
 The first of these that is set wins:
 
 1. `--dir PATH`
-2. the environment variable `VINDICTIVE_TIPS_DIR`
+2. the environment variable `VINDICTIVE_TIPS_DIR` (the board app itself
+   ignores it unless `VINDICTIVE_DATA_DIR` is set too; see
+   [DATA-LOCATIONS](DATA-LOCATIONS.md))
 3. the folder chosen in the app's Settings (`%APPDATA%\dev.zhangwentao.vindictive\settings.json`)
 4. the default the app picks on its first start (`Vindictive` in OneDrive, else in Documents)
 
