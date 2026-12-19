@@ -518,6 +518,9 @@ pub enum TipError {
     Yaml(#[from] serde_yaml::Error),
     #[error("tip has no title")]
     MissingTitle,
+    /// A repeating tip that cannot be moved to its next date.
+    #[error("{0}")]
+    CannotRoll(String),
 }
 
 impl Tip {
@@ -609,35 +612,6 @@ impl Tip {
             (Kind::Reading, Some(p)) if !p.title.is_empty() => &p.title,
             _ => &self.front.title,
         }
-    }
-
-    /// Mark done at `now`. Recurring tips roll forward instead of closing:
-    /// past the current due date, so finishing early still advances it.
-    pub fn complete(&self, now: NaiveDateTime) -> Tip {
-        let mut front = self.front.clone();
-        front.snoozed_until = None;
-        front.done_at = Some(format_dt(now));
-        let after = self.due_at.map_or(now, |due| due.max(now));
-        let rolled = front
-            .repeat
-            .as_deref()
-            .and_then(|rule| super::recur::next_occurrence(rule, after));
-        match rolled {
-            Some(next_due) => {
-                // The next occurrence starts over in the first column.
-                front.stage = Stage::Todo;
-                let shift = self.due_at.map(|d| next_due - d);
-                front.due = Some(format_dt(next_due));
-                front.remind = self
-                    .remind_at
-                    .iter()
-                    .filter_map(|r| r.checked_add_signed(shift?))
-                    .map(format_dt)
-                    .collect();
-            }
-            None => front.status = Status::Done,
-        }
-        self.with_front(front)
     }
 
     pub fn reopen(&self) -> Tip {
@@ -742,7 +716,7 @@ mod tests {
     #[test]
     fn complete_closes_plain_tip() {
         let tip = Tip::parse("x.md", None, SAMPLE).unwrap();
-        let done = tip.complete(dt("2026-10-01 10:00"));
+        let done = tip.complete(dt("2026-10-01 10:00")).unwrap();
         assert_eq!(done.front.status, Status::Done);
         assert_eq!(done.front.done_at.as_deref(), Some("2026-10-01 10:00"));
         assert_eq!(
@@ -797,12 +771,12 @@ body
     fn complete_rolls_recurring_tip_forward() {
         let text = "---\ntitle: Group meeting\nkind: event\ndue: 2026-10-05 10:00\nremind: [2026-10-05 09:30]\nrepeat: weekly on mon at 10:00\n---\n";
         let tip = Tip::parse("gm.md", None, text).unwrap();
-        let done = tip.complete(dt("2026-10-05 11:00"));
+        let done = tip.complete(dt("2026-10-05 11:00")).unwrap();
         assert_eq!(done.front.status, Status::Open);
         assert_eq!(done.due_at, Some(dt("2026-10-12 10:00")));
         assert_eq!(done.remind_at, vec![dt("2026-10-12 09:30")]);
         // Done before the meeting (Sunday evening) still moves to next week.
-        let early = tip.complete(dt("2026-10-04 20:00"));
+        let early = tip.complete(dt("2026-10-04 20:00")).unwrap();
         assert_eq!(early.due_at, Some(dt("2026-10-12 10:00")));
     }
 
@@ -812,7 +786,7 @@ body
         let s = tip.snooze_until(dt("2026-10-01 12:00"));
         assert!(s.is_snoozed(dt("2026-10-01 11:00")));
         assert!(!s.is_snoozed(dt("2026-10-01 12:00")));
-        let r = tip.complete(dt("2026-10-01 10:00")).reopen();
+        let r = tip.complete(dt("2026-10-01 10:00")).unwrap().reopen();
         assert_eq!(r.front.status, Status::Open);
         assert!(r.front.done_at.is_none());
     }
@@ -881,7 +855,7 @@ body
         )
         .unwrap();
         tip.remind_at.push(NaiveDateTime::MAX);
-        let done = tip.complete(dt("2026-10-05 11:00"));
+        let done = tip.complete(dt("2026-10-05 11:00")).unwrap();
         assert_eq!(done.due_at, Some(dt("2026-10-06 10:00")));
         assert_eq!(done.front.remind, vec!["2026-10-06 09:30"]);
     }
@@ -1092,7 +1066,7 @@ Prompt
         let agent_block = &LEGACY_AGENT
             [LEGACY_AGENT.find("agent:\n").unwrap()..LEGACY_AGENT.find("---\n\n").unwrap()];
         let now = dt("2026-11-09 08:00");
-        let done = tip.complete(now);
+        let done = tip.complete(now).unwrap();
         let done_md = done.to_markdown().unwrap();
         assert!(done_md.contains("status: done\n"), "{done_md}");
         assert!(done_md.contains(agent_block), "{done_md}");
@@ -1159,7 +1133,7 @@ Body **text**.
 ";
         let tip = Tip::parse("camera.md", Some("s".into()), text).unwrap();
         assert_eq!(tip.to_markdown().unwrap(), text);
-        let reopened = tip.complete(dt("2026-10-01 10:00")).reopen();
+        let reopened = tip.complete(dt("2026-10-01 10:00")).unwrap().reopen();
         assert_eq!(reopened.to_markdown().unwrap(), text);
         let edited = apply(&tip, unchanged_form(&tip)).unwrap();
         assert_eq!(edited.to_markdown().unwrap(), text);
@@ -1253,7 +1227,7 @@ Body **text**.
         let json = serde_json::to_string(&tip).unwrap();
         let back: Tip = serde_json::from_str(&json).unwrap();
         assert_eq!(back.to_markdown().unwrap(), text);
-        let reopened = tip.complete(dt("2026-10-01 10:00")).reopen();
+        let reopened = tip.complete(dt("2026-10-01 10:00")).unwrap().reopen();
         assert_eq!(reopened.to_markdown().unwrap(), text);
     }
 
@@ -1262,7 +1236,7 @@ Body **text**.
         let blocked =
             "---\ntitle: B\nkind: task\npriority: normal\nstatus: open\nstage: blocked\n---\n";
         let tip = Tip::parse("b.md", None, blocked).unwrap();
-        let done = tip.complete(dt("2026-10-01 10:00"));
+        let done = tip.complete(dt("2026-10-01 10:00")).unwrap();
         assert_eq!(done.front.status, Status::Done);
         assert_eq!(done.front.stage, Stage::Blocked, "kept for reopen");
         let reopened = done.reopen();
@@ -1271,7 +1245,8 @@ Body **text**.
         let recurring = "---\ntitle: R\ndue: 2026-10-05 10:00\nrepeat: weekly on mon at 10:00\nstage: doing\n---\n";
         let rolled = Tip::parse("r.md", None, recurring)
             .unwrap()
-            .complete(dt("2026-10-05 11:00"));
+            .complete(dt("2026-10-05 11:00"))
+            .unwrap();
         assert_eq!(rolled.front.status, Status::Open);
         assert_eq!(rolled.front.stage, Stage::Todo);
         assert!(!rolled.to_markdown().unwrap().contains("stage"));

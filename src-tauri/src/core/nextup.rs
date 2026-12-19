@@ -195,7 +195,9 @@ mod tests {
     #[test]
     fn done_and_snoozed_are_excluded() {
         let now = dt("2026-10-01 12:00");
-        let done = tip("done", Kind::Task, Priority::High, Some("2026-09-01")).complete(now);
+        let done = tip("done", Kind::Task, Priority::High, Some("2026-09-01"))
+            .complete(now)
+            .unwrap();
         let snoozed = tip("snoozed", Kind::Task, Priority::High, Some("2026-09-01"))
             .snooze_until(dt("2026-10-01 13:00"));
         let plain = tip("plain", Kind::Note, Priority::Low, None);

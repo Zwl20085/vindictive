@@ -46,7 +46,7 @@ pub async fn mark_done(
     id: String,
 ) -> Result<BoardState, String> {
     let tip = find(&state, &id)?;
-    let done = tip.complete(now());
+    let done = tip.complete(now()).map_err(|e| e.to_string())?;
     state
         .save_tip_undoable(&app, done, UndoKind::Done, "done")
         .await?;

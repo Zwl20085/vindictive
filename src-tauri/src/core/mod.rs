@@ -3,6 +3,7 @@
 
 pub mod capture;
 pub mod checklist;
+mod complete;
 pub mod deadline;
 pub mod edit;
 pub mod frontmatter;

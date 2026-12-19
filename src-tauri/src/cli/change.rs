@@ -175,7 +175,8 @@ pub fn done(ctx: &Ctx, id: &str) -> Result<(Outcome, Effect), CliError> {
     if tip.front.status == Status::Done {
         return Ok((written("already done", tip), Effect::Unchanged));
     }
-    let tip = save(ctx.store, tip.complete(ctx.now))?;
+    let done = tip.complete(ctx.now).map_err(|e| invalid(e.to_string()))?;
+    let tip = save(ctx.store, done)?;
     let verb = if tip.is_open() {
         "done, moved to its next date"
     } else {

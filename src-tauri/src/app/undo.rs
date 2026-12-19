@@ -209,7 +209,7 @@ mod tests {
         let store = FolderStore::open(dir.path()).unwrap();
         std::fs::write(dir.path().join("gm.md"), RECURRING).unwrap();
         let tip = loaded(&store, "gm.md");
-        let done = tip.complete(dt("2026-10-05 11:00"));
+        let done = tip.complete(dt("2026-10-05 11:00")).unwrap();
         assert_eq!(done.front.due.as_deref(), Some("2026-10-12 10:00"));
         let text = done.to_markdown().unwrap();
         let (stamp, entry) = write_recorded(&store, &done, &text, UndoKind::Done).unwrap();

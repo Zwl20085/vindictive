@@ -53,6 +53,14 @@ pub fn parse_datetime(s: &str, default_time: (u32, u32)) -> Option<NaiveDateTime
     None
 }
 
+/// True if `s` is a bare date (`2026-10-15`), with no time of day.
+pub fn is_date_only(s: &str) -> bool {
+    let s = s.trim().trim_matches('"').trim_matches('\'');
+    DATE_FORMATS
+        .iter()
+        .any(|f| NaiveDate::parse_from_str(s, f).is_ok())
+}
+
 /// True if `s` is shaped like a relative offset (`-1d`, `+2h`), valid or not.
 /// Such a value is never an absolute date, even when it is out of range.
 pub fn is_offset(s: &str) -> bool {

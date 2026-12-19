@@ -90,7 +90,7 @@ fn state_in(folder: &Path, data: &Path) -> AppState {
 fn mark_done(state: &AppState, id: &str) {
     let store = state.store().unwrap();
     let tip = state.tip(id).unwrap();
-    let done = tip.complete(now());
+    let done = tip.complete(now()).unwrap();
     let text = done.to_markdown().unwrap();
     let (stamp, entry) = undo::write_recorded(&store, &done, &text, UndoKind::Done).unwrap();
     if let Some(entry) = entry {
