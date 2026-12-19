@@ -58,6 +58,7 @@ fn done_tip() -> Tip {
     Tip::parse("book-the-room.md", Some("stamp-2".into()), text)
         .unwrap()
         .complete(at("2026-12-17 09:30"))
+        .unwrap()
 }
 
 fn board() -> BoardState {

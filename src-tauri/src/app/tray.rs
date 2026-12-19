@@ -24,7 +24,7 @@ static LAST_CLICK: Mutex<Option<Instant>> = Mutex::new(None);
 
 /// True when a left click this long after the previous one should peek.
 pub fn click_counts(since_last: Option<Duration>) -> bool {
-    !since_last.is_some_and(|d| d < CLICK_DEBOUNCE)
+    since_last.is_none_or(|d| d >= CLICK_DEBOUNCE)
 }
 
 /// Debounce one left click: true if it counts (and is then remembered).
@@ -113,6 +113,7 @@ fn on_menu(app: &AppHandle, id: &str) {
             Ok(())
         }
         ID_QUIT => {
+            AppState::from_app(app).flush_cache();
             app.exit(0);
             Ok(())
         }

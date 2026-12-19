@@ -31,20 +31,23 @@ pub enum Command {
     List(ListArgs),
     /// Show the tip the board marks as next.
     Next,
+    /// Counts for the day (overdue, due today, next 7 days, inbox, pinned,
+    /// done today) and the next tip.
+    Summary,
     /// Show one tip with its body.
     Show { id: String },
     /// Create a tip from a quick-capture line (#tag !high @tomorrow ^place >kind).
     Add(AddArgs),
     /// Change the named fields of a tip; everything else stays as it is.
     Edit(EditArgs),
-    /// Complete a tip (a recurring tip moves to its next date).
-    Done { id: String },
-    /// Open a completed tip again.
-    Reopen { id: String },
+    /// Complete tips (a recurring tip moves to its next date).
+    Done(Ids),
+    /// Open completed tips again.
+    Reopen(Ids),
     /// Hide a tip until a time: 30m, 2h, 1d, 1w, or "2026-10-15 09:00".
     Snooze { id: String, when: String },
-    /// Move a tip's file to the trash (.trash/ in the tips folder).
-    Delete { id: String },
+    /// Move tips' files to the trash (.trash/ in the tips folder).
+    Delete(Ids),
     /// List deleted tips, newest first; --empty deletes them for good.
     Trash {
         #[arg(long)]
@@ -81,6 +84,41 @@ pub enum StatusFilter {
     All,
 }
 
+/// One or more tip ids. With several, each is done in turn and the result
+/// lists every id's outcome.
+#[derive(Debug, Args)]
+pub struct Ids {
+    #[arg(value_name = "ID", required = true, num_args = 1..)]
+    pub ids: Vec<String>,
+}
+
+/// `--due`: by the local day of the due date, as the board's views count.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum)]
+pub enum DueFilter {
+    /// Due on an earlier day.
+    Overdue,
+    /// Due today (also earlier today).
+    Today,
+    /// Due today or in the next 7 days.
+    Week,
+    /// No due date.
+    None,
+}
+
+/// `--sort`: the order of `list`. Ties keep board order.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, ValueEnum, Default)]
+pub enum SortKey {
+    /// As the board shows them.
+    #[default]
+    Board,
+    /// Earliest due first; tips without a due date last.
+    Due,
+    /// High priority first.
+    Priority,
+    /// By title, ignoring case.
+    Title,
+}
+
 #[derive(Debug, Args)]
 pub struct ListArgs {
     /// open: what the board shows (not snoozed); done; all.
@@ -99,6 +137,15 @@ pub struct ListArgs {
     /// Case-insensitive text in the title, body, tags or location.
     #[arg(long)]
     pub search: Option<String>,
+    /// Only tips due overdue (earlier days), today, week (today and the
+    /// next 7 days) or none (no due date).
+    #[arg(long, value_enum)]
+    pub due: Option<DueFilter>,
+    #[arg(long, value_enum, default_value_t = SortKey::Board)]
+    pub sort: SortKey,
+    /// Show at most N tips (after sorting); `total` still counts all matches.
+    #[arg(long, value_name = "N", value_parser = parse_limit)]
+    pub limit: Option<usize>,
 }
 
 /// Fields `add` and `edit` share. Lists are comma separated; an empty value
@@ -128,6 +175,9 @@ pub struct AddArgs {
     /// The quick-capture line, as in the capture window.
     #[arg(required = true, num_args = 1..)]
     pub line: Vec<String>,
+    /// Read the body (notes) from stdin; same as --body -.
+    #[arg(long, conflicts_with = "body")]
+    pub stdin: bool,
     #[command(flatten)]
     pub fields: FieldArgs,
 }
@@ -158,6 +208,13 @@ fn parse_stage(s: &str) -> Result<Stage, String> {
         "doing" => Ok(Stage::Doing),
         "blocked" => Ok(Stage::Blocked),
         _ => Err("one of todo, doing, blocked".into()),
+    }
+}
+
+fn parse_limit(s: &str) -> Result<usize, String> {
+    match s.trim().parse::<usize>() {
+        Ok(n) if n > 0 => Ok(n),
+        _ => Err("a whole number from 1".into()),
     }
 }
 

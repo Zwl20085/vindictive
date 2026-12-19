@@ -8,14 +8,20 @@
 //! shells do not reliably wait for or capture.
 
 pub mod args;
+mod batch;
 mod change;
 pub mod dir;
 mod query;
 mod store;
+mod summary;
 mod view;
 
 #[cfg(test)]
+mod agent_tests;
+#[cfg(test)]
 mod tests;
+#[cfg(test)]
+mod write_tests;
 
 use std::ffi::OsString;
 use std::io::{Read, Write};
@@ -128,36 +134,7 @@ fn report(
     out: &mut dyn Write,
     err: &mut dyn Write,
 ) -> i32 {
-    let (envelope, code) = match &result {
-        Ok(o) => (
-            Envelope {
-                ok: true,
-                data: Some(&o.data),
-                error: None,
-            },
-            EXIT_OK,
-        ),
-        Err(e) => {
-            let error = ErrorBody {
-                code: e.code,
-                message: &e.message,
-                candidates: &e.candidates,
-            };
-            let code = if e.is_usage() {
-                EXIT_USAGE
-            } else {
-                EXIT_FAILURE
-            };
-            (
-                Envelope {
-                    ok: false,
-                    data: None,
-                    error: Some(error),
-                },
-                code,
-            )
-        }
-    };
+    let (envelope, code) = envelope(&result);
     let _ = match (&result, json) {
         (_, true) => writeln!(
             out,
@@ -165,9 +142,47 @@ fn report(
             serde_json::to_string(&envelope).unwrap_or_else(|_| r#"{"ok":false}"#.into())
         ),
         (Ok(o), false) => writeln!(out, "{}", o.text),
-        (Err(e), false) => writeln!(err, "error: {}", e.message),
+        (Err(e), false) => {
+            if let Some(lines) = e.partial.as_ref().map(|p| &p.1).filter(|t| !t.is_empty()) {
+                let _ = writeln!(out, "{lines}");
+            }
+            writeln!(err, "error: {}", e.message)
+        }
     };
     code
+}
+
+/// The JSON envelope for `result` and the exit code. A failure that still
+/// has results (several ids, some failed) carries them as `data`.
+fn envelope(result: &Result<Outcome, CliError>) -> (Envelope<'_>, i32) {
+    match result {
+        Ok(o) => {
+            let envelope = Envelope {
+                ok: true,
+                data: Some(&o.data),
+                error: None,
+            };
+            (envelope, EXIT_OK)
+        }
+        Err(e) => {
+            let error = ErrorBody {
+                code: e.code,
+                message: &e.message,
+                candidates: &e.candidates,
+            };
+            let envelope = Envelope {
+                ok: false,
+                data: e.partial.as_ref().map(|p| &p.0),
+                error: Some(error),
+            };
+            let code = if e.is_usage() {
+                EXIT_USAGE
+            } else {
+                EXIT_FAILURE
+            };
+            (envelope, code)
+        }
+    }
 }
 
 fn now() -> NaiveDateTime {
@@ -194,38 +209,51 @@ fn execute(
     }
     let store = FolderStore::open(&folder)?;
     let loaded = store::load(&store)?;
-    let now = now();
-    let zh = dir::app_settings().language == Language::Zh;
     let ctx = Ctx {
         store: &store,
         loaded: &loaded,
-        now,
-        zh,
+        now: now(),
+        zh: dir::app_settings().language == Language::Zh,
     };
+    dispatch(command, &ctx, stdin)
+}
+
+/// Run a command that works on the loaded tips.
+fn dispatch(
+    command: Command,
+    ctx: &Ctx,
+    stdin: &mut dyn FnMut() -> std::io::Result<String>,
+) -> Result<Outcome, CliError> {
+    let (loaded, now) = (ctx.loaded, ctx.now);
     match command {
-        Command::List(a) => query::list(&loaded, &a, now),
-        Command::Next => Ok(query::next(&loaded, now)),
-        Command::Show { id } => query::show(&loaded, &id, now),
+        Command::List(a) => query::list(loaded, &a, now),
+        Command::Next => Ok(query::next(loaded, now)),
+        Command::Summary => Ok(summary::summary(loaded, now)),
+        Command::Show { id } => query::show(loaded, &id, now),
         Command::Add(mut a) => {
+            if a.stdin {
+                a.fields.body = Some("-".into());
+            }
             a.fields = read_body(a.fields, stdin)?;
-            change::add(&ctx, &a)
+            change::add(ctx, &a)
         }
         Command::Edit(mut a) => {
             a.fields = read_body(a.fields, stdin)?;
-            change::edit(&ctx, &a)
+            change::edit(ctx, &a)
         }
-        Command::Done { id } => change::done(&ctx, &id),
-        Command::Reopen { id } => change::reopen(&ctx, &id),
-        Command::Snooze { id, when } => change::snooze(&ctx, &id, &when),
-        Command::Delete { id } => change::delete(&ctx, &id),
-        Command::Trash { empty: false } => change::trash_list(&ctx),
-        Command::Trash { empty: true } => change::trash_empty(&ctx),
-        Command::Restore { name } => change::restore(&ctx, &name),
-        Command::Check { id, n, off } => change::check(&ctx, &id, n, !off),
-        Command::Pin { id } => change::pin(&ctx, &id, true),
-        Command::Unpin { id } => change::pin(&ctx, &id, false),
-        Command::Stage { id, stage } => change::stage(&ctx, &id, stage),
-        Command::Path => Ok(path_outcome(&folder, source)),
+        Command::Done(a) => batch::run(ctx, &a.ids, change::done),
+        Command::Reopen(a) => batch::run(ctx, &a.ids, change::reopen),
+        Command::Snooze { id, when } => change::snooze(ctx, &id, &when),
+        Command::Delete(a) => batch::run(ctx, &a.ids, change::delete),
+        Command::Trash { empty: false } => change::trash_list(ctx),
+        Command::Trash { empty: true } => change::trash_empty(ctx),
+        Command::Restore { name } => change::restore(ctx, &name),
+        Command::Check { id, n, off } => change::check(ctx, &id, n, !off),
+        Command::Pin { id } => change::pin(ctx, &id, true),
+        Command::Unpin { id } => change::pin(ctx, &id, false),
+        Command::Stage { id, stage } => change::stage(ctx, &id, stage),
+        // Answered before the folder is opened, in `execute`.
+        Command::Path => Err(CliError::new("usage", "path needs no tips folder")),
     }
 }
 

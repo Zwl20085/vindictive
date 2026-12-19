@@ -1,11 +1,15 @@
 {
   "$schema": "../gen/schemas/desktop-schema.json",
   "identifier": "default",
-  "description": "Board and capture windows: IPC, events, dragging by the drag regions, opening links. Window showing/hiding and toasts run from Rust and need no grant.",
+  "description": "Board and capture windows: exactly what the frontend calls. Events: listen/unlisten (src/api.ts). Dragging by the drag regions, and the double-click on them that Tauri's drag script turns into maximize. Opening http(s) links in the browser (opener openUrl with its default URL scope). The devtools toggle of debug builds. The app's own commands need no grant; window showing/hiding, tray, menus and toasts run from Rust and need none either.",
   "windows": ["main", "capture"],
   "permissions": [
-    "core:default",
+    "core:event:allow-listen",
+    "core:event:allow-unlisten",
     "core:window:allow-start-dragging",
-    "opener:default"
+    "core:window:allow-internal-toggle-maximize",
+    "core:webview:allow-internal-toggle-devtools",
+    "opener:allow-open-url",
+    "opener:allow-default-urls"
   ]
 }

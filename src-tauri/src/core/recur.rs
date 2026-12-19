@@ -89,6 +89,12 @@ fn parse_day(d: &str) -> Option<Weekday> {
     }
 }
 
+/// True if `rule` names its time (`daily at 10:00`) instead of taking the
+/// default.
+pub fn has_time(rule: &str) -> bool {
+    rule.trim().to_ascii_lowercase().contains(" at ")
+}
+
 /// The first occurrence strictly after `after`.
 pub fn next_occurrence(rule: &str, after: NaiveDateTime) -> Option<NaiveDateTime> {
     let rule = parse(rule)?;

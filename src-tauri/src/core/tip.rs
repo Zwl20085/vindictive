@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 use chrono::NaiveDateTime;
 use serde::{Deserialize, Serialize};
 
-use super::frontmatter::{join, split, FrontmatterError};
+use super::frontmatter::{from_yaml, join, split, FrontmatterError};
 use super::timeparse::{format_dt, is_offset, parse_due, parse_remind};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Default)]
@@ -346,8 +346,8 @@ pub struct FrontMatter {
 
 /// A tip as the UI sees it: frontmatter plus resolved timestamps plus where it
 /// lives in the tips folder.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(into = "TipJson", from = "TipJson")]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
+#[serde(from = "TipJson")]
 pub struct Tip {
     /// Stable identifier: the file name without `.md`.
     pub id: String,
@@ -416,6 +416,57 @@ struct TipJson {
     warnings: Vec<String>,
 }
 
+/// `TipJson` by reference, for the common tip whose stage is `todo` and
+/// whose unknown keys are not named like a tip field: the frontmatter can
+/// then be flattened as it is, so serialising (the board state sent to the
+/// window on every change, the offline cache) copies nothing. Field order
+/// and skips match `TipJson`, so the JSON is the same byte for byte.
+#[derive(Serialize)]
+struct TipJsonRef<'a> {
+    id: &'a str,
+    path: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    sha: Option<&'a str>,
+    stage: Stage,
+    #[serde(flatten)]
+    front: &'a FrontMatter,
+    body: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    due_at: Option<&'a NaiveDateTime>,
+    remind_at: &'a [NaiveDateTime],
+    #[serde(skip_serializing_if = "Option::is_none")]
+    snoozed_until_at: Option<&'a NaiveDateTime>,
+    #[serde(skip_serializing_if = "<[String]>::is_empty")]
+    warnings: &'a [String],
+}
+
+impl Serialize for Tip {
+    fn serialize<S: serde::Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        let plain = self.front.stage.is_todo()
+            && !self
+                .front
+                .extra
+                .keys()
+                .any(|k| TIP_KEYS.contains(&k.as_str()));
+        if !plain {
+            return TipJson::from(self.clone()).serialize(serializer);
+        }
+        TipJsonRef {
+            id: &self.id,
+            path: &self.path,
+            sha: self.sha.as_deref(),
+            stage: Stage::Todo,
+            front: &self.front,
+            body: &self.body,
+            due_at: self.due_at.as_ref(),
+            remind_at: &self.remind_at,
+            snoozed_until_at: self.snoozed_until_at.as_ref(),
+            warnings: &self.warnings,
+        }
+        .serialize(serializer)
+    }
+}
+
 impl From<Tip> for TipJson {
     fn from(tip: Tip) -> Self {
         let mut front = tip.front;
@@ -467,19 +518,22 @@ pub enum TipError {
     Yaml(#[from] serde_yaml::Error),
     #[error("tip has no title")]
     MissingTitle,
+    /// A repeating tip that cannot be moved to its next date.
+    #[error("{0}")]
+    CannotRoll(String),
 }
 
 impl Tip {
     /// Parse a Markdown file with YAML frontmatter.
     pub fn parse(path: &str, sha: Option<String>, text: &str) -> Result<Tip, TipError> {
         let (yaml, body) = split(text)?;
-        let front: FrontMatter = serde_yaml::from_str(yaml)?;
+        let front: FrontMatter = from_yaml(yaml)?;
         if front.title.trim().is_empty() {
             return Err(TipError::MissingTitle);
         }
         // Only the source text shows whether `arxiv` was written unquoted.
         let arxiv_is_number = front.arxiv.is_some()
-            && serde_yaml::from_str::<serde_yaml::Value>(yaml)
+            && from_yaml::<serde_yaml::Value>(yaml)
                 .is_ok_and(|v| v.get("arxiv").is_some_and(serde_yaml::Value::is_number));
         let mut tip = Tip::from_parts(path, sha, front, body.to_string());
         if arxiv_is_number {
@@ -560,35 +614,6 @@ impl Tip {
         }
     }
 
-    /// Mark done at `now`. Recurring tips roll forward instead of closing:
-    /// past the current due date, so finishing early still advances it.
-    pub fn complete(&self, now: NaiveDateTime) -> Tip {
-        let mut front = self.front.clone();
-        front.snoozed_until = None;
-        front.done_at = Some(format_dt(now));
-        let after = self.due_at.map_or(now, |due| due.max(now));
-        let rolled = front
-            .repeat
-            .as_deref()
-            .and_then(|rule| super::recur::next_occurrence(rule, after));
-        match rolled {
-            Some(next_due) => {
-                // The next occurrence starts over in the first column.
-                front.stage = Stage::Todo;
-                let shift = self.due_at.map(|d| next_due - d);
-                front.due = Some(format_dt(next_due));
-                front.remind = self
-                    .remind_at
-                    .iter()
-                    .filter_map(|r| r.checked_add_signed(shift?))
-                    .map(format_dt)
-                    .collect();
-            }
-            None => front.status = Status::Done,
-        }
-        self.with_front(front)
-    }
-
     pub fn reopen(&self) -> Tip {
         let mut front = self.front.clone();
         front.status = Status::Open;
@@ -602,6 +627,7 @@ impl Tip {
         self.with_front(front)
     }
 
+    #[cfg(test)]
     pub fn with_paper(&self, paper: Paper) -> Tip {
         let mut front = self.front.clone();
         front.paper = Some(paper);
@@ -690,7 +716,7 @@ mod tests {
     #[test]
     fn complete_closes_plain_tip() {
         let tip = Tip::parse("x.md", None, SAMPLE).unwrap();
-        let done = tip.complete(dt("2026-10-01 10:00"));
+        let done = tip.complete(dt("2026-10-01 10:00")).unwrap();
         assert_eq!(done.front.status, Status::Done);
         assert_eq!(done.front.done_at.as_deref(), Some("2026-10-01 10:00"));
         assert_eq!(
@@ -698,6 +724,26 @@ mod tests {
             Status::Open,
             "original must not be mutated"
         );
+    }
+
+    #[test]
+    fn borrowed_json_is_byte_identical_to_the_owned_shape() {
+        let texts = [
+            "---\ntitle: Plain\n---\nbody\n",
+            "---\ntitle: Full\nkind: deadline\npriority: high\ndue: 2026-10-02 16:00\nremind: [-1h, nonsense]\ntags: [a, b]\nobsidian: {x: 1}\npinned: true\norder: 2.5\n---\n",
+            "---\ntitle: Doing\nstage: doing\n---\n",
+            "---\ntitle: Shadow\nid: 20240101\nbody: from yaml\n---\ntext\n",
+            "---\ntitle: Snoozed\nsnoozed_until: 2026-10-05 09:00\ndue: someday\n---\n",
+        ];
+        for (n, text) in texts.iter().enumerate() {
+            for sha in [None, Some("1-2".to_string())] {
+                let tip = Tip::parse(&format!("t{n}.md"), sha, text).unwrap();
+                let owned = serde_json::to_string(&TipJson::from(tip.clone())).unwrap();
+                assert_eq!(serde_json::to_string(&tip).unwrap(), owned, "{text}");
+                let back: Tip = serde_json::from_str(&owned).unwrap();
+                assert_eq!(back, tip);
+            }
+        }
     }
 
     #[test]
@@ -725,12 +771,12 @@ body
     fn complete_rolls_recurring_tip_forward() {
         let text = "---\ntitle: Group meeting\nkind: event\ndue: 2026-10-05 10:00\nremind: [2026-10-05 09:30]\nrepeat: weekly on mon at 10:00\n---\n";
         let tip = Tip::parse("gm.md", None, text).unwrap();
-        let done = tip.complete(dt("2026-10-05 11:00"));
+        let done = tip.complete(dt("2026-10-05 11:00")).unwrap();
         assert_eq!(done.front.status, Status::Open);
         assert_eq!(done.due_at, Some(dt("2026-10-12 10:00")));
         assert_eq!(done.remind_at, vec![dt("2026-10-12 09:30")]);
         // Done before the meeting (Sunday evening) still moves to next week.
-        let early = tip.complete(dt("2026-10-04 20:00"));
+        let early = tip.complete(dt("2026-10-04 20:00")).unwrap();
         assert_eq!(early.due_at, Some(dt("2026-10-12 10:00")));
     }
 
@@ -740,7 +786,7 @@ body
         let s = tip.snooze_until(dt("2026-10-01 12:00"));
         assert!(s.is_snoozed(dt("2026-10-01 11:00")));
         assert!(!s.is_snoozed(dt("2026-10-01 12:00")));
-        let r = tip.complete(dt("2026-10-01 10:00")).reopen();
+        let r = tip.complete(dt("2026-10-01 10:00")).unwrap().reopen();
         assert_eq!(r.front.status, Status::Open);
         assert!(r.front.done_at.is_none());
     }
@@ -809,7 +855,7 @@ body
         )
         .unwrap();
         tip.remind_at.push(NaiveDateTime::MAX);
-        let done = tip.complete(dt("2026-10-05 11:00"));
+        let done = tip.complete(dt("2026-10-05 11:00")).unwrap();
         assert_eq!(done.due_at, Some(dt("2026-10-06 10:00")));
         assert_eq!(done.front.remind, vec!["2026-10-06 09:30"]);
     }
@@ -1020,7 +1066,7 @@ Prompt
         let agent_block = &LEGACY_AGENT
             [LEGACY_AGENT.find("agent:\n").unwrap()..LEGACY_AGENT.find("---\n\n").unwrap()];
         let now = dt("2026-11-09 08:00");
-        let done = tip.complete(now);
+        let done = tip.complete(now).unwrap();
         let done_md = done.to_markdown().unwrap();
         assert!(done_md.contains("status: done\n"), "{done_md}");
         assert!(done_md.contains(agent_block), "{done_md}");
@@ -1087,7 +1133,7 @@ Body **text**.
 ";
         let tip = Tip::parse("camera.md", Some("s".into()), text).unwrap();
         assert_eq!(tip.to_markdown().unwrap(), text);
-        let reopened = tip.complete(dt("2026-10-01 10:00")).reopen();
+        let reopened = tip.complete(dt("2026-10-01 10:00")).unwrap().reopen();
         assert_eq!(reopened.to_markdown().unwrap(), text);
         let edited = apply(&tip, unchanged_form(&tip)).unwrap();
         assert_eq!(edited.to_markdown().unwrap(), text);
@@ -1181,7 +1227,7 @@ Body **text**.
         let json = serde_json::to_string(&tip).unwrap();
         let back: Tip = serde_json::from_str(&json).unwrap();
         assert_eq!(back.to_markdown().unwrap(), text);
-        let reopened = tip.complete(dt("2026-10-01 10:00")).reopen();
+        let reopened = tip.complete(dt("2026-10-01 10:00")).unwrap().reopen();
         assert_eq!(reopened.to_markdown().unwrap(), text);
     }
 
@@ -1190,7 +1236,7 @@ Body **text**.
         let blocked =
             "---\ntitle: B\nkind: task\npriority: normal\nstatus: open\nstage: blocked\n---\n";
         let tip = Tip::parse("b.md", None, blocked).unwrap();
-        let done = tip.complete(dt("2026-10-01 10:00"));
+        let done = tip.complete(dt("2026-10-01 10:00")).unwrap();
         assert_eq!(done.front.status, Status::Done);
         assert_eq!(done.front.stage, Stage::Blocked, "kept for reopen");
         let reopened = done.reopen();
@@ -1199,7 +1245,8 @@ Body **text**.
         let recurring = "---\ntitle: R\ndue: 2026-10-05 10:00\nrepeat: weekly on mon at 10:00\nstage: doing\n---\n";
         let rolled = Tip::parse("r.md", None, recurring)
             .unwrap()
-            .complete(dt("2026-10-05 11:00"));
+            .complete(dt("2026-10-05 11:00"))
+            .unwrap();
         assert_eq!(rolled.front.status, Status::Open);
         assert_eq!(rolled.front.stage, Stage::Todo);
         assert!(!rolled.to_markdown().unwrap().contains("stage"));

@@ -9,20 +9,20 @@ use serde_json::Value;
 use super::dir::Inputs;
 use super::*;
 
-struct Run {
-    code: i32,
-    out: String,
-    err: String,
+pub(super) struct Run {
+    pub(super) code: i32,
+    pub(super) out: String,
+    pub(super) err: String,
 }
 
 impl Run {
-    fn json(&self) -> Value {
+    pub(super) fn json(&self) -> Value {
         assert_eq!(self.out.lines().count(), 1, "one JSON line: {}", self.out);
         serde_json::from_str(&self.out).unwrap()
     }
 }
 
-fn run_with(dir: &Path, args: &[&str], stdin: &str) -> Run {
+pub(super) fn run_with(dir: &Path, args: &[&str], stdin: &str) -> Run {
     let argv: Vec<OsString> = std::iter::once("vindictive-cli")
         .chain(args.iter().copied())
         .map(OsString::from)
@@ -44,7 +44,7 @@ fn run_with(dir: &Path, args: &[&str], stdin: &str) -> Run {
     }
 }
 
-fn cli(dir: &Path, args: &[&str]) -> Run {
+pub(super) fn cli(dir: &Path, args: &[&str]) -> Run {
     run_with(dir, args, "")
 }
 
@@ -74,7 +74,7 @@ fn folder() -> tempfile::TempDir {
     dir
 }
 
-fn read(dir: &Path, name: &str) -> String {
+pub(super) fn read(dir: &Path, name: &str) -> String {
     std::fs::read_to_string(dir.join(name)).unwrap()
 }
 

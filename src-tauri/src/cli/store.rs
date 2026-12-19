@@ -4,6 +4,7 @@
 
 use crate::core::tip::Tip;
 use crate::sync::folder::{FolderError, FolderStore};
+use crate::sync::par;
 
 /// A failure, with the stable `code` the JSON envelope carries.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -12,6 +13,9 @@ pub struct CliError {
     pub message: String,
     /// Ids the user may have meant (unknown or ambiguous id).
     pub candidates: Vec<String>,
+    /// Partial results that still go out with the error (a command on
+    /// several ids where some failed): JSON `data`, and lines for stdout.
+    pub partial: Option<Box<(serde_json::Value, String)>>,
 }
 
 impl CliError {
@@ -20,6 +24,7 @@ impl CliError {
             code,
             message: message.into(),
             candidates: Vec::new(),
+            partial: None,
         }
     }
 
@@ -40,6 +45,7 @@ impl From<FolderError> for CliError {
             FolderError::Changing(_) | FolderError::InUse(_) => "busy",
             FolderError::BadPath(_) => "bad_path",
             FolderError::NotInTrash(_) => "not_found",
+            FolderError::TooLarge(_) => "broken",
             FolderError::Io { .. } => "io",
         };
         CliError::new(code, e.to_string())
@@ -60,16 +66,19 @@ pub struct Loaded {
     pub broken: Vec<Broken>,
 }
 
-/// Read every tip file of the folder.
+/// Read every tip file of the folder, several files at a time.
 pub fn load(store: &FolderStore) -> Result<Loaded, CliError> {
-    let mut loaded = Loaded::default();
-    for entry in store.list()? {
-        let read = store
-            .read_text(&entry.path)
+    let listing = store.list()?;
+    let read = par::map(&listing, |entry| {
+        store
+            .read_listed(entry)
             .map_err(|e| e.to_string())
             .and_then(|(text, stamp)| {
                 Tip::parse(&entry.path, Some(stamp), &text).map_err(|e| e.to_string())
-            });
+            })
+    });
+    let mut loaded = Loaded::default();
+    for (entry, read) in listing.into_iter().zip(read) {
         match read {
             Ok(tip) => loaded.tips.push(tip),
             Err(error) => loaded.broken.push(Broken {
@@ -79,6 +88,24 @@ pub fn load(store: &FolderStore) -> Result<Loaded, CliError> {
         }
     }
     Ok(loaded)
+}
+
+impl Loaded {
+    /// This set with `tip` in place of the tip at its path (or added).
+    /// Used by commands that change several tips in one run.
+    pub fn with_tip(mut self, tip: Tip) -> Loaded {
+        match self.tips.iter().position(|t| t.path == tip.path) {
+            Some(i) => self.tips[i] = tip,
+            None => self.tips.push(tip),
+        }
+        self
+    }
+
+    /// This set without the tip at `path`.
+    pub fn without(mut self, path: &str) -> Loaded {
+        self.tips.retain(|t| t.path != path);
+        self
+    }
 }
 
 /// The tip with id `query` (a trailing `.md` is allowed). Ids match exactly,
@@ -143,11 +170,22 @@ pub fn find<'a>(loaded: &'a Loaded, query: &str) -> Result<&'a Tip, CliError> {
 
 /// Write `tip` back over the version it was read from (its stamp); a file
 /// changed since is a conflict. Returns the tip with its new stamp.
+/// The file keeps its own layout: only the keys that changed are rewritten
+/// (`Tip::render_over`); a new file gets the canonical one.
 pub fn save(store: &FolderStore, tip: Tip) -> Result<Tip, CliError> {
-    let text = tip
+    let canonical = tip
         .to_markdown()
         .map_err(|e| CliError::new("io", e.to_string()))?;
-    save_text(store, tip, &text)
+    let Some(base) = tip.sha.as_deref() else {
+        return save_text(store, tip, &canonical);
+    };
+    let (_, stamp) = store.rewrite(&tip.path, base, |previous| {
+        tip.render_over(previous).unwrap_or(canonical)
+    })?;
+    Ok(Tip {
+        sha: Some(stamp),
+        ..tip
+    })
 }
 
 /// Like `save`, with the file text given.

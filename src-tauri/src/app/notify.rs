@@ -378,7 +378,7 @@ due: 2026-10-08 10:00
         let now = dt("2026-10-01 09:05");
         let snoozed = t.snooze_until(dt("2026-10-01 10:00"));
         assert!(due_reminders(&[snoozed], &BTreeSet::new(), now).is_empty());
-        let done = t.complete(now);
+        let done = t.complete(now).unwrap();
         assert!(due_reminders(&[done], &BTreeSet::new(), now).is_empty());
     }
 

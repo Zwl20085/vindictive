@@ -2,8 +2,11 @@
 //! owner's real data, e.g. a test or a screenshot session:
 //!
 //! - `VINDICTIVE_TIPS_DIR`: the tips folder for this run (the same variable
-//!   the CLI reads). It replaces the folder in memory only; it is written to
-//!   `settings.json` only if Settings are saved during the run.
+//!   the CLI reads), honoured only together with `VINDICTIVE_DATA_DIR`, so
+//!   the installed app never pairs a test folder with the real app data
+//!   (a CLI user's shell profile may export it). It replaces the folder in
+//!   memory only; it is written to `settings.json` only if Settings are
+//!   saved during the run.
 //! - `VINDICTIVE_DATA_DIR`: where `settings.json`, the tip cache, fired
 //!   reminders and `window.json` live instead of the app data folder. Such a
 //!   run is a sandbox: it never registers or removes the Windows autostart
@@ -35,10 +38,20 @@ impl Overrides {
                 .filter(|v| !v.is_empty())
                 .map(PathBuf::from)
         };
+        let data_dir = path(ENV_DATA_DIR);
         Overrides {
-            tips_dir: path(ENV_TIPS_DIR),
-            data_dir: path(ENV_DATA_DIR),
+            // Only in a sandbox: a tips folder for this run next to the real
+            // app data would mix a test folder into the owner's cache.
+            tips_dir: data_dir.as_ref().and(path(ENV_TIPS_DIR)),
+            data_dir,
         }
+    }
+
+    /// True when `VINDICTIVE_TIPS_DIR` is set without `VINDICTIVE_DATA_DIR`,
+    /// so the app ignores it (worth a line in the log).
+    pub fn ignored_tips_dir(get: impl Fn(&str) -> Option<String>) -> bool {
+        let set = |name: &str| get(name).is_some_and(|v| !v.trim().is_empty());
+        set(ENV_TIPS_DIR) && !set(ENV_DATA_DIR)
     }
 
     pub fn from_process() -> Overrides {
@@ -95,6 +108,20 @@ mod tests {
         );
         let blank = Overrides::from_env(env(&[("VINDICTIVE_DATA_DIR", "  ")]));
         assert_eq!(blank.data_dir, None);
+    }
+
+    #[test]
+    fn the_tips_folder_alone_is_ignored_so_the_real_app_data_is_never_paired_with_it() {
+        let alone = env(&[("VINDICTIVE_TIPS_DIR", "C:/tmp/tips")]);
+        let o = Overrides::from_env(&alone);
+        assert_eq!(o, Overrides::default());
+        assert!(Overrides::ignored_tips_dir(&alone));
+        let both = env(&[
+            ("VINDICTIVE_TIPS_DIR", "C:/tmp/tips"),
+            ("VINDICTIVE_DATA_DIR", "C:/tmp/data"),
+        ]);
+        assert!(!Overrides::ignored_tips_dir(&both));
+        assert!(!Overrides::ignored_tips_dir(env(&[])));
     }
 
     #[test]
