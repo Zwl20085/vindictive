@@ -1,8 +1,8 @@
 /** The quick-capture parser proper (mirror of `core/capture.rs`). Split out of `capture-hint.ts`; public API in `capture-hint.ts`. */
 import type { Kind, Priority } from '../types';
-import { DAY_CODES, DAY_MS, END_OF_DAY, EVENING, fmtDate, fmtTime, hm, makeDate, mondayIndex, msOf, naiveAt, naiveNow, own, plusDays, ymdAt, ymdOf } from './capture-calendar';
-import type { Effect, Hm, Ymd } from './capture-calendar';
-import { MAX_WORDS, enNorm, isConnector, longestAt } from './capture-words-en';
+import { DAY_CODES, DAY_MS, END_OF_DAY, EVENING, everyRule, fmtDate, fmtTime, hm, makeDate, mondayIndex, msOf, naiveAt, naiveNow, own, plusDays, ymdAt, ymdOf } from './capture-calendar';
+import type { Effect, EveryUnit, Hm, Ymd } from './capture-calendar';
+import { MAX_WORDS, TITLE_RUN, enNorm, isConnector, isLabelNoun, isSlashWord, isTitleCased, longestAt } from './capture-words-en';
 import type { EnHit } from './capture-words-en';
 import { hasCjk, leftover, zhScan } from './capture-words-zh';
 import { KIND_WORDS, arxivId, atDate, doiOf, normaliseMarker, priorityOf, tokenize } from './capture-tokens';
@@ -161,9 +161,30 @@ function phraseEndingAt(words: readonly (string | undefined)[], today: Ymd): [nu
   return undefined;
 }
 
-/** Plain English phrases: the run that ends the line (weak ones count), then strong ones before it. */
+/**
+ * The phrase `[start, end)` that ends the line is title text after all: a
+ * bare `n/m` after a label noun (`Room 1/13`), or a Title-Cased run of
+ * `TITLE_RUN` words or more that ends with the phrase (`Watch The Day After
+ * Tomorrow`, `Read Before Midnight`).
+ */
+function endIsTitle(words: readonly (string | undefined)[], cased: readonly boolean[], start: number, end: number): boolean {
+  if (end - start === 1 && isSlashWord(words[start]) && start > 0 && isLabelNoun(words[start - 1])) return true;
+  for (let k = start; k < end; k += 1) if (!cased[k]) return false;
+  let run = 0;
+  for (let k = end - 1; k >= 0 && cased[k] && words[k] !== undefined; k -= 1) run += 1;
+  return run >= TITLE_RUN;
+}
+
+/**
+ * Plain English phrases, read only where a date belongs: the run of phrases
+ * that ends the line (weak ones count; markers are not words, so a trailing
+ * `#tag` or `!high` does not hide the end), then the run of strong phrases
+ * that starts it. A phrase in the middle, with title words after it, stays in
+ * the title (`Fix the 10:30 bug`). `at` / `on` / `by` just before a phrase go with it.
+ */
 function readEnglish(s: State, tokens: readonly Token[], today: Ymd): void {
   const words = s.slots.map(([, w]) => w);
+  const cased = s.slots.map(([i, w]) => w !== undefined && isTitleCased(tokens[i]?.text ?? ''));
   const taken = words.map(() => false);
   const tokenOf = (k: number): number => s.slots[k]?.[0] ?? 0;
   const record = (start: number, stop: number, connector: number | undefined, effects: Effect[]): void => {
@@ -179,26 +200,29 @@ function readEnglish(s: State, tokens: readonly Token[], today: Ymd): void {
   let end = words.length;
   for (let found = phraseEndingAt(words.slice(0, end), today); found; found = phraseEndingAt(words.slice(0, end), today)) {
     const [start, hit] = found;
+    if (endIsTitle(words, cased, start, end)) break;
     const connector = start > 0 && isConnector(words[start - 1]) ? start - 1 : undefined;
     record(start, end, connector, hit.effects);
     end = connector ?? start;
   }
-  const head = words.slice(0, end);
-  for (let j = 0; j < end; ) {
-    const hit = longestAt(head, j, today, true);
-    if (!hit) {
-      j += 1;
-      continue;
-    }
-    const connector = j > 0 && !taken[j - 1] && isConnector(words[j - 1]) ? j - 1 : undefined;
-    record(j, j + hit.len, connector, hit.effects);
-    j += hit.len;
-  }
+  readLeading(words.slice(0, end), today, record);
   taken.forEach((t, k) => {
     if (!t) return;
     s.title[tokenOf(k)] = undefined;
     s.paperTitle[tokenOf(k)] = undefined;
   });
+}
+
+/** The run of strong phrases that starts the line (`tomorrow 9am call mum`, `at 9am call mum`). */
+function readLeading(head: readonly (string | undefined)[], today: Ymd, record: (start: number, stop: number, connector: number | undefined, effects: Effect[]) => void): void {
+  for (let j = 0; j < head.length; ) {
+    const afterConnector = isConnector(head[j]) ? longestAt(head, j + 1, today, true) : undefined;
+    const hit = afterConnector ?? longestAt(head, j, today, true);
+    if (!hit) return;
+    const start = afterConnector ? j + 1 : j;
+    record(start, start + hit.len, afterConnector ? j : undefined, hit.effects);
+    j = start + hit.len;
+  }
 }
 
 const RULE_RE = /^(daily|weekdays|weekly on (mon|tue|wed|thu|fri|sat|sun)|monthly on ([0-9]{1,2})|yearly on ([0-9]{2})-([0-9]{2}))(?: at ([0-9]{2}):([0-9]{2}))?$/;
@@ -234,12 +258,16 @@ interface Resolved {
   timeHit?: Hit;
 }
 
-/** The last date and the last time win, separately; a repeat takes the time and, without a date, starts at its first occurrence. */
+/**
+ * The last date and the last time win, separately; a repeat takes the time
+ * and, without a date, starts at its first occurrence. `every <unit>` takes
+ * its day from the date (else today).
+ */
 function resolve(hits: readonly Hit[], now: Date): Resolved {
   let date: Ymd | undefined;
   let time: Hm | undefined;
   let evening = false;
-  let rule: string | undefined;
+  let rule: string | { every: EveryUnit } | undefined;
   let dateHit: Hit | undefined;
   let timeHit: Hit | undefined;
   for (const h of hits) {
@@ -251,12 +279,13 @@ function resolve(hits: readonly Hit[], now: Date): Resolved {
       } else if (e.type === 'time') {
         time = e.time;
         timeHit = h;
-      } else rule = e.rule;
+      } else rule = e.type === 'repeat' ? e.rule : { every: e.unit };
     }
   }
   const at = time ?? (evening ? EVENING : undefined);
-  if (rule !== undefined) {
-    const repeat = at ? `${rule} at ${fmtTime(at)}` : rule;
+  const ruleText = typeof rule === 'object' ? everyRule(rule.every, date ?? ymdOf(now)) : rule;
+  if (ruleText !== undefined) {
+    const repeat = at ? `${ruleText} at ${fmtTime(at)}` : ruleText;
     const due: [Ymd, Hm] | undefined = date ? [date, at ?? END_OF_DAY] : nextOccurrence(repeat, now);
     return { due, hasTime: !date || at !== undefined, repeat, dateHit, timeHit };
   }
@@ -283,8 +312,8 @@ function buildParts(s: State, hits: readonly Hit[], r: Resolved, dueValue: strin
     if (event?.kind === 'tag') tags.push({ kind: 'tag', value: event.value, spans: [event.span] });
     else if (event) set(event.kind, event.value, [event.span]);
     else if (hit) {
-      const isRepeat = hit.effects.some((e) => e.type === 'repeat');
-      const isDue = hit.effects.some((e) => e.type !== 'repeat');
+      const isRepeat = hit.effects.some((e) => e.type === 'repeat' || e.type === 'repeatEvery');
+      const isDue = hit.effects.some((e) => e.type !== 'repeat' && e.type !== 'repeatEvery');
       if (isRepeat && r.repeat) set('repeat', r.repeat, hit.spans);
       if ((isDue || (isRepeat && !r.dateHit)) && dueValue) set('due', dueValue, hit.spans);
     }

@@ -14,6 +14,20 @@ export interface EnHit {
 export const enNorm = (word: string): string => word.replace(/[,.;:!?]+$/, '').toLowerCase();
 export const isConnector = (w: string | undefined): boolean => w === 'at' || w === 'on' || w === 'by';
 
+/** A Title-Cased run of at least this many words that ends the line with a date word in it is a title ("Watch The Day After Tomorrow"). */
+export const TITLE_RUN = 3;
+/** As typed, the word starts with an upper-case letter (Rust: `char::is_uppercase`). */
+export const isTitleCased = (word: string): boolean => /^\p{Uppercase}/u.test(word);
+/** Nouns after which a bare `n/m` is a label, not a date: `Room 1/13`, `chapter 3/14`. */
+const LABEL_NOUNS: ReadonlySet<string> = new Set([
+  'room', 'rm', 'bus', 'route', 'chapter', 'ch', 'section', 'sec', 'page', 'pg', 'issue', 'ticket', 'bay', 'gate', 'seat', 'row', 'table',
+  'flat', 'apt', 'apartment', 'unit', 'suite', 'platform', 'building', 'bldg', 'floor', 'level', 'lab', 'office', 'house', 'no', 'number',
+  'ward', 'bed', 'box', 'shelf', 'locker', 'door', 'block', 'step', 'part', 'figure', 'fig', 'question', 'q', 'exercise', 'ex', 'problem',
+]);
+export const isLabelNoun = (w: string | undefined): boolean => w !== undefined && LABEL_NOUNS.has(w);
+const SLASH_WORD = /^[0-9]{1,2}\/[0-9]{1,2}$/;
+export const isSlashWord = (w: string | undefined): boolean => w !== undefined && SLASH_WORD.test(w);
+
 const CLOCK_24 = /^([0-9]{1,2})[:：]([0-9]{2})$/;
 const AMPM_ONE = /^([0-9]{1,2})(?:[:：]([0-9]{2}))?([ap])\.?m\.?$/;
 const HOUR_MIN = /^([0-9]{1,2})(?:[:：]([0-9]{2}))?$/;
@@ -133,6 +147,7 @@ function twoWords(w0: string, w1: string, today: Ymd): Found {
   if (w0 === 'this') return weak(wd === undefined ? undefined : dateFx(upcoming(today, wd)));
   if (w0 === 'every' && w1 === 'day') return weak(repeatFx('daily'));
   if (w0 === 'every' && w1 === 'weekday') return weak(repeatFx('weekdays'));
+  if (w0 === 'every' && (w1 === 'week' || w1 === 'month' || w1 === 'year')) return weak([{ type: 'repeatEvery', unit: w1 }]);
   if (w0 === 'every') return weak(weeklyFx(wd));
   const md = monthAndDay(w0, w1);
   return weak(md ? dateFx(monthDay(today, md[0], md[1])) : undefined);
