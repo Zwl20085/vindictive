@@ -229,7 +229,7 @@ export class App {
     this.panel.update({ visible: state.board?.settings.show_panel ?? true, language: state.board?.settings.language ?? 'en', weather: state.weather, weatherStatus: state.weatherStatus, tips: state.board?.tips });
     if (state.board !== previous.board || state.weekOffset !== previous.weekOffset || state.route !== previous.route || langChanged) this.renderSidebar(state);
     if (state.board !== previous.board || langChanged) mount(e.banners, errorLine(), ...renderNotices(state.board, noticeActions(this.appContext())));
-    const mainChanged = state.board !== previous.board || state.route !== previous.route || state.filter !== previous.filter || state.selected !== previous.selected || state.loadError !== previous.loadError || state.boardScope !== previous.boardScope || state.calMonth !== previous.calMonth || state.calDay !== previous.calDay;
+    const mainChanged = state.board !== previous.board || state.route !== previous.route || state.filter !== previous.filter || state.selected !== previous.selected || state.loadError !== previous.loadError || state.boardScope !== previous.boardScope || state.calMonth !== previous.calMonth || state.calDay !== previous.calDay || state.scoreDay !== previous.scoreDay;
     if (mainChanged) this.renderMainColumn(state, state.route !== previous.route);
     this.renderDetail(state);
     if (langChanged) this.capture.relabel();
@@ -295,6 +295,7 @@ export class App {
       onScope: (boardScope) => this.store.set({ boardScope }),
       onMove: (id, to) => void this.controller.moveToColumn(id, to),
       calendar: this.calendarOptions(state),
+      score: { day: state.scoreDay, onDay: (scoreDay) => this.store.set({ scoreDay }) },
     };
   }
 

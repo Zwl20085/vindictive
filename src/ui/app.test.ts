@@ -64,10 +64,10 @@ describe('app shell', () => {
     expect($('.day-summary').textContent).toMatch(/^\d+ overdue · \d+ today/);
     expect($('.nextup-card .countdown .countdown-value').textContent).toMatch(/^\d+$/);
     expect(Array.from(document.querySelectorAll('.section-label')).map((n) => n.textContent)).toEqual(['Overdue', 'Today']);
-    expect(document.querySelectorAll('.topnav .tabs .tab')).toHaveLength(8);
+    expect(document.querySelectorAll('.topnav .tabs .tab')).toHaveLength(9);
     expect($('.tab[aria-current="page"]').getAttribute('aria-label')).toBe('Today');
     const side = Array.from(document.querySelectorAll<HTMLButtonElement>('.side-nav-item'));
-    expect(side).toHaveLength(8);
+    expect(side).toHaveLength(9);
     expect($('.side-nav-item[aria-current="page"]').getAttribute('aria-label')).toMatch(/^Today, \d+ tasks, \d+ overdue$/);
     expect($('.side-nav-item[aria-current="page"] .side-nav-overdue').textContent).toMatch(/^\d+$/);
     expect(document.querySelectorAll('.ledger-day')).toHaveLength(7);

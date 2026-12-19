@@ -1,0 +1,322 @@
+/* Score: the weekly review (docs/DESIGN.md, Score). Ink numerals, ticks and hairlines; the only
+   hues are overdue (late, still overdue) and success (on time). Tokens only. */
+
+.score {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-5);
+  max-width: 1080px;
+  padding-top: var(--sp-2);
+  container: score / inline-size;
+}
+
+.score-section {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-3);
+  min-width: 0;
+}
+
+.score-section + .score-section,
+.score-middle {
+  padding-top: var(--sp-5);
+  border-top: 1px solid var(--border);
+}
+
+.score-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: var(--sp-2) var(--sp-4);
+}
+
+.score-note {
+  color: var(--text-muted);
+  font-size: var(--fs-13);
+}
+
+/* ---- This week: four figures with last week beside them ---- */
+
+.score-stats {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.score-stat {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  min-width: 0;
+  padding: 0 var(--sp-4);
+}
+
+.score-stat:first-child {
+  padding-left: 0;
+}
+
+.score-stat + .score-stat {
+  border-left: 1px solid var(--border);
+}
+
+.score-stat-num {
+  color: var(--text);
+  font-size: var(--fs-32);
+  font-weight: var(--w-medium);
+  line-height: 1;
+}
+
+.score-stat[data-stat='onTime'][data-lit] .score-stat-num {
+  color: var(--success);
+}
+
+.score-stat[data-stat='late'][data-lit] .score-stat-num,
+.score-stat[data-stat='overdue'][data-lit] .score-stat-num {
+  color: var(--urgency-overdue);
+}
+
+.score-stat-delta {
+  overflow: hidden;
+  color: var(--text-faint);
+  font-size: var(--fs-12);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.score-delta {
+  color: var(--text-muted);
+  font-weight: var(--w-medium);
+}
+
+/* ---- Middle: the tick calendar (score-calendar.css) beside streak and oldest overdue ---- */
+
+.score-middle {
+  display: grid;
+  grid-template-columns: minmax(0, auto) minmax(220px, 1fr);
+  gap: var(--sp-6);
+  align-items: start;
+}
+
+.score-middle > .score-cal {
+  min-width: 0;
+}
+
+.score-side {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-5);
+  min-width: 0;
+}
+
+.score-side .score-section + .score-section {
+  padding-top: var(--sp-4);
+}
+
+/* ---- Streak and oldest overdue ---- */
+
+.score-big {
+  display: flex;
+  align-items: baseline;
+  gap: var(--sp-2);
+  margin: 0;
+}
+
+.score-big-num {
+  font-size: var(--fs-32);
+  font-weight: var(--w-medium);
+  line-height: 1;
+}
+
+.score-big-unit {
+  color: var(--text-muted);
+  font-size: var(--fs-15);
+}
+
+.score-strip {
+  display: flex;
+  gap: var(--tick-gap);
+}
+
+.score-oldest-task {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--sp-1);
+  min-height: var(--hit);
+  padding: var(--sp-2) var(--sp-3);
+  border: 1px solid var(--border);
+  border-left: 3px solid var(--urgency-overdue);
+  border-radius: var(--r-row);
+  background: var(--layer-surface);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease);
+}
+
+.score-oldest-task:hover {
+  background: var(--surface-raised);
+}
+
+.score-oldest-title {
+  display: -webkit-box;
+  overflow: hidden;
+  font-weight: var(--w-medium);
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.score-oldest-late {
+  color: var(--urgency-overdue);
+  font-size: var(--fs-13);
+}
+
+/* ---- By tag: done ticks and open ticks per tag ---- */
+
+.score-tag-key {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  color: var(--text-faint);
+  font-size: var(--fs-12);
+}
+
+.score-tag-key-item {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+}
+
+.score-tag-key-item + .score-tag-key-item {
+  margin-left: var(--sp-3);
+}
+
+.score-tags {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+
+.score-tags li + li {
+  border-top: 1px solid var(--border);
+}
+
+.score-tag {
+  display: grid;
+  border: 0;
+  background: transparent;
+  grid-template-columns: minmax(64px, 180px) minmax(0, 160px) minmax(0, 160px) 1fr;
+  gap: var(--sp-4);
+  align-items: center;
+  width: 100%;
+  min-height: var(--row-h);
+  padding: 0 var(--sp-2);
+  border-radius: var(--r-row);
+  color: var(--text);
+  text-align: left;
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease);
+}
+
+.score-tag:hover {
+  background: var(--accent-soft);
+}
+
+.score-tag-name {
+  overflow: hidden;
+  font-weight: var(--w-medium);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.score-tag-ticks {
+  display: flex;
+  align-items: center;
+  gap: var(--tick-gap);
+  min-width: 0;
+  overflow: hidden;
+}
+
+.score-tick-overdue {
+  border-color: var(--urgency-overdue);
+}
+
+.score-more {
+  margin-left: var(--sp-1);
+  color: var(--text-faint);
+  font-size: var(--fs-12);
+}
+
+.score-tag-count {
+  justify-self: end;
+  white-space: nowrap;
+  color: var(--text-faint);
+  font-size: var(--fs-13);
+}
+
+/* ---- Narrower columns ---- */
+
+@container score (max-width: 720px) {
+  .score-middle {
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--sp-5);
+  }
+
+  .score-side {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: var(--sp-4);
+  }
+
+  .score-side .score-section + .score-section {
+    padding-top: 0;
+    padding-left: var(--sp-4);
+    border-top: 0;
+    border-left: 1px solid var(--border);
+  }
+}
+
+@container score (max-width: 520px) {
+  .score-stats {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    row-gap: var(--sp-4);
+  }
+
+  .score-stat:nth-child(odd) {
+    padding-left: 0;
+    border-left: 0;
+  }
+
+  .score-tag {
+    grid-template-columns: minmax(0, 1fr) auto;
+    row-gap: var(--sp-1);
+    padding: var(--sp-2);
+  }
+
+  .score-tag-ticks {
+    grid-column: 1 / -1;
+  }
+
+  .score-tag-count {
+    grid-row: 1;
+    grid-column: 2;
+  }
+}
+
+@container score (max-width: 400px) {
+  .score-side {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .score-side .score-section + .score-section {
+    padding-top: var(--sp-4);
+    padding-left: 0;
+    border-top: 1px solid var(--border);
+    border-left: 0;
+  }
+
+}

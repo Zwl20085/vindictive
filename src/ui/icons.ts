@@ -57,6 +57,7 @@ const ICONS = {
   menu: ['M4 6h12M4 10h12M4 14h12'],
   arrowRight: ['M4 10h12M11.5 5.5L16 10l-4.5 4.5'],
   stage: ['M3.5 5.5h4M3.5 10h8M3.5 14.5h13'],
+  score: ['M4 4h5v5H4z', 'M11 4h5v5h-5z', 'M4 11h5v5H4z', 'F:M10.25 10.25h6.5v6.5h-6.5z'],
   restore: ['M4.5 10a5.5 5.5 0 1 0 1.6-3.9', 'M4.5 3.5v3h3'],
 } as const satisfies Record<string, readonly string[]>;
 

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { t } from '../lib/i18n';
 import { closeCheatSheet, isCheatSheetOpen, openCheatSheet } from './cheatsheet';
-import { CALENDAR_KEYS, calendarStep, dispatchKey, findShortcut, keyStep, keysOf, SHORTCUTS, viewTooltip, withKey } from './shortcuts';
+import { CALENDAR_KEYS, calendarStep, dispatchKey, findShortcut, keyStep, keysOf, SCORE_KEYS, SHORTCUTS, viewTooltip, withKey } from './shortcuts';
 
 const key = (k: string, init: KeyboardEventInit = {}): KeyboardEvent => new KeyboardEvent('keydown', { key: k, cancelable: true, ...init });
 
@@ -70,7 +70,7 @@ describe('shortcut table', () => {
 describe('cheat sheet', () => {
   it('lists the table rows plus the capture hotkey; the peek hotkey only in widget mode; any key closes it', () => {
     const overlay = openCheatSheet(document.body, { hotkey: 'Ctrl+Shift+Space', board_hotkey: 'Ctrl+Alt+P', window_mode: 'app' } as never);
-    expect(overlay.querySelectorAll('tr').length).toBe(SHORTCUTS.length + CALENDAR_KEYS.length + 1);
+    expect(overlay.querySelectorAll('tr').length).toBe(SHORTCUTS.length + CALENDAR_KEYS.length + SCORE_KEYS.length + 1);
     expect(overlay.textContent).toContain(t('keyDays'));
     expect(overlay.textContent).toContain('Ctrl+K');
     expect(overlay.textContent).toContain(t('keyPin'));

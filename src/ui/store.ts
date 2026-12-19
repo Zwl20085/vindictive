@@ -6,7 +6,7 @@ import type { BoardState, Weather } from '../types';
 import type { WeatherStatus } from './panel';
 
 /** Tabs that are not task lists. */
-export type PageId = 'board' | 'calendar' | 'tags' | 'settings';
+export type PageId = 'board' | 'calendar' | 'tags' | 'settings' | 'score';
 export type Route = ListQuery | { view: PageId };
 export type SyncStatus = 'ok' | 'syncing' | 'error' | 'idle';
 
@@ -31,6 +31,8 @@ export interface UiState {
   /** Calendar: the month shown (`YYYY-MM`, current month when unset) and the day holding the grid's tab stop. */
   calMonth?: string;
   calDay?: string;
+  /** Score: the day whose finished tasks are listed under the tick calendar. */
+  scoreDay?: string;
 }
 
 export const INITIAL_STATE: UiState = {
