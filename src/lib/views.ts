@@ -35,11 +35,23 @@ export function isManualOrder(view: ListViewId): boolean {
   return MANUAL.has(view);
 }
 
-function due(tip: Tip): Date | undefined {
-  return parseNaive(tip.due_at);
+/** Parsed due times per task object (tasks are immutable, so an object's due never changes). */
+const dueTimes = new WeakMap<Tip, number>();
+
+function dueTime(tip: Tip): number {
+  const known = dueTimes.get(tip);
+  if (known !== undefined) return known;
+  const time = parseNaive(tip.due_at)?.getTime() ?? Infinity;
+  dueTimes.set(tip, time);
+  return time;
 }
 
-const byDue = (a: Tip, b: Tip): number => (due(a)?.getTime() ?? Infinity) - (due(b)?.getTime() ?? Infinity);
+function due(tip: Tip): Date | undefined {
+  const time = dueTime(tip);
+  return time === Infinity ? undefined : new Date(time);
+}
+
+const byDue = (a: Tip, b: Tip): number => dueTime(a) - dueTime(b);
 const newestDone = (a: Tip, b: Tip): number => (b.done_at ?? '').localeCompare(a.done_at ?? '');
 
 /** Open, not snoozed, in manual order over the backend ranking. */

@@ -396,3 +396,42 @@ describe('search, settings, states', () => {
     expect(document.querySelector('.cheatsheet')).toBeNull();
   });
 });
+
+describe('rendering only what changed', () => {
+  it('opening a task moves the selection mark without rebuilding the rows', async () => {
+    await boot('#upcoming');
+    const before = rows();
+    before[1]?.click();
+    const after = rows();
+    expect(after).toEqual(before);
+    expect(after.every((row, i) => row === before[i])).toBe(true);
+    expect(after[1]?.classList.contains('is-selected')).toBe(true);
+    expect(after[1]?.getAttribute('aria-current')).toBe('true');
+    press('Escape');
+    expect(document.querySelectorAll('.list .row.is-selected')).toHaveLength(0);
+  });
+
+  it('a backend answer with new objects but the same tasks keeps every row; a changed task gets a new one', async () => {
+    const app = await boot('#upcoming');
+    const before = rows();
+    const board = await mockInvoke('get_state');
+    // Over IPC every answer is new objects.
+    app.applyBoard(JSON.parse(JSON.stringify(board)));
+    expect(rows().every((row, i) => row === before[i])).toBe(true);
+    const first = board.tips.find((tip) => tip.id === before[0]?.dataset.id);
+    app.applyBoard(JSON.parse(JSON.stringify({ ...board, tips: board.tips.map((tip) => (tip === first ? { ...tip, title: 'Renamed' } : tip)) })));
+    expect(rows()[0]).not.toBe(before[0]);
+    expect(rows()[0]?.textContent).toContain('Renamed');
+    expect(rows()[1]).toBe(before[1]);
+  });
+
+  it('typing in the search reuses the rows that still match', async () => {
+    await boot('#upcoming');
+    const before = new Set(rows());
+    const input = $<HTMLInputElement>('.search-input');
+    input.value = 'e';
+    input.dispatchEvent(new Event('input'));
+    expect(rows().length).toBeGreaterThan(0);
+    expect(rows().every((row) => before.has(row))).toBe(true);
+  });
+});

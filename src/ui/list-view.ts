@@ -14,6 +14,7 @@ import type { ListHeader } from './list-header';
 import { renderNextUp } from './next-up';
 import { renderRow } from './row';
 import type { RowHost } from './row-actions';
+import { RowCache } from './row-cache';
 import type { Route } from './store';
 
 export interface ListViewOptions {
@@ -78,8 +79,12 @@ function sectionHead(section: Section, options: ListViewOptions): HTMLElement | 
   return head;
 }
 
+/** Rows outlive a render: one built for a task object is reused while its signature holds. */
+const rows = new RowCache();
+
 function renderSection(section: Section, options: ListViewOptions, ranked: readonly Tip[]): HTMLElement {
-  const list = el('ul', { className: 'rows', role: 'list', 'aria-label': section.label || t('listLabel') }, ...section.tips.map((tip) => renderRow(tip, options.host)));
+  const host = options.host;
+  const list = el('ul', { className: 'rows', role: 'list', 'aria-label': section.label || t('listLabel') }, ...section.tips.map((tip) => rows.get(tip, host, () => renderRow(tip, host))));
   if (options.host.reorderable) reorderTarget(list, ranked, options.onOrder);
   return el('section', { className: 'list-section' }, sectionHead(section, options), list);
 }

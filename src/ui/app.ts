@@ -5,7 +5,8 @@
  */
 import { call, isTauri, onBoardUpdated } from '../api';
 import { NO_FILTER } from '../lib/filter';
-import { setLocale, t } from '../lib/i18n';
+import { sameBoard, shareBoard } from '../lib/board-share';
+import { t } from '../lib/i18n';
 import { navCounts } from '../lib/day-summary';
 import { devClawdMood } from '../lib/mood';
 import { tagCounts, viewTips } from '../lib/views';
@@ -34,7 +35,8 @@ import { renderNotices } from './notices';
 import { Panel } from './panel';
 import { parseHash, toHash } from './route';
 import type { RowHost } from './row-actions';
-import { baseTheme, renderSettings } from './settings';
+import { renderSettings } from './settings';
+import { applyDocumentSettings } from './document-settings';
 import { dispatchKey } from './shortcuts';
 import { renderSidebar } from './sidebar';
 import { isListRoute, sameRoute, Store, type Route, type UiState } from './store';
@@ -44,6 +46,7 @@ import { isManualOrder } from '../lib/views';
 import { monthKeyOf, monthOfDay } from '../lib/month';
 import { dayKey } from '../lib/reldate';
 import { TASK_SELECTOR } from './task-item';
+import { markSelected } from './row-cache';
 
 export const STARTUP_ATTEMPTS = 20;
 export const STARTUP_RETRY_MS = 150;
@@ -84,6 +87,7 @@ export class App {
   /** Focus the calendar's day after the next render (a key moved to another month). */
   private calendarFocus = false;
   private weatherFor = '';
+  private detailShown: { tip?: Tip; settings?: Settings } = {};
 
   constructor(private readonly root: HTMLElement) {}
 
@@ -129,14 +133,12 @@ export class App {
     this.store.set({ route, filter: sameRoute(route, state.route) ? state.filter : NO_FILTER, sidebarOpen: false });
   }
 
-  applyBoard(board: BoardState): void {
-    const root = document.documentElement;
-    root.dataset.theme = baseTheme(board.settings.theme);
-    root.dataset.density = board.settings.density;
-    // Desktop widget mode keeps the see-through background setting; the app window is opaque.
-    root.dataset.mode = board.settings.window_mode;
-    root.style.setProperty('--alpha', String(Math.min(100, Math.max(20, board.settings.window_opacity || 100)) / 100));
-    setLocale(board.settings.language);
+  applyBoard(incoming: BoardState): void {
+    // Unchanged tasks keep their objects (rows and parsed dates are reused); an answer that changes nothing is not re-rendered.
+    const current = this.store.get().board;
+    const board = shareBoard(current, incoming);
+    if (sameBoard(current, board) && !this.store.get().loadError) return;
+    applyDocumentSettings(board.settings);
     const selected = this.store.get().selected;
     const gone = selected !== undefined && !board.tips.some((tip) => tip.id === selected);
     this.store.set({ board, sync: board.sync_error ? 'error' : 'ok', loadError: undefined, ...(gone ? { selected: undefined } : {}) });
@@ -233,8 +235,10 @@ export class App {
     if (state.board !== previous.board || langChanged || state.trayHint !== previous.trayHint) {
       mount(e.banners, errorLine(), ...renderNotices(state.board, { ...noticeActions(this.appContext()), dismissTrayHint: () => this.store.set({ trayHint: false }) }, state.trayHint));
     }
-    const mainChanged = state.board !== previous.board || state.route !== previous.route || state.filter !== previous.filter || state.selected !== previous.selected || state.loadError !== previous.loadError || state.boardScope !== previous.boardScope || state.calMonth !== previous.calMonth || state.calDay !== previous.calDay;
+    const mainChanged = state.board !== previous.board || state.route !== previous.route || state.filter !== previous.filter || state.loadError !== previous.loadError || state.boardScope !== previous.boardScope || state.calMonth !== previous.calMonth || state.calDay !== previous.calDay;
     if (mainChanged) this.renderMainColumn(state, state.route !== previous.route);
+    // Opening or closing a task only moves the selection mark; the rows stay.
+    else if (state.selected !== previous.selected) markSelected(e.scroll, state.selected);
     this.renderDetail(state);
     if (langChanged) this.capture.relabel();
     closeMenuIfOrphaned();
@@ -337,7 +341,10 @@ export class App {
   private renderDetail(state: UiState): void {
     const tip = state.selected ? state.board?.tips.find((x) => x.id === state.selected) : undefined;
     this.el.detailSlot.hidden = !tip;
-    if (tip) this.detail.show(tip);
+    // The same task object under the same settings shows the same panel: skip the rebuild (weather, sidebar, hover).
+    const shown = { tip, settings: state.board?.settings };
+    if (tip && (tip !== this.detailShown.tip || shown.settings !== this.detailShown.settings)) this.detail.show(tip);
+    this.detailShown = shown;
   }
 
   private appContext(): AppContext {
