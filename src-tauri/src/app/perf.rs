@@ -100,7 +100,9 @@ fn mark_done(state: &AppState, id: &str) {
     let tip = state.tip(id).unwrap();
     let done = tip.complete(now()).unwrap();
     let text = done.to_markdown().unwrap();
-    let (stamp, entry) = undo::write_recorded(&store, &done, &text, UndoKind::Done).unwrap();
+    // Over the file, as `save_tip_undoable` writes: only changed keys move.
+    let (stamp, entry) =
+        undo::write_tip_file(&store, &done, &text, true, Some(UndoKind::Done)).unwrap();
     if let Some(entry) = entry {
         state.with(|i| i.undo.push(entry));
     }
@@ -121,9 +123,7 @@ fn reopen_file(state: &AppState, id: &str) {
     let tip = state.tip(id).unwrap();
     let open = tip.reopen();
     let text = open.to_markdown().unwrap();
-    let stamp = store
-        .write_text(&open.path, &text, open.sha.as_deref())
-        .unwrap();
+    let (stamp, _) = undo::write_tip_file(&store, &open, &text, true, None).unwrap();
     let saved = super::super::core::tip::Tip {
         sha: Some(stamp),
         ..open
@@ -175,6 +175,19 @@ fn bench_size(size: usize) {
     });
     report(size, "done + reopen end to end (2 writes)", write);
 
+    let original = tip_text(2);
+    let parsed = super::super::core::tip::Tip::parse("t.md", None, &original).unwrap();
+    let done = parsed.complete(now()).unwrap();
+    report(
+        size,
+        "render one done tip over its file",
+        time(|| done.render_over(&original).unwrap()),
+    );
+    report(
+        size,
+        "render one done tip canonically",
+        time(|| done.to_markdown().unwrap()),
+    );
     report(size, "snapshot only", time(|| state.snapshot()));
     report(
         size,
