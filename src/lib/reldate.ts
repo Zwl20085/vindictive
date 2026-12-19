@@ -74,3 +74,20 @@ export function dayLabel(date: Date, now: Date, lang: Language): string {
   if (lang === 'zh') return `${monthDay(date, lang, now.getFullYear())} ${weekday(date, lang)}`;
   return `${weekdayLong(date, lang).slice(0, 3)}, ${monthDay(date, lang, now.getFullYear())}`;
 }
+
+/** English day words start lower case inside a sentence ("Deleted today 05:32"); names and Chinese keep theirs. */
+function inSentence(text: string, lang: Language): string {
+  if (lang !== 'en') return text;
+  const word = (['today', 'tomorrow', 'yesterday'] as const).map((key) => t(key, lang)).find((w) => text.startsWith(w));
+  return word ? word.toLowerCase() + text.slice(word.length) : text;
+}
+
+/** `relativeDate` for use inside a sentence: "Deleted today 05:32", "Created 2 days ago". */
+export function relativePhrase(at: Date, now: Date, lang: Language, withTime: boolean): string {
+  return inSentence(relativeDate(at, now, lang, withTime), lang);
+}
+
+/** A target day named inside a sentence: "Moved to tomorrow", "Moved to Thursday", never "Moved to in 3 days". */
+export function dayPhrase(date: Date, now: Date, lang: Language): string {
+  return inSentence(dayLabel(date, now, lang), lang);
+}

@@ -8,6 +8,8 @@ export interface NoticeActions {
   useWidget: () => void;
   dismissNotice: () => void;
   retrySync: () => void;
+  /** Hide the "still running in the tray" notice (session only). */
+  dismissTrayHint?: () => void;
 }
 
 function button(label: string, onClick: () => void, className = 'ctl ctl-outline'): HTMLButtonElement {
@@ -16,8 +18,20 @@ function button(label: string, onClick: () => void, className = 'ctl ctl-outline
   return b;
 }
 
-export function renderNotices(board: BoardState | undefined, actions: NoticeActions): HTMLElement[] {
+/** `trayHint`: the window was closed once this session and has come back from the tray. */
+export function renderNotices(board: BoardState | undefined, actions: NoticeActions, trayHint = false): HTMLElement[] {
   const out: HTMLElement[] = [];
+  if (trayHint) {
+    out.push(
+      el(
+        'div',
+        { className: 'banner banner-info', role: 'status' },
+        icon('sidebar', 20),
+        el('div', { className: 'banner-text' }, el('strong', { text: t('trayNoticeTitle') }), el('span', { className: 'banner-detail', text: t('trayNoticeBody') })),
+        button(t('gotIt'), () => actions.dismissTrayHint?.()),
+      ),
+    );
+  }
   if (board?.settings.window_notice) {
     out.push(
       el(

@@ -6,7 +6,7 @@
 import { Autosave } from '../lib/autosave';
 import { wordsFor } from '../lib/highlight';
 import { t, tf } from '../lib/i18n';
-import { relativeDate } from '../lib/reldate';
+import { relativePhrase } from '../lib/reldate';
 import { formatDateTime, locale } from '../lib/i18n';
 import { parseNaive } from '../lib/time';
 import { toneOf } from '../lib/urgency';
@@ -127,7 +127,7 @@ export class DetailPanel {
     mount(this.blocks, warningsBlock(tip), paperBlock(tip, onOpenLink), figuresBlock(tip, resolve), linksBlock(tip, onOpenLink), this.more ?? null);
     if (!fresh && this.more) updateMore(this.more, tip);
     const created = parseNaive(tip.created?.replace(' ', 'T'));
-    this.foot.textContent = created ? tf('created', { when: relativeDate(created, new Date(), locale(), false) }) : '';
+    this.foot.textContent = created ? tf('created', { when: relativePhrase(created, new Date(), locale(), false) }) : '';
     this.foot.title = created ? formatDateTime(created) : '';
     afterLayout(() => this.fitTitle());
   }

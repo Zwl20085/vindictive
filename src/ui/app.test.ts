@@ -176,10 +176,10 @@ describe('task actions', () => {
     await boot();
     const row = rows().find((r) => r.textContent?.includes('Confirm catering')) as HTMLElement;
     (row.querySelector('.strip-text') as HTMLButtonElement).click();
-    await vi.waitFor(() => expect(toastText()).toContain('Moved to Tomorrow'));
+    await vi.waitFor(() => expect(toastText()).toContain('Moved to tomorrow'));
     $<HTMLButtonElement>('.section-action').click();
     await vi.waitFor(() => expect(document.querySelector('.section-head[data-tone="overdue"]')).toBeNull());
-    expect(toastText()).toMatch(/Moved to Today · 1 task/);
+    expect(toastText()).toMatch(/Moved to today · 1 task/);
   });
 
   it('keys act on the focused row: arrows move, P pins, C completes, Enter opens, E renames', async () => {
@@ -228,7 +228,7 @@ describe('detail panel', () => {
     const choices = Array.from(document.querySelectorAll<HTMLButtonElement>('.pop-choice'));
     expect(choices.map((c) => c.querySelector('.pop-choice-label')?.textContent)).toEqual(['Today', 'Tomorrow', 'This weekend', 'Next week', 'No date']);
     choices[1]?.click();
-    await vi.waitFor(() => expect(toastText()).toContain('Moved to Tomorrow'));
+    await vi.waitFor(() => expect(toastText()).toContain('Moved to tomorrow'));
     const tip = (await mockInvoke('get_state')).tips.find((t) => t.id === 'dyno-coolant');
     expect(tip?.due).toMatch(/ 14:30$/);
   });
@@ -358,10 +358,23 @@ describe('search, settings, states', () => {
     resetMock([]);
     await boot();
     expect($('.welcome h2').textContent).toBe('Welcome to Vindictive');
-    expect($('.empty-title').textContent).toBe('Nothing due today');
+    // One call to action: the welcome card, with no empty state or search over nothing under it.
+    expect(document.querySelector('.empty')).toBeNull();
+    expect(document.querySelector('.list-header')).toBeNull();
     $<HTMLButtonElement>('.welcome .ctl[aria-label="Dismiss"]').click();
     expect(document.querySelector('.welcome')).toBeNull();
     expect(localStorage.getItem('vindictive.welcome.dismissed')).toBe('1');
+    // Nothing anywhere: Today's empty state offers to add a task, not to open an empty inbox.
+    expect($('.empty-title').textContent).toBe('Nothing due today');
+    expect($('.empty .ctl').textContent).toBe('Add a task');
+  });
+
+  it("Today's empty state points at the inbox only when the inbox has something", async () => {
+    resetMock();
+    resetMock((await mockInvoke('get_state')).tips.filter((tip) => !tip.due_at && tip.status === 'open'));
+    await boot();
+    expect($('.empty .ctl').textContent).toBe('Open the inbox');
+    expect(document.querySelector('.list-header')).toBeNull();
   });
 
   it('shows the one-time window notice until "Got it"', async () => {
@@ -381,5 +394,44 @@ describe('search, settings, states', () => {
     expect(document.querySelector('.cheatsheet')).toBeTruthy();
     press('x', {}, $('.cheatsheet'));
     expect(document.querySelector('.cheatsheet')).toBeNull();
+  });
+});
+
+describe('rendering only what changed', () => {
+  it('opening a task moves the selection mark without rebuilding the rows', async () => {
+    await boot('#upcoming');
+    const before = rows();
+    before[1]?.click();
+    const after = rows();
+    expect(after).toEqual(before);
+    expect(after.every((row, i) => row === before[i])).toBe(true);
+    expect(after[1]?.classList.contains('is-selected')).toBe(true);
+    expect(after[1]?.getAttribute('aria-current')).toBe('true');
+    press('Escape');
+    expect(document.querySelectorAll('.list .row.is-selected')).toHaveLength(0);
+  });
+
+  it('a backend answer with new objects but the same tasks keeps every row; a changed task gets a new one', async () => {
+    const app = await boot('#upcoming');
+    const before = rows();
+    const board = await mockInvoke('get_state');
+    // Over IPC every answer is new objects.
+    app.applyBoard(JSON.parse(JSON.stringify(board)));
+    expect(rows().every((row, i) => row === before[i])).toBe(true);
+    const first = board.tips.find((tip) => tip.id === before[0]?.dataset.id);
+    app.applyBoard(JSON.parse(JSON.stringify({ ...board, tips: board.tips.map((tip) => (tip === first ? { ...tip, title: 'Renamed' } : tip)) })));
+    expect(rows()[0]).not.toBe(before[0]);
+    expect(rows()[0]?.textContent).toContain('Renamed');
+    expect(rows()[1]).toBe(before[1]);
+  });
+
+  it('typing in the search reuses the rows that still match', async () => {
+    await boot('#upcoming');
+    const before = new Set(rows());
+    const input = $<HTMLInputElement>('.search-input');
+    input.value = 'e';
+    input.dispatchEvent(new Event('input'));
+    expect(rows().length).toBeGreaterThan(0);
+    expect(rows().every((row) => before.has(row))).toBe(true);
   });
 });

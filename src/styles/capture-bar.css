@@ -87,6 +87,14 @@
   color: var(--text-muted);
 }
 
+/* Derived from another chip (a repeat's first due): dashed, and it goes when that chip goes. */
+.chip-derived {
+  padding-right: var(--sp-2);
+  border-style: dashed;
+  background: transparent;
+  color: var(--text-muted);
+}
+
 .chip-remove {
   display: inline-flex;
   align-items: center;
@@ -104,7 +112,7 @@
 
 .chip-remove:hover {
   opacity: 1;
-  background: var(--surface-raised);
+  background: var(--border);
 }
 
 .chip-remove .icon {
@@ -143,5 +151,19 @@
     grid-template-areas:
       'input add'
       'chips chips';
+  }
+
+  /* One line of chips that scrolls sideways instead of wrapping to three. */
+  .capture-chips {
+    flex-wrap: nowrap;
+    overflow-x: auto;
+    scrollbar-width: none;
+    overscroll-behavior-x: contain;
+    /* The last chip fades at the edge, so the row reads as one that scrolls. */
+    mask-image: linear-gradient(to right, #000 calc(100% - var(--sp-5)), transparent);
+  }
+
+  .chip {
+    flex: 0 0 auto;
   }
 }

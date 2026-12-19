@@ -43,6 +43,7 @@ export class Panel {
   private readonly date = el('span', { className: 'panel-date' });
   private readonly glyph = el('span', { className: 'panel-glyph', 'aria-hidden': 'true' });
   private readonly temp = el('span', { className: 'panel-temp num' });
+  private readonly range = el('span', { className: 'panel-range num' });
   private readonly detail = el('span', { className: 'panel-weather-detail' });
   private readonly clawd = new Clawd();
   private language: Language = 'en';
@@ -54,7 +55,7 @@ export class Panel {
       { className: 'panel', 'aria-label': t('panelLabel') },
       el('div', { className: 'panel-time' }, this.hm, this.date),
       this.clawd.element,
-      el('div', { className: 'panel-weather' }, el('span', { className: 'panel-now' }, this.glyph, this.temp), this.detail),
+      el('div', { className: 'panel-weather' }, el('span', { className: 'panel-now' }, this.range, this.glyph, this.temp), this.detail),
     );
     this.tick();
   }
@@ -95,13 +96,16 @@ export class Panel {
       const look = weatherLook(w.code, w.is_day);
       mount(this.glyph, icon(weatherIcon(w.code, w.is_day), 20));
       this.temp.textContent = formatTemperature(w.temperature_c);
-      const range = w.high_c !== undefined && w.low_c !== undefined ? ` · ${t('high')} ${formatTemperature(w.high_c)} ${t('low')} ${formatTemperature(w.low_c)}` : '';
-      this.detail.textContent = `${w.location} · ${look[data.language]}${range}`;
-      this.element.title = `${w.location}: ${look[data.language]}, ${formatTemperature(w.temperature_c)}`;
+      // The day's range sits beside the temperature; the detail line keeps place and sky, short enough not to be cut.
+      const range = w.high_c !== undefined && w.low_c !== undefined ? `${t('high')} ${formatTemperature(w.high_c)} ${t('low')} ${formatTemperature(w.low_c)}` : '';
+      this.range.textContent = range;
+      this.detail.textContent = `${w.location} · ${look[data.language]}`;
+      this.element.title = `${w.location}: ${look[data.language]}, ${formatTemperature(w.temperature_c)}${range ? ` (${range})` : ''}`;
       return;
     }
     mount(this.glyph);
     this.temp.textContent = '';
+    this.range.textContent = '';
     this.detail.textContent = data.weatherStatus === 'loading' ? t('weatherLoading') : data.weatherStatus === 'error' ? t('weatherUnavailable') : t('weatherOff');
     this.element.title = this.detail.textContent;
   }

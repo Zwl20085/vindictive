@@ -42,7 +42,12 @@
   cursor: pointer;
   transition:
     background-color var(--dur-fast) var(--ease),
-    color var(--dur-fast) var(--ease);
+    color var(--dur-fast) var(--ease),
+    transform var(--dur-fast) var(--ease);
+}
+
+.tab:active {
+  transform: scale(0.97);
 }
 
 .tab:hover {
@@ -153,7 +158,14 @@
     height: 18px;
   }
 
-  /* No room for a ninth icon; Ctrl+K still opens the palette. */
+  /* Search keeps an icon of its own beside Settings, down to about 340 px. */
+  .tab-palette {
+    display: inline-flex;
+  }
+}
+
+/* Below that there is no room for another 28 px target; Ctrl+K still opens the palette. */
+@media (max-width: 339.98px) {
   .tab-palette {
     display: none;
   }
