@@ -6,6 +6,7 @@
 import { afterEach, beforeEach, vi } from 'vitest';
 import { setLocale } from '../lib/i18n';
 import { App } from '../ui/app';
+import { hideError } from '../ui/errors';
 import { closeMenu } from '../ui/menu';
 import { hideToast } from '../ui/toast';
 
@@ -31,6 +32,8 @@ export function installAppHarness(): void {
     vi.restoreAllMocks();
     closeMenu();
     hideToast();
+    // The problem banner is one element for the whole page: a message left from one test must not show in the next.
+    hideError();
     setLocale('en');
   });
 }

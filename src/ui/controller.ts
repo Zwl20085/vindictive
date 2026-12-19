@@ -28,6 +28,8 @@ const STAGE_LABEL: Readonly<Record<Stage, StringKey>> = { todo: 'stageTodo', doi
 
 export class Controller {
   private readonly queues = new Map<string, Promise<unknown>>();
+  /** Tasks whose Done is on its way to the backend. */
+  private readonly finishing = new Set<string>();
 
   constructor(private readonly host: ControllerHost) {}
 
@@ -69,9 +71,16 @@ export class Controller {
     }
   }
 
-  done(id: string): Promise<boolean> {
+  /** Finish a task; a second request while the first is still on its way is ignored (a repeating task would roll twice). */
+  async done(id: string): Promise<boolean> {
+    if (this.finishing.has(id)) return false;
+    this.finishing.add(id);
     const now = toFrontmatterTime(new Date());
-    return this.write(id, (b) => patchTip(b, id, (tip) => (tip.repeat ? tip : { ...tip, status: 'done', done_at: now })), () => call('mark_done', { id }), t('toastDone'));
+    try {
+      return await this.write(id, (b) => patchTip(b, id, (tip) => (tip.repeat ? tip : { ...tip, status: 'done', done_at: now })), () => call('mark_done', { id }), t('toastDone'));
+    } finally {
+      this.finishing.delete(id);
+    }
   }
 
   reopen(id: string): Promise<boolean> {
@@ -127,12 +136,17 @@ export class Controller {
     return this.write(id, (b) => patchTip(b, id, (tip) => ({ ...tip, order })), () => call('set_order', { id, order }));
   }
 
-  /** Change form fields in place (`update_tip` with the full form, only these fields differing). */
-  edit(id: string, patch: Partial<TipEdit>, toast?: string): Promise<boolean> {
+  /**
+   * Change form fields in place (`update_tip` with the full form, only these
+   * fields differing). `base` is the stamp the user started editing from: a
+   * file changed since then is refused as a conflict instead of overwritten.
+   * Without it, the stamp of the task as it is when the write runs.
+   */
+  edit(id: string, patch: Partial<TipEdit>, toast?: string, base?: string | null): Promise<boolean> {
     const command = async (): Promise<BoardState> => {
       const tip = this.tip(id);
       if (!tip) throw new Error(t('errAction'));
-      return call('update_tip', { id, base: tip.sha ?? null, edit: { ...editFromTip(tip), ...patch } });
+      return call('update_tip', { id, base: base === undefined ? (tip.sha ?? null) : base, edit: { ...editFromTip(tip), ...patch } });
     };
     return this.write(id, (b) => patchTip(b, id, (tip) => tipWithEdit(tip, patch)), command, toast, 'errSave');
   }

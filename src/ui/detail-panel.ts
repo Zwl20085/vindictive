@@ -6,7 +6,6 @@
  * stays mounted for as long as the task is open. So typing is never
  * interrupted and focus survives pickers and board updates.
  */
-import { Autosave } from '../lib/autosave';
 import { wordsFor } from '../lib/highlight';
 import { t, tf } from '../lib/i18n';
 import { relativePhrase } from '../lib/reldate';
@@ -18,6 +17,8 @@ import type { Controller } from './controller';
 import { figuresBlock, linksBlock, paperBlock, renderNotes, warningsBlock } from './detail-content';
 import { renderMore, updateMore } from './detail-more';
 import { renderProps } from './detail-props';
+import { EditSession } from './edit-session';
+import { tipWithEdit } from '../lib/edit';
 import { afterLayout, el, morph, mount } from './dom';
 import { icon } from './icons';
 import type { VersionedResolver } from './images';
@@ -57,13 +58,13 @@ export class DetailPanel {
   /** What the notes view and the content blocks were last built from; unchanged means no rebuild. */
   private shownNotes = '';
   private shownContent = '';
-  /** One saver per task shown, so a save still pending for the previous task goes to that task. */
-  private autosave = this.saverFor('');
+  /** One editing session (stamp, saver, held text) per task shown, so a save still pending for the previous task goes to that task. */
+  private session = this.sessionFor('');
 
   constructor(private readonly host: DetailHost) {
     this.title.addEventListener('input', () => {
       this.fitTitle();
-      this.autosave.push({ title: this.title.value.replace(/\s*\n\s*/g, ' ') });
+      this.push({ title: this.title.value.replace(/\s*\n\s*/g, ' ') });
     });
     this.title.addEventListener('keydown', (e) => {
       if (e.key === 'Enter') {
@@ -71,12 +72,15 @@ export class DetailPanel {
         this.title.blur();
       } else if (e.key === 'Escape' && this.tip && this.title.value !== this.tip.title) {
         e.stopPropagation();
-        this.autosave.cancel();
+        this.session.saver.cancel();
+        this.session.release();
         this.title.value = this.tip.title;
         this.title.blur();
       }
     });
-    this.title.addEventListener('blur', () => void this.autosave.flush());
+    this.title.addEventListener('blur', () => void this.session.saver.flush());
+    // Editing starts when a text field gets focus: the session's stamp is taken there.
+    this.element.addEventListener('focusin', (e) => this.isTextField(e.target) && this.session.begin());
     this.wireHead();
     this.blocks.append(this.content, this.moreSlot);
     const scroll = el('div', { className: 'detail-scroll' }, this.title, this.props, this.notes, this.blocks, this.foot);
@@ -90,8 +94,8 @@ export class DetailPanel {
   /** Show `tip` (a different one is a fresh open; the same one refreshes in place). */
   show(tip: Tip): void {
     if (this.tip?.id !== tip.id) {
-      void this.autosave.flush();
-      this.autosave = this.saverFor(tip.id);
+      void this.session.saver.flush();
+      this.session = this.sessionFor(tip.id);
       this.editingNotes = false;
       this.tip = tip;
       this.title.value = tip.title;
@@ -108,7 +112,7 @@ export class DetailPanel {
 
   /** Save anything pending (closing, switching tasks). */
   flush(): Promise<void> {
-    return this.autosave.flush();
+    return this.session.saver.flush();
   }
 
   focusTitle(): void {
@@ -116,25 +120,45 @@ export class DetailPanel {
     this.title.select();
   }
 
-  private saverFor(id: string): Autosave<Partial<TipEdit>> {
-    return new Autosave<Partial<TipEdit>>({
-      delay: TEXT_SAVE_MS,
-      merge: (a, b) => ({ ...a, ...b }),
-      save: async (patch) => {
-        if (id) await this.host.actions.edit(id, patch);
-      },
+  private sessionFor(id: string): EditSession {
+    const session: EditSession = new EditSession(id, TEXT_SAVE_MS, (patch, base) => this.host.actions.edit(id, patch, undefined, base), {
+      sha: () => (this.tip?.id === id ? (this.tip.sha ?? null) : null),
+      editing: () => this.isTextField(document.activeElement) && this.element.contains(document.activeElement),
+      refused: (held) => this.session === session && this.showHeld(held),
     });
+    return session;
+  }
+
+  private isTextField(node: EventTarget | null): boolean {
+    return node instanceof HTMLElement && node.matches('textarea, input:not([type="color"]), select');
+  }
+
+  /** Typed text: part of the editing session. */
+  private push(patch: Partial<TipEdit>): void {
+    this.session.begin();
+    this.session.saver.push(patch);
   }
 
   private patch(patch: Partial<TipEdit>, immediate: boolean): void {
-    this.autosave.push(patch);
-    if (immediate) void this.autosave.flush();
+    if (!immediate) this.session.begin();
+    this.session.saver.push(patch);
+    if (immediate) void this.session.saver.flush();
+  }
+
+  /** A refused save: put the user's text back where it was typed, so nothing is lost. */
+  private showHeld(held: Partial<TipEdit>): void {
+    if (!this.tip) return;
+    if (held.title !== undefined && document.activeElement !== this.title) this.title.value = held.title;
+    if (held.body !== undefined && !this.editingNotes) this.editNotes(held.body);
+    if (this.more) updateMore(this.more, tipWithEdit(this.tip, held));
   }
 
   private renderAll(tip: Tip, fresh: boolean): void {
     this.element.setAttribute('aria-label', `${t('details')}: ${tip.title}`);
     this.element.dataset.id = tip.id;
-    if (document.activeElement !== this.title && !this.autosave.pending && this.title.value !== tip.title) this.title.value = tip.title;
+    const held = this.session.held;
+    const title = held?.title ?? tip.title;
+    if (document.activeElement !== this.title && !this.session.saver.pending && this.title.value !== title) this.title.value = title;
     this.title.setAttribute('aria-label', t('titleLabel'));
     this.renderHead(tip);
     const props = renderProps(tip, this.propsHost());
@@ -142,7 +166,7 @@ export class DetailPanel {
     else mount(this.props, props);
     if (!this.editingNotes) this.renderNotesView(tip);
     this.renderContent(tip);
-    if (!fresh && this.more) updateMore(this.more, tip);
+    if (!fresh && this.more) updateMore(this.more, held ? tipWithEdit(tip, held) : tip);
     const created = parseNaive(tip.created?.replace(' ', 'T'));
     this.foot.textContent = created ? tf('created', { when: relativePhrase(created, new Date(), locale(), false) }) : '';
     this.foot.title = created ? formatDateTime(created) : '';
@@ -223,18 +247,19 @@ export class DetailPanel {
     if (hadFocus) box.focus();
   }
 
-  private editNotes(): void {
+  /** Edit the notes; `text` reopens the editor on text a refused save kept. */
+  private editNotes(text?: string): void {
     if (!this.tip) return;
     this.editingNotes = true;
     const area = el('textarea', { className: 'notes-edit field', spellcheck: 'false', 'aria-label': t('notes'), placeholder: t('addNotes') });
-    area.value = this.tip.body;
+    area.value = text ?? this.tip.body;
     const fit = (): void => {
       area.style.height = 'auto';
       area.style.height = `${area.scrollHeight + 2}px`;
     };
     area.addEventListener('input', () => {
       fit();
-      this.autosave.push({ body: area.value });
+      this.push({ body: area.value });
     });
     area.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
@@ -244,7 +269,7 @@ export class DetailPanel {
     });
     area.addEventListener('blur', () => {
       this.editingNotes = false;
-      void this.autosave.flush();
+      void this.session.saver.flush();
       this.shownNotes = '';
       if (this.tip) this.renderNotesView({ ...this.tip, body: area.value });
     });

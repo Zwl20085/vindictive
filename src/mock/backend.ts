@@ -62,17 +62,47 @@ function freshStore(): MockStore {
   return { tips: sampleTips(new Date()), settings: SAMPLE_SETTINGS, lastSync: toNaive(new Date()), trash: [], undo: [] };
 }
 
-let store: MockStore = freshStore();
-let stamps = 0;
-const listeners = new Map<string, Set<Listener>>();
-
-/** Tests: start again from the sample data. */
-export function resetMock(tips?: Tip[]): void {
-  store = { ...freshStore(), ...(tips ? { tips } : {}) };
+/**
+ * Tests: how the mock answers in time. By default every command answers at
+ * once and `board-updated` is emitted synchronously; real IPC is neither.
+ * `latencyMs` delays each command before it runs; `emitDelayMs` delivers
+ * events later; `outOfOrder` delays every other event twice as long, so a
+ * newer board can arrive before an older one.
+ */
+export interface MockTiming {
+  latencyMs: number;
+  emitDelayMs: number;
+  outOfOrder: boolean;
 }
 
+const INSTANT: MockTiming = { latencyMs: 0, emitDelayMs: 0, outOfOrder: false };
+
+let store: MockStore = freshStore();
+let stamps = 0;
+let timing: MockTiming = INSTANT;
+let emits = 0;
+const listeners = new Map<string, Set<Listener>>();
+
+/** Tests: start again from the sample data (and instant timing). */
+export function resetMock(tips?: Tip[]): void {
+  store = { ...freshStore(), ...(tips ? { tips } : {}) };
+  timing = INSTANT;
+  emits = 0;
+}
+
+/** Tests: answer late and / or deliver events late or out of order (see `MockTiming`). */
+export function setMockTiming(next: Partial<MockTiming>): void {
+  timing = { ...timing, ...next };
+}
+
+/** How many commands each name received since the last reset of the counter. */
+export const mockCalls = new Map<string, number>();
+
 function emit<E extends keyof Events>(event: E, payload: Events[E]): void {
-  listeners.get(event)?.forEach((cb) => cb(payload));
+  const deliver = (): void => listeners.get(event)?.forEach((cb) => cb(payload));
+  const delay = timing.emitDelayMs * (timing.outOfOrder && ++emits % 2 === 1 ? 2 : 1);
+  if (delay > 0) setTimeout(deliver, delay);
+  else deliver();
 }
 
 export function mockListen<E extends keyof Events>(event: E, cb: (payload: Events[E]) => void): () => void {
@@ -274,6 +304,8 @@ const handlers: { [K in CommandName]: (args: Parameters<Commands[K]>[0]) => Retu
 };
 
 export async function mockInvoke<K extends CommandName>(cmd: K, args?: Parameters<Commands[K]>[0]): Promise<ReturnType<Commands[K]>> {
+  mockCalls.set(cmd, (mockCalls.get(cmd) ?? 0) + 1);
+  if (timing.latencyMs > 0) await new Promise((resolve) => setTimeout(resolve, timing.latencyMs));
   const handler = handlers[cmd] as (a: unknown) => ReturnType<Commands[K]> | Promise<ReturnType<Commands[K]>>;
   return handler(args);
 }
