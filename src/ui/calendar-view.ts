@@ -145,7 +145,7 @@ function agenda(o: CalendarOptions, days: Map<string, Tip[]>): HTMLElement {
       open.addEventListener('click', () => o.onOpenDay(key));
       const head = el('header', { className: 'section-head' }, open, el('span', { className: 'section-count num', text: String(tips.length), 'aria-label': countTasks(tips.length) }));
       dayDropTarget(head, key, o.onDrop);
-      return el('section', { className: 'list-section' }, head, el('ul', { className: 'rows', role: 'list', 'aria-label': label }, ...tips.map((tip) => renderRow(tip, o.host))));
+      return el('section', { className: 'list-section' }, head, el('ul', { className: 'rows', role: 'list', 'aria-label': label }, ...tips.map((tip) => renderRow(tip, o.host, { clockOnly: true }))));
     }),
   );
 }

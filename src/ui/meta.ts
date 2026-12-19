@@ -2,8 +2,8 @@
 import { checklistProgress } from '../lib/checklist';
 import { progressSegments } from '../lib/progress';
 import { formatDateTime, kindLabel, t, tf, type StringKey } from '../lib/i18n';
-import { relativeDue } from '../lib/reldate';
-import { parseNaive } from '../lib/time';
+import { dueHasTime, relativeDue } from '../lib/reldate';
+import { formatClock, parseNaive } from '../lib/time';
 import { urgencyOfNaive } from '../lib/urgency';
 import type { Kind, Language, Stage, Tip } from '../types';
 import { el } from './dom';
@@ -15,10 +15,11 @@ export const STAGE_LABEL: Readonly<Record<Stage, StringKey>> = { todo: 'stageTod
 export const ROW_TAGS = 1;
 
 /** Relative due coloured by urgency, or `null` without a due. */
-export function dueText(tip: Tip, now: Date, lang: Language): HTMLElement | null {
-  const text = relativeDue(tip, now, lang);
-  if (!text) return null;
+export function dueText(tip: Tip, now: Date, lang: Language, clockOnly = false): HTMLElement | null {
   const at = parseNaive(tip.due_at);
+  // Under a heading that already names the day (the calendar agenda) only the time is news.
+  const text = clockOnly ? (at && dueHasTime(tip) ? formatClock(at) : undefined) : relativeDue(tip, now, lang);
+  if (!text) return null;
   const span = el('span', { className: 'due num', text, title: at ? formatDateTime(at, lang) : undefined });
   span.dataset.urgency = tip.status === 'done' ? 'none' : urgencyOfNaive(tip.due_at, now);
   return span;

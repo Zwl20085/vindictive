@@ -142,6 +142,21 @@ describe('renderScore', () => {
     expect(tipNode.textContent).toContain('Still ahead');
   });
 
+  it('a keyboard tooltip sits above the grid, so it never covers the cells the arrows move to', () => {
+    const root = mountScore(options(TIPS));
+    const tipNode = root.querySelector<HTMLElement>('.score-tip') as HTMLElement;
+    const grid = root.querySelector<HTMLElement>('.score-grid') as HTMLElement;
+    const target = cell(root, '2026-12-15');
+    Object.defineProperty(grid, 'offsetTop', { configurable: true, value: 20 });
+    Object.defineProperty(target, 'offsetTop', { configurable: true, value: 90 });
+    target.dispatchEvent(new MouseEvent('mouseover', { bubbles: true }));
+    expect(tipNode.style.top).toBe('110px');
+    expect(tipNode.dataset.place).toBe('cell');
+    target.dispatchEvent(new FocusEvent('focusin', { bubbles: true }));
+    expect(tipNode.style.top).toBe('20px');
+    expect(tipNode.dataset.place).toBe('grid');
+  });
+
   it('streak and oldest overdue; the oldest opens the task', () => {
     const o = options(TIPS);
     const root = mountScore(o);

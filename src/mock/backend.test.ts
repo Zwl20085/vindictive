@@ -61,6 +61,16 @@ describe('mock mark_done', () => {
     expect(rolled?.due_at).toBe(toNaive(expected));
     expect(rolled?.due).toBe(toNaive(expected).slice(0, 16).replace('T', ' '));
   });
+  it('records the finish of a repeating tip in done_at, as Rust does (Score counts it)', async () => {
+    const before = (await mockInvoke('get_state')).tips.find((t) => t.repeat?.startsWith('weekly'));
+    if (!before) throw new Error('sample has no weekly tip');
+    const stamp = toNaive(new Date()).slice(0, 16).replace('T', ' ');
+    const after = await mockInvoke('mark_done', { id: before.id });
+    const rolled = after.tips.find((t) => t.id === before.id);
+    expect(rolled?.status).toBe('open');
+    expect(rolled?.done_at?.slice(0, 13)).toBe(stamp.slice(0, 13));
+    expect(rolled?.done_at).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/);
+  });
   it('closes a one-off tip', async () => {
     const created = await mockInvoke('create_tip', { text: 'One-off thing' });
     const tip = created.tips.find((t) => t.title === 'One-off thing');

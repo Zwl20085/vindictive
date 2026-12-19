@@ -63,6 +63,11 @@
   border-color: var(--text);
 }
 
+/* The focus ring covers the cell's own border, so a focused listed day shows one ring, not two. */
+.score-cell:focus-visible {
+  outline-offset: -1px;
+}
+
 /* Today: a short ink bar under its square. */
 .score-cell[aria-current='date']::after {
   content: '';
@@ -148,6 +153,11 @@
   white-space: nowrap;
   pointer-events: none;
   transform: translate(-50%, calc(-100% - var(--sp-1)));
+}
+
+/* Above the grid (keyboard focus): over the month names, clear of every cell. */
+.score-tip[data-place='grid'] {
+  transform: translate(-50%, calc(-100% - 2px));
 }
 
 .score-tip-date {

@@ -92,26 +92,35 @@ function gridKeys(grid: HTMLElement, o: ScoreCalendarOptions, weeks: number): vo
   });
 }
 
-/** One floating label for the grid, placed over the cell under the pointer or focus. */
+/**
+ * One floating label for the grid. Under the pointer it sits over the hovered
+ * cell; for keyboard focus it sits above the grid, over the column, so it
+ * never hides the cells the arrow keys move to.
+ */
 function wireTooltip(wrap: HTMLElement, grid: HTMLElement, cells: ReadonlyMap<string, DayCell>): HTMLElement {
   const date = el('span', { className: 'score-tip-date display' });
   const counts = el('span', { className: 'score-tip-counts' });
   const tip = el('div', { className: 'score-tip', 'aria-hidden': 'true', hidden: true }, date, counts);
-  const show = (node: HTMLElement): void => {
+  const show = (node: HTMLElement, place: 'cell' | 'grid'): void => {
     const cell = cells.get(node.dataset.day ?? '');
     if (!cell) return;
     date.textContent = longDate(cell.date);
     counts.textContent = cellSummary(cell);
     tip.hidden = false;
+    tip.dataset.place = place;
     const half = tip.offsetWidth / 2;
     const centre = grid.offsetLeft + node.offsetLeft + node.offsetWidth / 2;
     tip.style.left = `${Math.max(half, Math.min(wrap.clientWidth - half, centre))}px`;
-    tip.style.top = `${grid.offsetTop + node.offsetTop}px`;
+    tip.style.top = `${grid.offsetTop + (place === 'cell' ? node.offsetTop : 0)}px`;
   };
   const hide = (): void => void (tip.hidden = true);
-  const cellOf = (event: Event): HTMLElement | null => (event.target as HTMLElement).closest<HTMLElement>('.score-cell');
-  grid.addEventListener('mouseover', (event) => void (cellOf(event) && show(cellOf(event) as HTMLElement)));
-  grid.addEventListener('focusin', (event) => void (cellOf(event) && show(cellOf(event) as HTMLElement)));
+  const on = (type: string, place: 'cell' | 'grid'): void =>
+    grid.addEventListener(type, (event) => {
+      const node = (event.target as HTMLElement).closest<HTMLElement>('.score-cell');
+      if (node) show(node, place);
+    });
+  on('mouseover', 'cell');
+  on('focusin', 'grid');
   grid.addEventListener('mouseleave', hide);
   grid.addEventListener('focusout', hide);
   return tip;

@@ -190,6 +190,12 @@ body:has(.capture[hidden]) .toast-region {
   bottom: var(--sp-5);
 }
 
+/* ...and the page keeps room under its end for it, so scrolled to the bottom the toast never covers the last
+   row (the trash's Restore buttons). Toast: 2 x --sp-2 padding + --hit + 2 px border; --sp-2 of air above it. */
+body:has(.capture[hidden]) .view-scroll {
+  padding-bottom: calc(var(--sp-5) + var(--sp-2) * 3 + var(--hit) + 2px);
+}
+
 .toast {
   display: flex;
   align-items: center;

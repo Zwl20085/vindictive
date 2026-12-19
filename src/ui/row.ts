@@ -49,15 +49,20 @@ function cell(name: string, content: HTMLElement | null): HTMLElement {
   return el('span', { className: `cell cell-${name}` }, content);
 }
 
+export interface RowOptions {
+  /** The list's heading names the day: the due cell shows only the time. */
+  clockOnly?: boolean;
+}
+
 /** One task row. */
-export function renderRow(tip: Tip, host: RowHost): HTMLElement {
+export function renderRow(tip: Tip, host: RowHost, options: RowOptions = {}): HTMLElement {
   const row = el('li', { className: 'row', tabindex: '0', 'aria-label': tip.title });
   wireTaskGestures(row, tip, host);
   const title = el('span', { className: 'row-title', text: tip.title, title: tip.title });
   row.append(
     taskTickbox(tip, host, row),
     el('div', { className: 'row-main' }, title, kindIcon(tip), checklistText(tip), stageChip(tip)),
-    el('div', { className: 'row-meta' }, cell('extras', extraIcons(tip, host.lang)), cell('prio', priorityText(tip)), cell('due', dueText(tip, host.now, host.lang)), cell('tags', tagList(tip.tags))),
+    el('div', { className: 'row-meta' }, cell('extras', extraIcons(tip, host.lang)), cell('prio', priorityText(tip)), cell('due', dueText(tip, host.now, host.lang, options.clockOnly)), cell('tags', tagList(tip.tags))),
     strip(tip, host),
   );
   return row;
