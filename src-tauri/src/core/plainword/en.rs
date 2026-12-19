@@ -2,7 +2,8 @@
 //! as a date at the start of a line too (`tomorrow`, `5pm`, `17:00`) and
 //! *weak* when it is only trusted at the end of the line (`friday`,
 //! `dec 24`, `at 5`, `every monday`); `core/capture.rs` applies that rule,
-//! and keeps any phrase in the middle of the title as title text.
+//! and keeps a phrase in the middle of the title as title text, except a
+//! strong clock time right after `at` (`Meet Sam at 17:00 about budget`).
 
 use std::sync::LazyLock;
 
@@ -37,8 +38,9 @@ pub fn is_connector(word: &str) -> bool {
 }
 
 /// A Title-Cased run of at least this many words that ends the line with a
-/// date word in it is a title: `Watch The Day After Tomorrow`.
-pub const TITLE_RUN: usize = 3;
+/// date word in it is a title: `Watch The Day After Tomorrow`. Three words
+/// are not enough (`Call Mom Tomorrow` is read as due tomorrow).
+pub const TITLE_RUN: usize = 4;
 
 /// As typed, the word starts with an upper-case letter.
 pub fn is_title_cased(word: &str) -> bool {

@@ -14,8 +14,8 @@ export interface EnHit {
 export const enNorm = (word: string): string => word.replace(/[,.;:!?]+$/, '').toLowerCase();
 export const isConnector = (w: string | undefined): boolean => w === 'at' || w === 'on' || w === 'by';
 
-/** A Title-Cased run of at least this many words that ends the line with a date word in it is a title ("Watch The Day After Tomorrow"). */
-export const TITLE_RUN = 3;
+/** A Title-Cased run of at least this many words that ends the line with a date word in it is a title ("Watch The Day After Tomorrow"); three are not enough ("Call Mom Tomorrow" is read). */
+export const TITLE_RUN = 4;
 /** As typed, the word starts with an upper-case letter (Rust: `char::is_uppercase`). */
 export const isTitleCased = (word: string): boolean => /^\p{Uppercase}/u.test(word);
 /** Nouns after which a bare `n/m` is a label, not a date: `Room 1/13`, `chapter 3/14`. */

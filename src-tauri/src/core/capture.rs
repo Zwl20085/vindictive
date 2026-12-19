@@ -254,8 +254,10 @@ fn priority(text: &str) -> Option<Priority> {
 /// ends the line, read from the right, where weak phrases count (markers are
 /// not slots, so a trailing `#tag` never hides the end); then the run of
 /// strong phrases that starts the line. A phrase in the middle, with title
-/// words after it, stays in the title. An `at` / `on` / `by` just before a
-/// phrase goes with it. `cased[k]`: slot `k` was typed Title-Cased.
+/// words after it, stays in the title, except a clock time introduced by
+/// `at` (`Meet Sam at 17:00 about budget`; `Fix the 10:30 bug` keeps its
+/// time). An `at` / `on` / `by` just before a phrase goes with it.
+/// `cased[k]`: slot `k` was typed Title-Cased.
 fn english_hits(
     slots: &[(usize, Option<String>)],
     cased: &[bool],
@@ -292,6 +294,16 @@ fn english_hits(
         found.push((slots[start].0, hit.effects));
         j = start + hit.len;
     }
+    while j < end {
+        match at_clock(&words[..end], j, today) {
+            Some((start, len, effects)) => {
+                taken[j..start + len].iter_mut().for_each(|t| *t = true);
+                found.push((slots[start].0, effects));
+                j = start + len;
+            }
+            None => j += 1,
+        }
+    }
     let tokens = (0..words.len())
         .filter(|&k| taken[k])
         .map(|k| slots[k].0)
@@ -299,10 +311,32 @@ fn english_hits(
     (tokens, found)
 }
 
+/// In the middle of the line: a strong clock time right after the `at` at
+/// word `j`, as (first word of the phrase, its length, its effects). The
+/// reading that covers more words wins (`at 10:30 pm` is 22:30); on a tie
+/// the `at` phrase itself, so `at 5:30` is 17:30, as at the end of a line.
+fn at_clock(
+    words: &[Option<String>],
+    j: usize,
+    today: NaiveDate,
+) -> Option<(usize, usize, Vec<Effect>)> {
+    if words[j].as_deref() != Some("at") {
+        return None;
+    }
+    let clock = |h: &en::Hit| h.effects.iter().all(|e| matches!(e, Effect::Time(_)));
+    let phrase = en::longest_at(words, j, today, true).filter(|h| h.len > 1 && clock(h));
+    let next = en::longest_at(words, j + 1, today, true).filter(clock);
+    match (phrase, next) {
+        (Some(p), Some(n)) if n.len + 1 > p.len => Some((j + 1, n.len, n.effects)),
+        (Some(p), _) => Some((j, p.len, p.effects)),
+        (None, n) => n.map(|n| (j + 1, n.len, n.effects)),
+    }
+}
+
 /// The phrase `start..end` that ends the line is title text after all: a
 /// bare `n/m` after a label noun (`Room 1/13`), or a Title-Cased run of
 /// `en::TITLE_RUN` words or more ending with it, every word of the phrase
-/// Title-Cased (`Watch The Day After Tomorrow`, `Read Before Midnight`).
+/// Title-Cased (`Watch The Day After Tomorrow`; not `Call Mom Tomorrow`).
 fn end_is_title(words: &[Option<String>], cased: &[bool], start: usize, end: usize) -> bool {
     let word = |k: usize| words[k].as_deref();
     let label = end - start == 1

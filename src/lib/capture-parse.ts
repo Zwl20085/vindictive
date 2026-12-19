@@ -165,7 +165,7 @@ function phraseEndingAt(words: readonly (string | undefined)[], today: Ymd): [nu
  * The phrase `[start, end)` that ends the line is title text after all: a
  * bare `n/m` after a label noun (`Room 1/13`), or a Title-Cased run of
  * `TITLE_RUN` words or more that ends with the phrase (`Watch The Day After
- * Tomorrow`, `Read Before Midnight`).
+ * Tomorrow`; not `Call Mom Tomorrow`).
  */
 function endIsTitle(words: readonly (string | undefined)[], cased: readonly boolean[], start: number, end: number): boolean {
   if (end - start === 1 && isSlashWord(words[start]) && start > 0 && isLabelNoun(words[start - 1])) return true;
@@ -180,7 +180,8 @@ function endIsTitle(words: readonly (string | undefined)[], cased: readonly bool
  * that ends the line (weak ones count; markers are not words, so a trailing
  * `#tag` or `!high` does not hide the end), then the run of strong phrases
  * that starts it. A phrase in the middle, with title words after it, stays in
- * the title (`Fix the 10:30 bug`). `at` / `on` / `by` just before a phrase go with it.
+ * the title (`Fix the 10:30 bug`), except a clock time introduced by `at`
+ * (`Meet Sam at 17:00 about budget`). `at` / `on` / `by` just before a phrase go with it.
  */
 function readEnglish(s: State, tokens: readonly Token[], today: Ymd): void {
   const words = s.slots.map(([, w]) => w);
@@ -205,7 +206,17 @@ function readEnglish(s: State, tokens: readonly Token[], today: Ymd): void {
     record(start, end, connector, hit.effects);
     end = connector ?? start;
   }
-  readLeading(words.slice(0, end), today, record);
+  const head = words.slice(0, end);
+  for (let j = readLeading(head, today, record); j < end; ) {
+    const clock = atClock(head, j, today);
+    if (!clock) {
+      j += 1;
+      continue;
+    }
+    const [start, hit] = clock;
+    record(start, start + hit.len, start > j ? j : undefined, hit.effects);
+    j = start + hit.len;
+  }
   taken.forEach((t, k) => {
     if (!t) return;
     s.title[tokenOf(k)] = undefined;
@@ -213,16 +224,35 @@ function readEnglish(s: State, tokens: readonly Token[], today: Ymd): void {
   });
 }
 
-/** The run of strong phrases that starts the line (`tomorrow 9am call mum`, `at 9am call mum`). */
-function readLeading(head: readonly (string | undefined)[], today: Ymd, record: (start: number, stop: number, connector: number | undefined, effects: Effect[]) => void): void {
-  for (let j = 0; j < head.length; ) {
+/**
+ * In the middle of the line: a strong clock time right after the `at` at word
+ * `j`, as [first word of the phrase, hit]. The reading that covers more
+ * words wins (`at 10:30 pm` is 22:30); on a tie the `at` phrase itself, so
+ * `at 5:30` is 17:30, as at the end of a line.
+ */
+function atClock(words: readonly (string | undefined)[], j: number, today: Ymd): [number, EnHit] | undefined {
+  if (words[j] !== 'at') return undefined;
+  const clock = (h: EnHit | undefined): h is EnHit => h !== undefined && h.effects.every((e) => e.type === 'time');
+  const found = longestAt(words, j, today, true);
+  const phrase = clock(found) && found.len > 1 ? found : undefined;
+  const after = longestAt(words, j + 1, today, true);
+  const next = clock(after) ? after : undefined;
+  if (next && (!phrase || next.len + 1 > phrase.len)) return [j + 1, next];
+  return phrase ? [j, phrase] : undefined;
+}
+
+/** The run of strong phrases that starts the line (`tomorrow 9am call mum`, `at 9am call mum`); returns where it stops. */
+function readLeading(head: readonly (string | undefined)[], today: Ymd, record: (start: number, stop: number, connector: number | undefined, effects: Effect[]) => void): number {
+  let j = 0;
+  while (j < head.length) {
     const afterConnector = isConnector(head[j]) ? longestAt(head, j + 1, today, true) : undefined;
     const hit = afterConnector ?? longestAt(head, j, today, true);
-    if (!hit) return;
+    if (!hit) return j;
     const start = afterConnector ? j + 1 : j;
     record(start, start + hit.len, afterConnector ? j : undefined, hit.effects);
     j = start + hit.len;
   }
+  return j;
 }
 
 const RULE_RE = /^(daily|weekdays|weekly on (mon|tue|wed|thu|fri|sat|sun)|monthly on ([0-9]{1,2})|yearly on ([0-9]{2})-([0-9]{2}))(?: at ([0-9]{2}):([0-9]{2}))?$/;

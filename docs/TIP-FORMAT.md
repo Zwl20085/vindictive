@@ -274,14 +274,20 @@ title, and you can remove a wrong chip or quote the word.
    names, `next …`, `this …`, `in N days`, month names with a day, `12/24`,
    `at 5`, `noon`, `midnight`, and English `every …` repeats) is read only
    at the end. A phrase in the middle with more title words after it stays
-   in the title, however strong. So `pay rent friday 5pm #home` is due
-   Friday 17:00 and `tomorrow call mum` tomorrow, while `Fix the 10:30 bug`,
+   in the title, however strong, with one exception: a clock time right
+   after `at` (`17:00`, `9:30`, `5pm`, `10:30 pm`) is read anywhere, so
+   `Meet Sam at 17:00 about budget` is due 17:00 with the title `Meet Sam
+   about budget` (`at 5:30` is 17:30 there too; a bare `at 5` or `at noon`
+   in the middle stays). So `pay rent friday 5pm #home` is due Friday
+   17:00 and `tomorrow call mum` tomorrow, while `Fix the 10:30 bug`,
    `Watch Tonight Show`, `monday blues article`, `every day review` and
    `results in 3 days of data` keep their words. Two more cases keep a
-   line-ending phrase in the title: a run of three or more Title-Cased
-   words that ends with it (`Watch The Day After Tomorrow`, `Read Before
-   Midnight`; but `Buy Gifts Dec 24` is read, since a number is not
-   Title-Cased), and a bare `n/m` right after a label noun such as room,
+   line-ending phrase in the title: a run of four or more Title-Cased
+   words that ends with it (`Watch The Day After Tomorrow`; but `Buy Gifts
+   Dec 24` is read, since a number is not Title-Cased, and so are `Call Mom
+   Tomorrow` and, as a known trade-off, `Read Before Midnight`, which are
+   only three words; quote or escape the word to keep it), and a bare
+   `n/m` right after a label noun such as room,
    chapter, page, issue, gate, seat or table (`Room 1/13`). Chinese phrases
    are read wherever they are, as before.
 2. **Words that are also ordinary words** need more than their spelling:
