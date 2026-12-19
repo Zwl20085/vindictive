@@ -9,6 +9,112 @@ conventional-commit history; the version a commit shipped in is the first
 
 ## [Unreleased]
 
+## [0.9.0] - 2026-12-19
+
+### Added
+
+- Score, a ninth view (sidebar, narrow tab, key `9`, `#score`, palette and
+  cheat sheet): this week's done, on time, late and still overdue against last
+  week; a keyboard-reachable 12-week tick calendar with a tooltip, late days
+  outlined and the day's finished tasks listed below; the on-time streak; the
+  oldest overdue task; done versus open ticks per tag. Computed from the tasks
+  the board already carries (a recurring task counts by its latest roll); new
+  `--score-1/2/3` ink steps with a 3:1 contrast test in both themes.
+- CLI: `summary` (overdue, due today, next 7 days, inbox, pinned, done today,
+  broken files and the next tip); `list --due overdue|today|week|none`,
+  `--sort board|due|priority|title` and `--limit N`, with `total` in the JSON;
+  `add --stdin`; `done`, `reopen` and `delete` take several ids, report each
+  one in `data.results` and end with code `partial` if any failed. All
+  additive: existing commands, flags, the JSON envelope and exit codes are
+  unchanged.
+- First close of the app window: when the window comes back from the tray, a
+  notice says the app kept running there and how to quit; once ever ("Got it").
+- A repeat typed without a date shows its first due as a dashed chip beside
+  the repeat chip.
+- Development: `?seed=N` seeds the browser mock with N generated tasks
+  (development builds only), and the mock carries ten weeks of finished tasks.
+
+### Changed
+
+- Quick capture reads a plain-word date only where a date belongs: in the run
+  of phrases that ends the line or the run of strong phrases (`tomorrow`,
+  `5pm`, `17:00`, an ISO date) that starts it. A phrase in the middle stays in
+  the title (`Fix the 10:30 bug`, `monday blues article`), except a clock time
+  right after `at` (`Meet Sam at 17:00 about budget` is due 17:00; `at 5:30`
+  is 17:30 there as at the end). A date word that ends a run of four or more
+  Title-Cased words stays in the title (`Watch The Day After Tomorrow`);
+  three are read (`Call Mom Tomorrow`, and, as a known trade-off, `Read Before
+  Midnight`). The TypeScript and Rust parsers stay identical, held to the
+  shared vectors.
+- Writing a task file patches only the frontmatter keys that changed:
+  comments, unknown keys, their order and quoting stay byte for byte, the BOM
+  and line endings are kept, and defaults are not injected. A header the
+  patcher cannot be sure of is written whole, as before.
+- Completing a repeating task keeps its reminders (offsets as written,
+  absolute times moved by the same step as `due`) and a date-only due stays
+  date-only; a repeating task whose due does not parse is refused with a clear
+  error and its file is left alone (CLI code `invalid`).
+- Drag reorder in Inbox and Pinned uses board-wide order keys, so a dropped
+  task lands just before the target.
+- Widget mode: text on see-through parts carries a halo and quiet inks step
+  towards full ink as the opacity goes down; hover and selection tint at the
+  surface's own opacity. Narrow layouts keep the search button down to 360 px,
+  capture chips scroll on one line, and day words in sentences read naturally
+  ("Moved to Thursday", "Date removed").
+- The app honours `VINDICTIVE_TIPS_DIR` only together with
+  `VINDICTIVE_DATA_DIR`, so a value exported for the CLI no longer points the
+  installed app at another folder.
+- Toolchain: Node 24 for development and CI (`.nvmrc`; `engines` states the
+  real floor, Node 22.22.2+ or 24.15+); Vitest 5, @vitest/coverage-v8 5 and
+  jsdom 31; the crate declares `rust-version = "1.94"`; the release workflow
+  uses tauri-action 1.0.1.
+
+### Fixed
+
+- The detail panel patches in place: typing in a More field keeps focus across
+  autosaves, pickers and board updates.
+- Autosave saves against the file as it was when editing started, so a change
+  another app made meanwhile is refused as a conflict instead of overwritten;
+  the text you typed is kept. Done runs once per press.
+- Create, trash and restore never replace a file that took the name
+  meanwhile.
+- Undo runs one at a time, and an entry whose undo failed for a passing reason
+  stays on the stack.
+- Enter and Space on buttons, chips, links and More's summary inside rows and
+  the panel activate them instead of opening the row.
+- The palette keeps its keys after a click inside it; Enter that confirms an
+  IME word is ignored everywhere; menus close when focus leaves them.
+
+### Security
+
+- Rendered notes cannot navigate the app window: the sanitiser forbids `map`,
+  `area` and `form`, an SVG anchor's `xlink:href` is promoted or dropped, and
+  the click interceptor catches every `a` and `area`, HTML or SVG.
+- A navigation guard keeps the board and capture webviews on the app's own
+  pages (and the dev server in debug builds); anything else is refused and
+  logged.
+- The windows are granted only the permissions the frontend uses (event
+  listen/unlisten, window dragging, the debug devtools toggle and the opener
+  for http(s) links) instead of `core:default` and `opener:default`; a test
+  pins the list to the frontend's imports.
+- Network bodies (weather, paper metadata) are capped at 2 MiB and redirects
+  stay on the app's own hosts; task files over 4 MiB are listed as broken
+  without being read, and broken files are re-read with a back-off.
+- `cargo audit` runs with no ignores (the zip 4.x advisories are gone).
+
+### Performance
+
+- Folder scans read and parse changed files several at a time, a file just
+  listed skips the full path resolution, board updates move the board instead
+  of copying every task, the offline cache is written on the scheduler tick
+  instead of on every change, and `next_up` and the board order come from one
+  pass. A timing harness (`cargo test -- --ignored`, temp folders only) covers
+  2 000 and 10 000 tasks.
+- The interface reuses rows, moves the selection mark in place and keeps the
+  previous object for every unchanged task. In the real app with 2 000 tasks,
+  opening a task takes about 20 ms and a completed task reaches the file about
+  120-150 ms after its 240 ms strike-and-fade.
+
 ## [0.8.1] - 2026-12-18
 
 ### Added
@@ -515,7 +621,8 @@ plugin version mismatch. 0.5.1 is the same code plus that fix.
 
 - First release: an always-on-top tile board synced with GitHub.
 
-[Unreleased]: https://github.com/Zwl20085/vindictive/compare/v0.8.1...HEAD
+[Unreleased]: https://github.com/Zwl20085/vindictive/compare/v0.9.0...HEAD
+[0.9.0]: https://github.com/Zwl20085/vindictive/compare/v0.8.1...v0.9.0
 [0.8.1]: https://github.com/Zwl20085/vindictive/compare/v0.8.0...v0.8.1
 [0.8.0]: https://github.com/Zwl20085/vindictive/compare/v0.6.1...v0.8.0
 [0.6.1]: https://github.com/Zwl20085/vindictive/compare/v0.6.0...v0.6.1
