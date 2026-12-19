@@ -84,6 +84,16 @@ export function calendarStep(key: string): { days: number } | { months: number }
   return undefined;
 }
 
+/** Controls that Enter and Space activate themselves (a row's own Enter = open must not take the key from them). */
+const ACTIVATABLE = 'button, a[href], summary, select, [role="button"], [role="checkbox"], [role="switch"], [role^="menuitem"], [role="option"], [role="tab"]';
+
+/** Enter or Space on a control inside a row or the panel: leave it to the control. */
+export function activatesControl(event: KeyboardEvent): boolean {
+  if (event.key !== 'Enter' && event.key !== ' ') return false;
+  const target = event.target as Element | null;
+  return !!target?.closest?.(ACTIVATABLE);
+}
+
 /** The shortcut `event` triggers, if any. */
 export function findShortcut(event: KeyboardEvent): Shortcut | undefined {
   return SHORTCUTS.find((s) => s.match(event));

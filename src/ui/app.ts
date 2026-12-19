@@ -37,7 +37,7 @@ import { parseHash, toHash } from './route';
 import type { RowHost } from './row-actions';
 import { renderSettings } from './settings';
 import { applyDocumentSettings } from './document-settings';
-import { dispatchKey } from './shortcuts';
+import { activatesControl, dispatchKey } from './shortcuts';
 import { renderSidebar } from './sidebar';
 import { isListRoute, sameRoute, Store, type Route, type UiState } from './store';
 import { toastRegion } from './toast';
@@ -358,7 +358,7 @@ export class App {
   }
 
   private onKey(event: KeyboardEvent): void {
-    if (isLightboxOpen() || isCheatSheetOpen() || isMenuOpen() || isPaletteOpen()) return;
+    if (isLightboxOpen() || isCheatSheetOpen() || isMenuOpen() || isPaletteOpen() || activatesControl(event)) return;
     const target = event.target as HTMLElement | null;
     const typing = !!target?.closest?.('input, textarea, select, [contenteditable="true"]');
     const rowId = target?.closest?.<HTMLElement>(TASK_SELECTOR)?.dataset.id ?? (this.el.detailSlot.contains(target) ? this.store.get().selected : undefined);
