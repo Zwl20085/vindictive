@@ -4,6 +4,7 @@
 mod conflicts;
 pub mod folder;
 pub mod meta;
+mod net;
 pub mod par;
 mod rename;
 pub mod trash;

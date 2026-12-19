@@ -3,21 +3,16 @@
 //! queried for the current conditions and today's range.
 
 use std::collections::BTreeMap;
-use std::sync::{Mutex, OnceLock};
+use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use chrono::NaiveDateTime;
 use serde::{Deserialize, Serialize};
 
+use super::net::{get_json, http, NetError};
+
 const GEOCODE_API: &str = "https://geocoding-api.open-meteo.com/v1/search";
 const FORECAST_API: &str = "https://api.open-meteo.com/v1/forecast";
-const UA: &str = concat!(
-    "vindictive/",
-    env!("CARGO_PKG_VERSION"),
-    " (https://github.com/Zwl20085/vindictive)"
-);
-const TIMEOUT_SECS: u64 = 15;
-const CONNECT_TIMEOUT_SECS: u64 = 5;
 /// Longest wait between attempts while the weather service is unreachable.
 pub const MAX_BACKOFF: Duration = Duration::from_secs(30 * 60);
 pub const MAX_LOCATION_CHARS: usize = 80;
@@ -26,6 +21,8 @@ pub const MAX_LOCATION_CHARS: usize = 80;
 pub enum WeatherError {
     #[error("network error: {0}")]
     Http(#[from] reqwest::Error),
+    #[error("{0}")]
+    Net(#[from] NetError),
     #[error("weather unavailable ({0})")]
     Offline(String),
     #[error("no place called {0:?}")]
@@ -57,22 +54,6 @@ pub struct Place {
     pub name: String,
     pub latitude: f64,
     pub longitude: f64,
-}
-
-/// The one HTTP client of the app (weather and paper metadata), so the
-/// connection pool and TLS setup are shared instead of rebuilt per request.
-pub(crate) fn http() -> reqwest::Result<&'static reqwest::Client> {
-    static CLIENT: OnceLock<reqwest::Client> = OnceLock::new();
-    if let Some(client) = CLIENT.get() {
-        return Ok(client);
-    }
-    let client = reqwest::Client::builder()
-        .user_agent(UA)
-        .connect_timeout(Duration::from_secs(CONNECT_TIMEOUT_SECS))
-        .timeout(Duration::from_secs(TIMEOUT_SECS))
-        .build()?;
-    // A racing first call may have set it already; either client is fine.
-    Ok(CLIENT.get_or_init(|| client))
 }
 
 /// Geocoded places by normalised query; place names do not move.
@@ -144,14 +125,12 @@ async fn geocode_uncached(query: &str) -> Result<Place, WeatherError> {
     if query.is_empty() {
         return Err(WeatherError::NotFound(query));
     }
-    let json = http()?
-        .get(GEOCODE_API)
-        .query(&[("name", query.as_str()), ("count", "1"), ("format", "json")])
-        .send()
-        .await?
-        .error_for_status()?
-        .json::<serde_json::Value>()
-        .await?;
+    let request = http()?.get(GEOCODE_API).query(&[
+        ("name", query.as_str()),
+        ("count", "1"),
+        ("format", "json"),
+    ]);
+    let json = get_json(request).await?;
     parse_geocode(&json).ok_or(WeatherError::NotFound(query))
 }
 
@@ -159,24 +138,18 @@ async fn geocode_uncached(query: &str) -> Result<Place, WeatherError> {
 pub async fn current(place: &Place, fetched_at: NaiveDateTime) -> Result<Weather, WeatherError> {
     let lat = place.latitude.to_string();
     let lon = place.longitude.to_string();
-    let json = http()?
-        .get(FORECAST_API)
-        .query(&[
-            ("latitude", lat.as_str()),
-            ("longitude", lon.as_str()),
-            (
-                "current",
-                "temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m,is_day",
-            ),
-            ("daily", "temperature_2m_max,temperature_2m_min"),
-            ("forecast_days", "1"),
-            ("timezone", "auto"),
-        ])
-        .send()
-        .await?
-        .error_for_status()?
-        .json::<serde_json::Value>()
-        .await?;
+    let request = http()?.get(FORECAST_API).query(&[
+        ("latitude", lat.as_str()),
+        ("longitude", lon.as_str()),
+        (
+            "current",
+            "temperature_2m,relative_humidity_2m,weather_code,wind_speed_10m,is_day",
+        ),
+        ("daily", "temperature_2m_max,temperature_2m_min"),
+        ("forecast_days", "1"),
+        ("timezone", "auto"),
+    ]);
+    let json = get_json(request).await?;
     parse_forecast(&json, &place.name, fetched_at)
 }
 
