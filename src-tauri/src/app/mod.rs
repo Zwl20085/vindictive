@@ -3,6 +3,8 @@
 
 pub mod app_window;
 pub mod board;
+#[cfg(test)]
+mod capabilities;
 pub mod commands;
 #[cfg(test)]
 mod contract;
