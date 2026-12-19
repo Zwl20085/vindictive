@@ -158,14 +158,14 @@
     height: 18px;
   }
 
-  /* Search keeps an icon of its own beside Settings, down to about 340 px. */
+  /* Search keeps an icon of its own beside Settings, down to 360 px (nine tabs and Settings need the rest). */
   .tab-palette {
     display: inline-flex;
   }
 }
 
 /* Below that there is no room for another 28 px target; Ctrl+K still opens the palette. */
-@media (max-width: 339.98px) {
+@media (max-width: 359.98px) {
   .tab-palette {
     display: none;
   }

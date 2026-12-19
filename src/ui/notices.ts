@@ -8,7 +8,7 @@ export interface NoticeActions {
   useWidget: () => void;
   dismissNotice: () => void;
   retrySync: () => void;
-  /** Hide the "still running in the tray" notice (session only). */
+  /** Hide the "still running in the tray" notice for good. */
   dismissTrayHint?: () => void;
 }
 
@@ -18,7 +18,7 @@ function button(label: string, onClick: () => void, className = 'ctl ctl-outline
   return b;
 }
 
-/** `trayHint`: the window was closed once this session and has come back from the tray. */
+/** `trayHint`: the window was closed to the tray (first time ever) and has come back. */
 export function renderNotices(board: BoardState | undefined, actions: NoticeActions, trayHint = false): HTMLElement[] {
   const out: HTMLElement[] = [];
   if (trayHint) {

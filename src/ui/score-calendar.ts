@@ -12,7 +12,7 @@ import { finishedOn, scoreWeeks, stepCell, type DayCell, type Level } from '../l
 import type { BoardState } from '../types';
 import { el } from './dom';
 import { icon } from './icons';
-import { renderRow } from './row';
+import { cachedRow } from './row';
 import type { RowHost } from './row-actions';
 
 export interface ScoreCalendarOptions {
@@ -158,7 +158,7 @@ function dayList(o: ScoreCalendarOptions): HTMLElement | null {
   close.addEventListener('click', () => o.onDay(undefined));
   const head = el('header', { className: 'section-head score-day-head' }, el('h3', { className: 'eyebrow', text: title }), el('span', { className: 'section-count num', text: String(finished.length) }), close);
   const body = finished.length
-    ? el('ul', { className: 'rows', role: 'list', 'aria-label': title }, ...finished.map((c) => renderRow(c.tip, o.host)))
+    ? el('ul', { className: 'rows', role: 'list', 'aria-label': title }, ...finished.map((c) => cachedRow(c.tip, o.host)))
     : el('p', { className: 'score-note', text: t('scoreDayEmpty') });
   return el('section', { className: 'score-day list', 'aria-label': title }, head, body);
 }

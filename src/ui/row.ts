@@ -9,6 +9,7 @@ import { el } from './dom';
 import { icon, type IconName } from './icons';
 import { checklistText, dueText, extraIcons, kindIcon, priorityText, stageChip, tagList } from './meta';
 import { showMenuAt } from './menu';
+import { RowCache } from './row-cache';
 import { isOverdue, moveToTomorrow, snoozeItems, type RowHost } from './row-actions';
 import { withKey, type ShortcutAction } from './shortcuts';
 import { taskTickbox, wireTaskGestures } from './task-item';
@@ -60,4 +61,12 @@ export function renderRow(tip: Tip, host: RowHost): HTMLElement {
     strip(tip, host),
   );
   return row;
+}
+
+/** Rows outlive a render: one built for a task object is reused, in any list view or the Score day list, while its signature holds. */
+const rows = new RowCache();
+
+/** The row for `tip`, reused when nothing it shows has changed. A task may appear only once per render. */
+export function cachedRow(tip: Tip, host: RowHost): HTMLElement {
+  return rows.get(tip, host, () => renderRow(tip, host));
 }

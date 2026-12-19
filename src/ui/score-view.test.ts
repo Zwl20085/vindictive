@@ -217,4 +217,23 @@ describe('Score in the app', () => {
     expect((document.activeElement as HTMLElement).dataset.day).toBe(target.dataset.day);
     expect(await mockInvoke('get_state')).toBeTruthy();
   });
+
+  it('reuses the listed day\'s rows across renders and moves the selection mark without rebuilding them', async () => {
+    history.replaceState(null, '', '#score');
+    const app = new App(document.getElementById('app') as HTMLElement);
+    await app.start();
+    const target = Array.from(document.querySelectorAll<HTMLElement>('.score-cell')).find((c) => c.querySelector('.score-tick[data-level="1"], .score-tick[data-level="2"], .score-tick[data-level="3"]')) as HTMLElement;
+    target.click();
+    const row = document.querySelector<HTMLElement>('.score-day .row') as HTMLElement;
+    const id = row.dataset.id as string;
+    app.store.set({ weekOffset: 1 });
+    expect(document.querySelector(`.score-day .row[data-id="${id}"]`)).toBe(row);
+    app.store.set({ selected: id });
+    expect(document.querySelector(`.score-day .row[data-id="${id}"]`)).toBe(row);
+    expect(row.classList.contains('is-selected')).toBe(true);
+    app.store.set({ selected: undefined, scoreDay: undefined });
+    app.store.set({ scoreDay: target.dataset.day });
+    expect(document.querySelector(`.score-day .row[data-id="${id}"]`)).toBe(row);
+    expect(row.classList.contains('is-selected')).toBe(false);
+  });
 });

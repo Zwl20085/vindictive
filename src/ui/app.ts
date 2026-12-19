@@ -28,7 +28,7 @@ import { paletteEntries } from './commands';
 import { isPaletteOpen, openPalette } from './palette';
 import { captureDefault, renderMain, type MainViewOptions } from './main-view';
 import { closeMenuIfOrphaned, isMenuOpen } from './menu';
-import { watchFirstClose, windowListen } from './close-hint';
+import { markTrayHintSeen, trayHintSeen, watchFirstClose, windowListen } from './close-hint';
 import { brand } from './brand';
 import { renderNav } from './nav';
 import { renderNotices } from './notices';
@@ -109,7 +109,7 @@ export class App {
     window.matchMedia?.(NARROW_QUERY).addEventListener?.('change', () => this.renderMainColumn(this.store.get()));
     await onBoardUpdated((board) => this.applyBoard(board)).catch((error) => showError(t('errLoad'), error));
     await this.loadInitialState();
-    if (isTauri()) void watchFirstClose(windowListen, () => this.store.get().board?.settings.window_mode === 'app' && this.store.set({ trayHint: true }));
+    if (isTauri() && !trayHintSeen()) void watchFirstClose(windowListen, () => this.store.get().board?.settings.window_mode === 'app' && this.store.set({ trayHint: true }));
     setInterval(() => this.renderMainColumn(this.store.get()), TICK_MS);
     setInterval(() => void this.loadWeather(true), WEATHER_MS);
   }
@@ -233,7 +233,7 @@ export class App {
     this.panel.update({ visible: state.board?.settings.show_panel ?? true, language: state.board?.settings.language ?? 'en', weather: state.weather, weatherStatus: state.weatherStatus, tips: state.board?.tips });
     if (state.board !== previous.board || state.weekOffset !== previous.weekOffset || state.route !== previous.route || langChanged) this.renderSidebar(state);
     if (state.board !== previous.board || langChanged || state.trayHint !== previous.trayHint) {
-      mount(e.banners, errorLine(), ...renderNotices(state.board, { ...noticeActions(this.appContext()), dismissTrayHint: () => this.store.set({ trayHint: false }) }, state.trayHint));
+      mount(e.banners, errorLine(), ...renderNotices(state.board, { ...noticeActions(this.appContext()), dismissTrayHint: () => (markTrayHintSeen(), this.store.set({ trayHint: false })) }, state.trayHint));
     }
     const mainChanged = state.board !== previous.board || state.route !== previous.route || state.filter !== previous.filter || state.loadError !== previous.loadError || state.boardScope !== previous.boardScope || state.calMonth !== previous.calMonth || state.calDay !== previous.calDay || state.scoreDay !== previous.scoreDay;
     if (mainChanged) this.renderMainColumn(state, state.route !== previous.route);

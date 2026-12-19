@@ -1,20 +1,18 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { Tip } from '../types';
-import { markSelected, RowCache, rowSignature } from './row-cache';
+import { markSelected, RowCache, rowSignature, type RowContext } from './row-cache';
 
 const tip = (id: string): Tip => ({ id, path: `${id}.md`, title: id, kind: 'task', priority: 'normal', status: 'open', stage: 'todo', remind_at: [], body: '' });
-const host = (over: Partial<Parameters<typeof rowSignature>[1]> = {}) => ({ lang: 'en' as const, now: new Date(2026, 11, 18, 10, 30, 5), selected: undefined as string | undefined, reorderable: false, ...over });
+const host = (over: Partial<RowContext> = {}) => ({ lang: 'en' as const, now: new Date(2026, 11, 18, 10, 30, 5), selected: undefined as string | undefined, reorderable: false, ...over });
 
 describe('rowSignature', () => {
-  it('changes with what a row shows besides the task: language, the minute, selection of this row, reorderable', () => {
-    const a = tip('a');
-    const base = rowSignature(a, host());
-    expect(rowSignature(a, host({ now: new Date(2026, 11, 18, 10, 30, 50) }))).toBe(base);
-    expect(rowSignature(a, host({ now: new Date(2026, 11, 18, 10, 31) }))).not.toBe(base);
-    expect(rowSignature(a, host({ lang: 'zh' }))).not.toBe(base);
-    expect(rowSignature(a, host({ selected: 'a' }))).not.toBe(base);
-    expect(rowSignature(a, host({ selected: 'b' }))).toBe(base);
-    expect(rowSignature(a, host({ reorderable: true }))).not.toBe(base);
+  it('changes with what a row shows besides the task: language, the minute, reorderable (not the selection)', () => {
+    const base = rowSignature(host());
+    expect(rowSignature(host({ now: new Date(2026, 11, 18, 10, 30, 50) }))).toBe(base);
+    expect(rowSignature(host({ now: new Date(2026, 11, 18, 10, 31) }))).not.toBe(base);
+    expect(rowSignature(host({ lang: 'zh' }))).not.toBe(base);
+    expect(rowSignature(host({ selected: 'a' }))).toBe(base);
+    expect(rowSignature(host({ reorderable: true }))).not.toBe(base);
   });
 });
 
@@ -29,6 +27,18 @@ describe('RowCache', () => {
     expect(cache.get({ ...a }, host(), build)).not.toBe(first);
     expect(cache.get(a, host({ lang: 'zh' }), build)).not.toBe(first);
     expect(build).toHaveBeenCalledTimes(3);
+  });
+
+  it('sets the selection mark on every hand-out, so a row reused after the selection moved is never stale', () => {
+    const cache = new RowCache();
+    const a = tip('a');
+    const row = cache.get(a, host(), () => document.createElement('li'));
+    expect(cache.get(a, host({ selected: 'a' }), () => document.createElement('li'))).toBe(row);
+    expect(row.classList.contains('is-selected')).toBe(true);
+    expect(row.getAttribute('aria-current')).toBe('true');
+    expect(cache.get(a, host(), () => document.createElement('li'))).toBe(row);
+    expect(row.classList.contains('is-selected')).toBe(false);
+    expect(row.hasAttribute('aria-current')).toBe(false);
   });
 
   it('hands back a reused row without the passing states of its last life', () => {

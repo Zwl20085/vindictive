@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import { CLOSE_REQUESTED, watchFirstClose } from './close-hint';
+import { CLOSE_REQUESTED, markTrayHintSeen, TRAY_HINT_KEY, trayHintSeen, watchFirstClose } from './close-hint';
 import { renderNotices } from './notices';
 
 function fakeListen(): { listen: Parameters<typeof watchFirstClose>[0]; fire: () => void; unlisten: ReturnType<typeof vi.fn>; events: string[] } {
@@ -46,5 +46,16 @@ describe('the tray notice', () => {
     expect(banner?.textContent).toMatch(/tray/i);
     banner?.querySelector<HTMLButtonElement>('button')?.click();
     expect(actions.dismissTrayHint).toHaveBeenCalled();
+  });
+});
+
+describe('the tray notice is once ever', () => {
+  it('is unseen until dismissed, then stays seen (localStorage, like the welcome card)', () => {
+    localStorage.removeItem(TRAY_HINT_KEY);
+    expect(trayHintSeen()).toBe(false);
+    markTrayHintSeen();
+    expect(trayHintSeen()).toBe(true);
+    expect(localStorage.getItem(TRAY_HINT_KEY)).toBe('1');
+    localStorage.removeItem(TRAY_HINT_KEY);
   });
 });
