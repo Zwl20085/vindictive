@@ -5,9 +5,10 @@
 import { dayKey, fromDayKey } from '../lib/reldate';
 import { isFiltering } from '../lib/filter';
 import { countTasks, longDate, t, tf, type StringKey } from '../lib/i18n';
-import { filterSections, isManualOrder, listSections, nextUpFor, openTips, type ListQuery, type Section } from '../lib/views';
-import type { BoardState, Tip } from '../types';
+import { filterSections, listSections, nextUpFor, openTips, type ListQuery, type Section } from '../lib/views';
+import type { BoardState } from '../types';
 import { el } from './dom';
+import { orderNear } from '../lib/board';
 import { reorderTarget } from './drag';
 import { emptyState, welcomeCard, type EmptyOptions } from './empty';
 import type { ListHeader } from './list-header';
@@ -78,10 +79,15 @@ function sectionHead(section: Section, options: ListViewOptions): HTMLElement | 
   return head;
 }
 
-function renderSection(section: Section, options: ListViewOptions, ranked: readonly Tip[]): HTMLElement {
+function renderSection(section: Section, options: ListViewOptions): HTMLElement {
   const host = options.host;
   const list = el('ul', { className: 'rows', role: 'list', 'aria-label': section.label || t('listLabel') }, ...section.tips.map((tip) => cachedRow(tip, host)));
-  if (options.host.reorderable) reorderTarget(list, ranked, options.onOrder);
+  if (host.reorderable) {
+    reorderTarget(list, (id, target) => {
+      const order = orderNear(options.state, id, target, 'before', host.now);
+      if (order !== undefined) options.onOrder(id, order);
+    });
+  }
   return el('section', { className: 'list-section' }, sectionHead(section, options), list);
 }
 
@@ -119,8 +125,7 @@ export function renderListBody(options: ListViewOptions): HTMLElement[] {
   if (next) nodes.push(renderNextUp(next, host));
   // Search and filters only where there is something to search; the welcome card is then the one call to action.
   if (all.length || isFiltering(filter)) nodes.push(options.header.element);
-  const ranked = isManualOrder(query.view) ? state.tips.filter((tip) => all.includes(tip)) : [];
-  if (shown.length) nodes.push(el('div', { className: 'list' }, ...shown.map((s) => renderSection(s, options, ranked))));
+  if (shown.length) nodes.push(el('div', { className: 'list' }, ...shown.map((s) => renderSection(s, options))));
   else if (!options.welcome) nodes.push(emptyFor(options));
   return nodes;
 }
