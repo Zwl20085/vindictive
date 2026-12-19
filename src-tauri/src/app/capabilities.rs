@@ -17,6 +17,12 @@ const NEEDS: &[(&str, &[&str])] = &[
         "@tauri-apps/api/event",
         &["core:event:allow-listen", "core:event:allow-unlisten"],
     ),
+    // `getCurrentWindow().listen` for the close-request hint
+    // (`src/ui/close-hint.ts`): an event listen on this window, no window grant.
+    (
+        "@tauri-apps/api/window",
+        &["core:event:allow-listen", "core:event:allow-unlisten"],
+    ),
     // `openUrl` for http(s) links.
     (
         "@tauri-apps/plugin-opener",
