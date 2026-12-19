@@ -1,6 +1,8 @@
 /**
  * The property chips under the title: due (date popover), priority, stage,
- * pin and tags. Pickers apply at once.
+ * pin and tags. Pickers apply at once. The panel patches these in place
+ * (`morph`), so each chip carries a `data-key` and its listeners read the
+ * task as it is now (`host.current()`), never the one it was built for.
  */
 import { formatDateTime, t, type StringKey } from '../lib/i18n';
 import { relativeDue } from '../lib/reldate';
@@ -14,6 +16,8 @@ import { STAGE_LABEL } from './meta';
 import { withKey, type ShortcutAction } from './shortcuts';
 
 export interface PropsHost {
+  /** The task shown now. */
+  current: () => Tip;
   now: () => Date;
   lang: () => Language;
   datePicker: (tip: Tip, anchor: HTMLElement) => void;
@@ -25,8 +29,8 @@ export interface PropsHost {
   knownTags: () => string[];
 }
 
-function prop(name: IconName, text: string, label: string, onClick: (button: HTMLButtonElement) => void, action?: ShortcutAction): HTMLButtonElement {
-  const button = el('button', { type: 'button', className: 'prop', 'aria-label': `${label}: ${text}`, title: action ? withKey(label, action) : label }, icon(name), el('span', { text }));
+function prop(key: string, name: IconName, text: string, label: string, onClick: (button: HTMLButtonElement) => void, action?: ShortcutAction): HTMLButtonElement {
+  const button = el('button', { type: 'button', className: 'prop', 'data-key': key, 'aria-label': `${label}: ${text}`, title: action ? withKey(label, action) : label }, icon(name), el('span', { text }));
   button.addEventListener('click', () => onClick(button));
   return button;
 }
@@ -36,7 +40,7 @@ const STAGES: readonly Stage[] = ['todo', 'doing', 'blocked'];
 
 function dueProp(tip: Tip, host: PropsHost): HTMLElement {
   const text = relativeDue(tip, host.now(), host.lang()) ?? t('addDate');
-  const button = prop('calendar', text, t('dueLabel'), (b) => host.datePicker(tip, b), 'date');
+  const button = prop('due', 'calendar', text, t('dueLabel'), (b) => host.datePicker(host.current(), b), 'date');
   const at = parseNaive(tip.due_at);
   if (at) button.title = `${formatDateTime(at, host.lang())} · ${withKey(t('editDate'), 'date')}`;
   else button.classList.add('prop-empty');
@@ -44,9 +48,9 @@ function dueProp(tip: Tip, host: PropsHost): HTMLElement {
   return button;
 }
 
-function tagEditor(anchor: HTMLElement, tip: Tip, host: PropsHost): void {
+function tagEditor(anchor: HTMLElement, host: PropsHost): void {
   const input = el('input', { type: 'text', className: 'field', placeholder: t('newTag'), 'aria-label': t('addTag'), autocomplete: 'off' });
-  const current = tip.tags ?? [];
+  const current = host.current().tags ?? [];
   const add = (tag: string): void => {
     const clean = tag.replace(/^[#＃]+/, '').trim();
     closeMenu();
@@ -71,23 +75,23 @@ function tagChips(tip: Tip, host: PropsHost): HTMLElement[] {
   const tags = tip.tags ?? [];
   const chips = tags.map((tag) => {
     const remove = el('button', { type: 'button', className: 'chip-remove', 'aria-label': `${t('delete')} #${tag}`, title: `${t('delete')} #${tag}` }, icon('close'));
-    remove.addEventListener('click', () => host.setTags(tags.filter((x) => x !== tag)));
-    return el('span', { className: 'chip' }, icon('tag'), el('span', { text: tag }), remove);
+    remove.addEventListener('click', () => host.setTags((host.current().tags ?? []).filter((x) => x !== tag)));
+    return el('span', { className: 'chip', 'data-key': `tag:${tag}` }, icon('tag'), el('span', { text: tag }), remove);
   });
-  const add = el('button', { type: 'button', className: 'prop prop-empty', 'aria-label': t('addTag'), title: t('addTag') }, icon('plus'), el('span', { text: t('addTag') }));
-  add.addEventListener('click', () => tagEditor(add, tip, host));
+  const add = el('button', { type: 'button', className: 'prop prop-empty', 'data-key': 'add-tag', 'aria-label': t('addTag'), title: t('addTag') }, icon('plus'), el('span', { text: t('addTag') }));
+  add.addEventListener('click', () => tagEditor(add, host));
   return [...chips, add];
 }
 
 export function renderProps(tip: Tip, host: PropsHost): HTMLElement {
   const open = tip.status === 'open';
-  const priority = prop('flag', t(`prio_${tip.priority}` as StringKey), t('priority'), (b) =>
-    showMenuAt(b, PRIORITIES.map((p) => ({ label: t(`prio_${p}` as StringKey), checked: tip.priority === p, onSelect: () => host.setPriority(p) })), t('priority')),
+  const priority = prop('priority', 'flag', t(`prio_${tip.priority}` as StringKey), t('priority'), (b) =>
+    showMenuAt(b, PRIORITIES.map((p) => ({ label: t(`prio_${p}` as StringKey), checked: host.current().priority === p, onSelect: () => host.setPriority(p) })), t('priority')),
   );
   priority.dataset.priority = tip.priority;
-  const stage = open ? prop('stage', t(STAGE_LABEL[tip.stage]), t('stage'), (b) => showMenuAt(b, STAGES.map((s) => ({ label: t(STAGE_LABEL[s]), checked: tip.stage === s, onSelect: () => host.setStage(s) })), t('stage'))) : null;
+  const stage = open ? prop('stage', 'stage', t(STAGE_LABEL[tip.stage]), t('stage'), (b) => showMenuAt(b, STAGES.map((s) => ({ label: t(STAGE_LABEL[s]), checked: host.current().stage === s, onSelect: () => host.setStage(s) })), t('stage'))) : null;
   if (stage) stage.dataset.stage = tip.stage;
-  const pin = open ? prop('pin', tip.pinned ? t('pinned') : t('pin'), t('pin'), () => host.setPinned(!tip.pinned), 'pin') : null;
+  const pin = open ? prop('pin', 'pin', tip.pinned ? t('pinned') : t('pin'), t('pin'), () => host.setPinned(!host.current().pinned), 'pin') : null;
   pin?.setAttribute('aria-pressed', String(!!tip.pinned));
   return el('div', { className: 'detail-props' }, dueProp(tip, host), priority, stage, pin, ...tagChips(tip, host));
 }

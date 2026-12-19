@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { waitFor } from '../test/wait';
 import { mockInvoke, resetMock } from '../mock/backend';
 import { setLocale } from '../lib/i18n';
 import { App } from './app';
@@ -128,7 +129,7 @@ describe('app shell', () => {
     const event = new Event('drop', { bubbles: true, cancelable: true });
     Object.defineProperty(event, 'dataTransfer', { value: { types: [TASK_MIME], getData: () => 'dyno-coolant' } });
     target.dispatchEvent(event);
-    await vi.waitFor(async () => expect(((await mockInvoke('get_state')).tips.find((t) => t.id === 'dyno-coolant'))?.due).toBe(`${day} 14:30`));
+    await waitFor(async () => expect(((await mockInvoke('get_state')).tips.find((t) => t.id === 'dyno-coolant'))?.due).toBe(`${day} 14:30`));
   });
 
   it('switches views from the sidebar navigation', async () => {
@@ -148,10 +149,10 @@ describe('task actions', () => {
     const row = rows().find((r) => r.textContent?.includes('Confirm catering')) as HTMLElement;
     row.querySelector<HTMLButtonElement>('.tickbox')?.click();
     expect(row.classList.contains('is-completing')).toBe(true);
-    await vi.waitFor(() => expect(rowTitles()).not.toContain('Confirm catering with the workshop venue'));
+    await waitFor(() => expect(rowTitles()).not.toContain('Confirm catering with the workshop venue'));
     expect(toastText()).toContain('Completed');
     $<HTMLButtonElement>('.toast-action').click();
-    await vi.waitFor(() => expect(rowTitles()).toContain('Confirm catering with the workshop venue'));
+    await waitFor(() => expect(rowTitles()).toContain('Confirm catering with the workshop venue'));
   });
 
   it('the right-click menu offers the strip actions; Pin pins with a toast; Delete trashes and Ctrl+Z restores', async () => {
@@ -162,13 +163,13 @@ describe('task actions', () => {
     const labels = Array.from(document.querySelectorAll('.menu .menu-label')).map((n) => n.textContent);
     expect(labels).toEqual(expect.arrayContaining(['Open', 'Mark as done', 'Pin', 'Change date', 'Move to tomorrow', 'Until tomorrow', 'In progress', 'Open in editor', 'Show in folder', 'Delete']));
     (Array.from(document.querySelectorAll<HTMLElement>('.menu-item')).find((n) => n.textContent?.includes('Pin')) as HTMLElement).click();
-    await vi.waitFor(() => expect(toastText()).toContain('Pinned'));
+    await waitFor(() => expect(toastText()).toContain('Pinned'));
     const again = rows().find((r) => r.textContent?.includes('Confirm catering')) as HTMLElement;
     again.querySelector<HTMLButtonElement>('.strip-btn[aria-label="Delete"]')?.click();
-    await vi.waitFor(() => expect(rowTitles()).not.toContain('Confirm catering with the workshop venue'));
+    await waitFor(() => expect(rowTitles()).not.toContain('Confirm catering with the workshop venue'));
     expect(toastText()).toContain('Moved to trash');
     press('z', { ctrlKey: true });
-    await vi.waitFor(() => expect(rowTitles()).toContain('Confirm catering with the workshop venue'));
+    await waitFor(() => expect(rowTitles()).toContain('Confirm catering with the workshop venue'));
   });
 
   it('Tomorrow on an overdue row and "Reschedule to today" on the section move tasks', async () => {
@@ -176,9 +177,9 @@ describe('task actions', () => {
     await boot();
     const row = rows().find((r) => r.textContent?.includes('Confirm catering')) as HTMLElement;
     (row.querySelector('.strip-text') as HTMLButtonElement).click();
-    await vi.waitFor(() => expect(toastText()).toContain('Moved to tomorrow'));
+    await waitFor(() => expect(toastText()).toContain('Moved to tomorrow'));
     $<HTMLButtonElement>('.section-action').click();
-    await vi.waitFor(() => expect(document.querySelector('.section-head[data-tone="overdue"]')).toBeNull());
+    await waitFor(() => expect(document.querySelector('.section-head[data-tone="overdue"]')).toBeNull());
     expect(toastText()).toMatch(/Moved to today · 1 task/);
   });
 
@@ -192,7 +193,7 @@ describe('task actions', () => {
     const second = document.activeElement as HTMLElement;
     expect(second).not.toBe(first);
     press('p', {}, second);
-    await vi.waitFor(() => expect(toastText()).toMatch(/Pinned|Unpinned/));
+    await waitFor(() => expect(toastText()).toMatch(/Pinned|Unpinned/));
     const focused = document.activeElement as HTMLElement;
     press('Enter', {}, focused);
     expect(document.querySelector('.detail-slot')?.hasAttribute('hidden')).toBe(false);
@@ -215,8 +216,8 @@ describe('detail panel', () => {
     title.value = 'Check the dyno coolant';
     title.dispatchEvent(new Event('input'));
     title.blur();
-    await vi.waitFor(async () => expect((await mockInvoke('get_state')).tips.find((t) => t.id === 'dyno-coolant')?.title).toBe('Check the dyno coolant'));
-    await vi.waitFor(() => expect(rowTitles()).toContain('Check the dyno coolant'));
+    await waitFor(async () => expect((await mockInvoke('get_state')).tips.find((t) => t.id === 'dyno-coolant')?.title).toBe('Check the dyno coolant'));
+    await waitFor(() => expect(rowTitles()).toContain('Check the dyno coolant'));
     $<HTMLButtonElement>('.detail-head .ctl[aria-label="Close"]').click();
     expect(window.location.hash).toBe('#today');
   });
@@ -228,7 +229,7 @@ describe('detail panel', () => {
     const choices = Array.from(document.querySelectorAll<HTMLButtonElement>('.pop-choice'));
     expect(choices.map((c) => c.querySelector('.pop-choice-label')?.textContent)).toEqual(['Today', 'Tomorrow', 'This weekend', 'Next week', 'No date']);
     choices[1]?.click();
-    await vi.waitFor(() => expect(toastText()).toContain('Moved to tomorrow'));
+    await waitFor(() => expect(toastText()).toContain('Moved to tomorrow'));
     const tip = (await mockInvoke('get_state')).tips.find((t) => t.id === 'dyno-coolant');
     expect(tip?.due).toMatch(/ 14:30$/);
   });
@@ -239,21 +240,21 @@ describe('detail panel', () => {
     const props = (): HTMLButtonElement[] => Array.from(document.querySelectorAll<HTMLButtonElement>('.detail-props .prop'));
     props().find((p) => p.dataset.priority)?.click();
     (Array.from(document.querySelectorAll<HTMLElement>('.menu-item')).find((n) => n.textContent === 'Low') as HTMLElement).click();
-    await vi.waitFor(async () => expect((await mockInvoke('get_state')).tips.find((t) => t.id === 'iemdc-abstract')?.priority).toBe('low'));
+    await waitFor(async () => expect((await mockInvoke('get_state')).tips.find((t) => t.id === 'iemdc-abstract')?.priority).toBe('low'));
     props().find((p) => p.dataset.stage)?.click();
     (Array.from(document.querySelectorAll<HTMLElement>('.menu-item')).find((n) => n.textContent === 'Blocked') as HTMLElement).click();
-    await vi.waitFor(async () => expect((await mockInvoke('get_state')).tips.find((t) => t.id === 'iemdc-abstract')?.stage).toBe('blocked'));
+    await waitFor(async () => expect((await mockInvoke('get_state')).tips.find((t) => t.id === 'iemdc-abstract')?.stage).toBe('blocked'));
     document.querySelector<HTMLButtonElement>('.detail-props .chip-remove')?.click();
-    await vi.waitFor(async () => expect((await mockInvoke('get_state')).tips.find((t) => t.id === 'iemdc-abstract')?.tags).toEqual(['paper']));
+    await waitFor(async () => expect((await mockInvoke('get_state')).tips.find((t) => t.id === 'iemdc-abstract')?.tags).toEqual(['paper']));
     const box = document.querySelector<HTMLInputElement>('.notes-view input[type="checkbox"]:not(:checked)');
     box?.click();
-    await vi.waitFor(async () => expect((await mockInvoke('get_state')).tips.find((t) => t.id === 'iemdc-abstract')?.body).toMatch(/- \[x\] Compare/));
+    await waitFor(async () => expect((await mockInvoke('get_state')).tips.find((t) => t.id === 'iemdc-abstract')?.body).toMatch(/- \[x\] Compare/));
     $<HTMLElement>('.notes-view').click();
     const area = $<HTMLTextAreaElement>('.notes-edit');
     area.value = 'Rewritten notes';
     area.dispatchEvent(new Event('input'));
     area.blur();
-    await vi.waitFor(async () => expect((await mockInvoke('get_state')).tips.find((t) => t.id === 'iemdc-abstract')?.body).toBe('Rewritten notes'));
+    await waitFor(async () => expect((await mockInvoke('get_state')).tips.find((t) => t.id === 'iemdc-abstract')?.body).toBe('Rewritten notes'));
     expect($('.notes-view').textContent).toContain('Rewritten notes');
   });
 
@@ -264,11 +265,11 @@ describe('detail panel', () => {
     const place = $<HTMLInputElement>('[data-field="location"]');
     place.value = 'Cabinet B';
     place.dispatchEvent(new Event('change', { bubbles: true }));
-    await vi.waitFor(async () => expect((await mockInvoke('get_state')).tips.find((t) => t.id === 'scope-probes')?.location).toBe('Cabinet B'));
+    await waitFor(async () => expect((await mockInvoke('get_state')).tips.find((t) => t.id === 'scope-probes')?.location).toBe('Cabinet B'));
     const kind = $<HTMLSelectElement>('[data-field="kind"]');
     kind.value = 'note';
     kind.dispatchEvent(new Event('change', { bubbles: true }));
-    await vi.waitFor(async () => expect((await mockInvoke('get_state')).tips.find((t) => t.id === 'scope-probes')?.kind).toBe('note'));
+    await waitFor(async () => expect((await mockInvoke('get_state')).tips.find((t) => t.id === 'scope-probes')?.kind).toBe('note'));
   });
 });
 
@@ -283,7 +284,7 @@ describe('capture bar', () => {
     const chips = Array.from(document.querySelectorAll('.capture-chips .chip')).map((c) => c.textContent);
     expect(chips).toEqual(['#lab', 'High', 'Today']);
     $<HTMLFormElement>('.capture-bar').dispatchEvent(new Event('submit', { cancelable: true }));
-    await vi.waitFor(() => expect(rowTitles()).toContain('Buy coolant'));
+    await waitFor(() => expect(rowTitles()).toContain('Buy coolant'));
     expect(input.value).toBe('');
     expect(document.activeElement).toBe(input);
   });
@@ -296,7 +297,7 @@ describe('capture bar', () => {
     input.dispatchEvent(new Event('input'));
     $<HTMLButtonElement>('.chip-default .chip-remove').click();
     $<HTMLFormElement>('.capture-bar').dispatchEvent(new Event('submit', { cancelable: true }));
-    await vi.waitFor(() => expect(toastText()).toContain('Added to Inbox'));
+    await waitFor(() => expect(toastText()).toContain('Added to Inbox'));
     press('n');
     expect(document.activeElement).toBe(input);
   });
@@ -325,33 +326,33 @@ describe('search, settings, states', () => {
     const app = await boot();
     const row = rows()[0] as HTMLElement;
     row.querySelector<HTMLButtonElement>('.strip-btn[aria-label="Delete"]')?.click();
-    await vi.waitFor(() => expect(toastText()).toContain('trash'));
+    await waitFor(() => expect(toastText()).toContain('trash'));
     app.openSettings();
     expect($('.view-title').textContent).toBe('Settings');
     expect(document.querySelector('.capture')?.hasAttribute('hidden')).toBe(true);
     const light = $<HTMLInputElement>('input[name="theme"][value="light"]');
     light.checked = true;
     light.dispatchEvent(new Event('change', { bubbles: true }));
-    await vi.waitFor(() => expect(document.documentElement.dataset.theme).toBe('light'));
-    await vi.waitFor(() => expect(document.querySelectorAll('.trash-item')).toHaveLength(1));
+    await waitFor(() => expect(document.documentElement.dataset.theme).toBe('light'));
+    await waitFor(() => expect(document.querySelectorAll('.trash-item')).toHaveLength(1));
     const widget = $<HTMLInputElement>('input[name="window_mode"][value="widget"]');
     widget.checked = true;
     widget.dispatchEvent(new Event('change', { bubbles: true }));
     expect(document.querySelector('.widget-only')?.hasAttribute('hidden')).toBe(false);
-    await vi.waitFor(async () => expect((await mockInvoke('get_state')).settings.window_mode).toBe('widget'));
+    await waitFor(async () => expect((await mockInvoke('get_state')).settings.window_mode).toBe('widget'));
     document.querySelector<HTMLButtonElement>('.trash-item .ctl')?.click();
-    await vi.waitFor(() => expect(toastText()).toContain('Restored'));
+    await waitFor(() => expect(toastText()).toContain('Restored'));
   });
 
   it('Recently deleted follows a delete made while Settings is open', async () => {
     resetMock();
     const app = await boot();
     app.openSettings();
-    await vi.waitFor(() => expect(document.querySelector('.trash-list')?.textContent).toContain('The trash is empty.'));
+    await waitFor(() => expect(document.querySelector('.trash-list')?.textContent).toContain('The trash is empty.'));
     const victim = (await mockInvoke('get_state')).tips[0];
     if (!victim) throw new Error('no sample task');
     await mockInvoke('delete_tip', { id: victim.id });
-    await vi.waitFor(() => expect(document.querySelector('.trash-title')?.textContent).toBe(victim.title));
+    await waitFor(() => expect(document.querySelector('.trash-title')?.textContent).toBe(victim.title));
   });
 
   it('an empty app greets once with a dismissible welcome card', async () => {
@@ -384,7 +385,7 @@ describe('search, settings, states', () => {
     await boot();
     expect($('.banner-info').textContent).toContain('normal window');
     (Array.from(document.querySelectorAll<HTMLButtonElement>('.banner-info .ctl')).find((b) => b.textContent === 'Got it') as HTMLButtonElement).click();
-    await vi.waitFor(() => expect(document.querySelector('.banner-info')).toBeNull());
+    await waitFor(() => expect(document.querySelector('.banner-info')).toBeNull());
   });
 
   it('? opens the shortcut sheet', async () => {

@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import { waitFor } from '../test/wait';
 
 const call = vi.fn();
 const listeners = vi.hoisted(() => new Map<string, (payload: unknown) => void>());
@@ -42,11 +43,11 @@ describe('capture hint', () => {
     expect(input.getAttribute('aria-label')).toBe('New task');
     input.value = 'first';
     enter(input);
-    await vi.waitFor(() => expect(hint.dataset.state).toBe('error'));
+    await waitFor(() => expect(hint.dataset.state).toBe('error'));
     vi.advanceTimersByTime(HINT_RESET_MS - 1000);
     input.value = 'second';
     enter(input);
-    await vi.waitFor(() => expect(call).toHaveBeenCalledTimes(3)); // get_state + two creates
+    await waitFor(() => expect(call).toHaveBeenCalledTimes(3)); // get_state + two creates
     expect(hint.textContent).toBe('disk full');
     // The first message's timer would fire here; it must not wipe the second.
     vi.advanceTimersByTime(1500);
@@ -65,7 +66,7 @@ describe('capture hint', () => {
     const { input, hint } = setup();
     input.value = 'x';
     enter(input);
-    await vi.waitFor(() => expect(hint.dataset.state).toBe('error'));
+    await waitFor(() => expect(hint.dataset.state).toBe('error'));
     input.value = 'Check coil !high';
     input.dispatchEvent(new Event('input'));
     vi.advanceTimersByTime(HINT_RESET_MS + 10);
@@ -82,7 +83,7 @@ describe('capture draft', () => {
       throw new Error('offline');
     });
     const { input, hint } = setup();
-    await vi.waitFor(() => expect(listeners.has('capture-shown')).toBe(true));
+    await waitFor(() => expect(listeners.has('capture-shown')).toBe(true));
     input.value = 'Half a thought !high';
     input.dispatchEvent(new Event('input'));
     // Hidden on blur, then the hotkey again.
@@ -101,11 +102,11 @@ describe('capture draft', () => {
       return undefined;
     });
     const { input } = setup();
-    await vi.waitFor(() => expect(listeners.has('capture-shown')).toBe(true));
+    await waitFor(() => expect(listeners.has('capture-shown')).toBe(true));
     input.value = 'Saved one';
     enter(input);
-    await vi.waitFor(() => expect(call).toHaveBeenCalledWith('create_tip', { text: 'Saved one' }));
-    await vi.waitFor(() => expect(input.value).toBe(''));
+    await waitFor(() => expect(call).toHaveBeenCalledWith('create_tip', { text: 'Saved one' }));
+    await waitFor(() => expect(input.value).toBe(''));
     input.value = 'Thrown away';
     input.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape' }));
     expect(input.value).toBe('');
