@@ -11,6 +11,12 @@ const DEV_PORT = 1420;
 // as ui tests are added, never lower it.
 const LIB_LINES_THRESHOLD = 80;
 const UI_LINES_THRESHOLD = 86;
+// The app-shell tests in src/ui drive the whole DOM through jsdom; the
+// slowest takes about 2.3 s on an idle 16-thread Windows machine. With
+// coverage on and every file in parallel, a busy machine (a cargo build next
+// to it) pushed them past vitest's 5 s default. 15 s keeps a real hang
+// failing while leaving room for that load.
+const TEST_TIMEOUT_MS = 15_000;
 
 export default defineConfig({
   clearScreen: false,
@@ -34,6 +40,7 @@ export default defineConfig({
   test: {
     environment: 'jsdom',
     include: ['src/**/*.test.ts'],
+    testTimeout: TEST_TIMEOUT_MS,
     coverage: {
       provider: 'v8',
       include: ['src/lib/**/*.ts', 'src/ui/**/*.ts'],

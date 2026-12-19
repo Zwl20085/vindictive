@@ -86,7 +86,7 @@ If you were using Vindictive 0.2.x with GitHub:
 Vindictive is built, tested and released for Windows only (Windows 10 21H2
 or later, WebView2). CI runs on `windows-latest` only, and Linux and macOS
 builds are untested; they are on the roadmap, not supported today. You need Rust stable, the MSVC C++ build
-tools, and Node 20 or later; see the README's *Build from source* section.
+tools, and Node 24 (22.22+ also works); see the README's *Build from source* section.
 
 ## Troubleshooting
 

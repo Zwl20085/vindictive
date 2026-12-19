@@ -55,6 +55,8 @@ jobs:
     runs-on: windows-latest
     permissions:
       contents: write
+    outputs:
+      release-id: ${{ steps.tauri.outputs.releaseId }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -76,8 +78,12 @@ jobs:
       - name: Install npm dependencies
         run: npm ci
 
+      # tauri-action 1.x: this job creates the release, so it sets the name,
+      # body and flags. If the job is re-run and the release already exists,
+      # 1.x rewrites name and body with these same values, which is harmless.
       - name: Build and upload installers
-        uses: tauri-apps/tauri-action@84b9d35b5fc46c1e45415bdb6144030364f7ebc5 # v0.6.2
+        id: tauri
+        uses: tauri-apps/tauri-action@2bdb93444bec41549fade7826d20ae1631b599eb # v1.0.1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           # Signs the installer so the in-app updater accepts it.
@@ -90,10 +96,15 @@ jobs:
         with:
           tagName: ${{ github.ref_name }}
           releaseName: "Vindictive ${{ github.ref_name }}"
-          releaseBody: "Windows installer (.msi and .exe). Installed copies update themselves from the tray: right-click > Check for updates. See the README for setup."
+          # Also the "notes" field of latest.json, which the in-app updater shows.
+          releaseBody: "Windows installer (.msi and .exe). Installed copies update themselves from the tray: right-click > Check for updates. macOS: unsigned .dmg for Apple Silicon, without in-app updates yet. See the README for setup."
           releaseDraft: false
           prerelease: false
-          includeUpdaterJson: true
+          # Writes latest.json (the Windows updater feed); the .sig files are
+          # uploaded by the default uploadUpdaterSignatures: true.
+          uploadUpdaterJson: true
+          # The feed points at the .msi, as it always has.
+          updaterJsonPreferNsis: false
 
       # Without latest.json and the .sig files the in-app updater silently
       # sees no update, so a release missing them is a failed release.
@@ -138,14 +149,27 @@ jobs:
       - name: Install npm dependencies
         run: npm ci
 
+      # Uploads to the release the Windows job created, by id. With releaseId
+      # (and no tagName) tauri-action 1.x skips its get-or-create step, which
+      # for an existing release would rewrite its name and body.
       - name: Build and upload the .dmg
-        uses: tauri-apps/tauri-action@84b9d35b5fc46c1e45415bdb6144030364f7ebc5 # v0.6.2
+        uses: tauri-apps/tauri-action@2bdb93444bec41549fade7826d20ae1631b599eb # v1.0.1
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         with:
-          tagName: ${{ github.ref_name }}
-          releaseName: "Vindictive ${{ github.ref_name }}"
-          releaseDraft: false
-          prerelease: false
-          includeUpdaterJson: false
+          releaseId: ${{ needs.build.outputs.release-id }}
+          # latest.json belongs to the Windows job; leave it untouched.
+          uploadUpdaterJson: false
           args: --bundles app,dmg
+
+      # With an empty releaseId tauri-action uploads nothing and still
+      # succeeds, so check that the .dmg really reached the release.
+      - name: Release has the .dmg
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          assets="$(gh release view "$GITHUB_REF_NAME" --json assets --jq '.assets[].name')"
+          echo "$assets"
+          echo "$assets" | grep -q '\.dmg$' || { echo "::error::no .dmg in release $GITHUB_REF_NAME"; exit 1; }
