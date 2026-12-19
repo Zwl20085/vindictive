@@ -11,6 +11,7 @@ mod contract;
 pub mod editor;
 pub mod foreground;
 pub mod hotkeys;
+pub mod navigation;
 pub mod notify;
 pub mod overrides;
 pub mod peek;

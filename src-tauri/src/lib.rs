@@ -40,6 +40,7 @@ pub fn run() {
                 ])
                 .build(),
         )
+        .plugin(app::navigation::guard())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
