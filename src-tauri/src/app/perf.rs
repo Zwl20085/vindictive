@@ -137,6 +137,8 @@ fn bench_size(size: usize) {
 
     let state = state_in(folder.path(), data.path());
     state.sync_inner().unwrap();
+    // As the scheduler's tick does right after its scan.
+    state.flush_cache();
     report(size, "quiet rescan", time(|| state.sync_inner().unwrap()));
 
     let warm = time(|| {
