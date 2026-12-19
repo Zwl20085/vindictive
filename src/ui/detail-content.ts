@@ -8,22 +8,34 @@ import { el } from './dom';
 import { icon } from './icons';
 import { showLightbox } from './lightbox';
 
+/** Anything in rendered Markdown that could navigate when clicked: HTML and SVG anchors, image-map areas. */
+const LINK_SELECTOR = 'a, area';
+
+/** The URL a link-bearing element points at: `href`, else the SVG `xlink:href`. */
+function linkTarget(node: Element): string {
+  return (node.getAttribute('href') ?? node.getAttributeNS('http://www.w3.org/1999/xlink', 'href') ?? node.getAttribute('xlink:href') ?? '').trim();
+}
+
 /**
- * Links in rendered Markdown never navigate the webview: http(s) links go to
- * the system browser, anything else is ignored. Middle-click likewise.
+ * Links in rendered Markdown never navigate the webview: every link-bearing
+ * element (with or without an href, HTML or SVG) is caught, http(s) URLs go to
+ * the system browser through the external opener, anything else is ignored.
+ * Middle-click likewise, and a form submit is cancelled. This holds even if
+ * the sanitiser let something through.
  */
 export function interceptLinks(node: HTMLElement, onOpenLink: (url: string) => void): void {
   const handle = (event: MouseEvent): void => {
     if (event.type === 'auxclick' && event.button !== 1) return;
-    const anchor = (event.target as Element | null)?.closest?.('a[href]');
-    if (!anchor || !node.contains(anchor)) return;
+    const link = (event.target as Element | null)?.closest?.(LINK_SELECTOR);
+    if (!link || !node.contains(link)) return;
     event.preventDefault();
     event.stopPropagation();
-    const href = anchor.getAttribute('href')?.trim() ?? '';
+    const href = linkTarget(link);
     if (/^https?:\/\//i.test(href)) onOpenLink(href);
   };
   node.addEventListener('click', handle);
   node.addEventListener('auxclick', handle);
+  node.addEventListener('submit', (event) => event.preventDefault());
 }
 
 /**
