@@ -23,17 +23,21 @@ let openMenu: HTMLElement | undefined;
 /** Where focus goes back to when the open menu closes. */
 let returnTo: HTMLElement | undefined;
 
-export function closeMenu(): void {
+/** Close the open menu; focus goes back to its opener unless it already moved on (`restoreFocus` false). */
+export function closeMenu(restoreFocus = true): void {
   const wasOpen = !!openMenu;
+  openMenu?.removeEventListener('focusout', onFocusOut);
   openMenu?.remove();
   openMenu = undefined;
   document.removeEventListener('pointerdown', onOutside, true);
   document.removeEventListener('keydown', onKey, true);
-  window.removeEventListener('blur', closeMenu);
+  window.removeEventListener('blur', onWindowBlur);
   const target = returnTo;
   returnTo = undefined;
-  if (wasOpen && target?.isConnected) target.focus();
+  if (wasOpen && restoreFocus && target?.isConnected) target.focus();
 }
+
+const onWindowBlur = (): void => closeMenu();
 
 /** Whether a menu or popover is open: the app's own key handling stands aside meanwhile. */
 export function isMenuOpen(): boolean {
@@ -49,7 +53,15 @@ function onOutside(event: Event): void {
   if (openMenu && !openMenu.contains(event.target as Node)) closeMenu();
 }
 
+/** Focus went somewhere outside the open menu or popover (Tab, a click on another control): close, leave focus there. */
+function onFocusOut(event: FocusEvent): void {
+  const next = event.relatedTarget as Node | null;
+  if (openMenu && next && !openMenu.contains(next)) closeMenu(false);
+}
+
 function onKey(event: KeyboardEvent): void {
+  // Tab in a menu (not a popover with fields, where Tab moves between them): close and let the browser move on from the opener.
+  if (event.key === 'Tab' && openMenu?.getAttribute('role') === 'menu') return closeMenu();
   if (event.key !== 'Escape') return;
   // Swallow the key: Esc in a menu must not also close the panel behind it.
   event.stopPropagation();
@@ -71,7 +83,8 @@ export function openFloating(node: HTMLElement, x: number, y: number, returnFocu
   returnTo = opener;
   document.addEventListener('pointerdown', onOutside, true);
   document.addEventListener('keydown', onKey, true);
-  window.addEventListener('blur', closeMenu);
+  window.addEventListener('blur', onWindowBlur);
+  node.addEventListener('focusout', onFocusOut);
   node.querySelector<HTMLElement>('[role="menuitem"], [role="menuitemradio"], button, input, textarea')?.focus();
   return node;
 }

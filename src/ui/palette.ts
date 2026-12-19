@@ -6,7 +6,7 @@
 import { t, type StringKey } from '../lib/i18n';
 import { rankEntries } from '../lib/palette';
 import { PALETTE_GROUPS, type PaletteEntry, type PaletteGroup } from './commands';
-import { el, mount } from './dom';
+import { el, isComposing, mount } from './dom';
 import { icon } from './icons';
 
 const OVERLAY_CLASS = 'palette';
@@ -90,7 +90,8 @@ export function openPalette(root: HTMLElement, entries: readonly PaletteEntry[])
   };
 
   input.addEventListener('input', render);
-  input.addEventListener('keydown', (event) => {
+  // Keys are read on the whole dialog, so they keep working after a click on the card off the input.
+  const onKeys = (event: KeyboardEvent): void => {
     const keys: Record<string, () => void> = {
       ArrowDown: () => select(selected + 1),
       ArrowUp: () => select(selected - 1),
@@ -99,12 +100,13 @@ export function openPalette(root: HTMLElement, entries: readonly PaletteEntry[])
       Tab: () => undefined,
     };
     const ctrlK = (event.ctrlKey || event.metaKey) && event.key.toLowerCase() === 'k';
-    const handler = ctrlK ? closePalette : keys[event.key];
     event.stopPropagation();
+    if (isComposing(event)) return;
+    const handler = ctrlK ? closePalette : keys[event.key];
     if (!handler) return;
     event.preventDefault();
     handler();
-  });
+  };
   list.addEventListener('mousemove', (event) => {
     const node = (event.target as Element).closest<HTMLElement>('.palette-option');
     if (node && Number(node.dataset.index) !== selected) select(Number(node.dataset.index));
@@ -114,10 +116,15 @@ export function openPalette(root: HTMLElement, entries: readonly PaletteEntry[])
     if (node) run(Number(node.dataset.index));
   });
   const card = el('div', { className: 'palette-card' }, el('label', { className: 'palette-field' }, icon('search', 20), input), list);
+  // A press anywhere on the card leaves focus in the field (a click on an option still runs it).
+  card.addEventListener('mousedown', (event) => {
+    if (event.target !== input) event.preventDefault();
+  });
   const overlay = el('div', { className: OVERLAY_CLASS, role: 'dialog', 'aria-modal': 'true', 'aria-label': t('paletteTitle') }, card);
   overlay.addEventListener('mousedown', (event) => {
     if (event.target === overlay) closePalette();
   });
+  overlay.addEventListener('keydown', onKeys);
   root.append(overlay);
   render();
   input.focus();

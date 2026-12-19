@@ -9,7 +9,7 @@ import { relativeDue } from '../lib/reldate';
 import { parseNaive } from '../lib/time';
 import { urgencyOfNaive } from '../lib/urgency';
 import type { Language, Priority, Stage, Tip } from '../types';
-import { el } from './dom';
+import { el, isComposing } from './dom';
 import { icon, type IconName } from './icons';
 import { closeMenu, openBelow, showMenuAt } from './menu';
 import { STAGE_LABEL } from './meta';
@@ -57,7 +57,7 @@ function tagEditor(anchor: HTMLElement, host: PropsHost): void {
     if (clean && !current.some((x) => x.toLowerCase() === clean.toLowerCase())) host.setTags([...current, clean]);
   };
   input.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') add(input.value);
+    if (e.key === 'Enter' && !isComposing(e)) add(input.value);
   });
   const suggestions = host
     .knownTags()

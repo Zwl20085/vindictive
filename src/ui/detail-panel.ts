@@ -19,7 +19,7 @@ import { renderMore, updateMore } from './detail-more';
 import { renderProps } from './detail-props';
 import { EditSession } from './edit-session';
 import { tipWithEdit } from '../lib/edit';
-import { afterLayout, el, morph, mount } from './dom';
+import { afterLayout, el, isComposing, morph, mount } from './dom';
 import { icon } from './icons';
 import type { VersionedResolver } from './images';
 import { showMenuAt } from './menu';
@@ -67,7 +67,7 @@ export class DetailPanel {
       this.push({ title: this.title.value.replace(/\s*\n\s*/g, ' ') });
     });
     this.title.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') {
+      if (e.key === 'Enter' && !isComposing(e)) {
         e.preventDefault();
         this.title.blur();
       } else if (e.key === 'Escape' && this.tip && this.title.value !== this.tip.title) {

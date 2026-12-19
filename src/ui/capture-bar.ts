@@ -13,7 +13,7 @@ import { relativeDate } from '../lib/reldate';
 import { repeatWords } from '../lib/repeat-words';
 import { parseNaive } from '../lib/time';
 import type { Kind } from '../types';
-import { el, mount } from './dom';
+import { el, isComposing, mount } from './dom';
 import { icon, type IconName } from './icons';
 import { keysOf, withKey } from './shortcuts';
 
@@ -68,6 +68,8 @@ export class CaptureBar {
       this.renderChips();
     });
     this.input.addEventListener('keydown', (e) => {
+      // Enter that confirms an IME word must not submit the form.
+      if (e.key === 'Enter' && isComposing(e)) return e.preventDefault();
       if (e.key !== 'Escape') return;
       e.stopPropagation();
       if (this.input.value) {

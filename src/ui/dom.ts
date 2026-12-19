@@ -32,6 +32,11 @@ export function mount(node: Element, ...children: Child[]): void {
   }
 }
 
+/** A keydown an input method sends while a word is still being composed (Enter then confirms the word, it is not a submit). */
+export function isComposing(event: KeyboardEvent): boolean {
+  return event.isComposing || event.keyCode === 229;
+}
+
 /** Run `fn` after the next layout (`requestAnimationFrame` where there is one). */
 export function afterLayout(fn: () => void): void {
   if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => fn());
