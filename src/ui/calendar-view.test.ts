@@ -134,4 +134,11 @@ describe('Calendar view', () => {
     expect(document.querySelectorAll('.cal-agenda .row[data-id="iemdc-abstract"]')).toHaveLength(1);
     expect(document.querySelectorAll('.cal-agenda-day').length).toBeGreaterThan(0);
   });
+
+  it('agenda rows show only the time: the day heading already names the day', async () => {
+    vi.stubGlobal('matchMedia', (query: string) => ({ matches: query.includes('599'), addEventListener: () => undefined }));
+    await boot();
+    expect(document.querySelector('.cal-agenda .row[data-id="iemdc-abstract"] .due')?.textContent).toBe('18:00');
+    expect(document.querySelector('.cal-agenda .row[data-id="thermocouples"] .due')).toBeNull();
+  });
 });

@@ -82,20 +82,11 @@ jobs:
       - name: Install cargo-audit
         run: cargo install cargo-audit --locked
 
-      # Ignored advisories, each with its reason. Revisit when upstream moves.
-      # RUSTSEC-2026-0367/0368/0369/0429: zip 4.x extraction bugs. zip comes in
-      #   only through tauri-plugin-updater, which on Windows installs the
-      #   signed .exe/.msi directly (createUpdaterArtifacts: true, not v1
-      #   zips), and any archive is signature-checked before it is opened.
-      #   Fixed in zip 9; needs a tauri-plugin-updater release that uses it.
+      # No advisories are ignored. If one ever has to be, add
+      # `--ignore RUSTSEC-...` here with a comment giving the reason.
       - name: cargo audit
         shell: bash
-        run: >
-          cargo audit --file src-tauri/Cargo.lock
-          --ignore RUSTSEC-2026-0367
-          --ignore RUSTSEC-2026-0368
-          --ignore RUSTSEC-2026-0369
-          --ignore RUSTSEC-2026-0429
+        run: cargo audit --file src-tauri/Cargo.lock
 
   bundle:
     name: Debug bundle (Windows)

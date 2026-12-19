@@ -50,6 +50,7 @@ async fn tick(app: &AppHandle) {
         }
     }
     fire_reminders(app, &state);
+    state.flush_cache();
     app_window::flush(app);
 }
 

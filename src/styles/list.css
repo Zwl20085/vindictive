@@ -130,6 +130,9 @@
   padding: 0 var(--sp-3) 0 var(--sp-2);
   border-radius: var(--r-row);
   cursor: pointer;
+  /* Long lists: rows out of view skip style and layout (everything a row draws stays inside it). */
+  content-visibility: auto;
+  contain-intrinsic-size: auto var(--row-h);
   transition:
     background-color var(--dur-fast) var(--ease),
     opacity var(--dur-complete) var(--ease);

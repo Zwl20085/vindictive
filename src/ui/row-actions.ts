@@ -54,6 +54,8 @@ export function completeWithMotion(row: HTMLElement | null, tip: Tip, host: RowH
     void host.actions.done(tip.id);
     return;
   }
+  // Already striking out: a second press in the same moment is the same Done.
+  if (row.classList.contains('is-completing')) return;
   row.classList.add('is-completing');
   setTimeout(() => void host.actions.done(tip.id), COMPLETE_MS);
 }

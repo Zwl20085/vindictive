@@ -2,7 +2,7 @@
 import { fromDayKey } from '../lib/reldate';
 import type { Route } from './store';
 
-const SIMPLE = new Set(['today', 'upcoming', 'inbox', 'pinned', 'completed', 'board', 'calendar', 'tags', 'settings']);
+const SIMPLE = new Set(['today', 'upcoming', 'inbox', 'pinned', 'completed', 'board', 'calendar', 'tags', 'settings', 'score']);
 
 export interface Location {
   route: Route;

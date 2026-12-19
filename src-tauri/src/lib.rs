@@ -40,6 +40,7 @@ pub fn run() {
                 ])
                 .build(),
         )
+        .plugin(app::navigation::guard())
         .plugin(tauri_plugin_notification::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
@@ -63,6 +64,9 @@ pub fn run() {
             let data_dir = overrides.data_dir_or(app.path().app_data_dir()?);
             if overrides.data_dir.is_some() {
                 log::info!("sandbox run: app data in {}", data_dir.display());
+            }
+            if Overrides::ignored_tips_dir(|name| std::env::var(name).ok()) {
+                log::warn!("VINDICTIVE_TIPS_DIR is ignored without VINDICTIVE_DATA_DIR");
             }
             // Managed first: the board window may ask for state right away.
             app.manage(AppState::load(Storage::new(data_dir)));

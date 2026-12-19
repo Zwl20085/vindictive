@@ -13,7 +13,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/assets/app-today.png" alt="Vindictive's Today view in the dark Graphite theme: a sidebar with the view list and counts, the clock, weather, Clawd and the week ledger of load ticks; the day summary; the Next-up countdown showing 17 h late in the overdue hue; overdue and today sections of task rows with square tickboxes and checklist ticks; the capture bar at the bottom" width="100%">
+  <img src="docs/assets/app-today.png" alt="Vindictive's Today view in the dark Graphite theme: a sidebar with the view list and counts, the clock, weather, Clawd and the week ledger of load ticks; the day summary; the Next-up countdown showing 28 m late in the overdue hue; overdue and today sections of task rows with square tickboxes and checklist ticks; the capture bar at the bottom" width="100%">
 </p>
 
 ---
@@ -45,6 +45,10 @@ not a browser tab you will close by accident.
   <img src="docs/assets/app-calendar.png" alt="The Calendar in the light theme: December in Monday-first weeks, each task an ink chip with a 3 px edge in its urgency hue, today's date ink-inverted" width="49%">
 </p>
 
+<p align="center">
+  <img src="docs/assets/app-score.png" alt="The Score view in the dark theme: this week's done, on time, late and still overdue against last week; a 12-week tick calendar with late days outlined in the overdue hue; the on-time streak; the oldest overdue task; done and open ticks per tag" width="100%">
+</p>
+
 A normal app window in our own style, **Graphite**: graphite and paper
 neutrals, DIN-style lettering (Bahnschrift, which ships with Windows), square
 ticks and hairlines. **Colour means time**: the only hues are the urgency of a
@@ -65,9 +69,15 @@ and the design system.
   Below it: Overdue and Today, then Upcoming by day, Inbox (no date), Pinned
   and Completed.
 - **Navigation in the sidebar.** Today, Upcoming, Inbox, Pinned, Completed,
-  Board, Calendar and Tags as a labelled list with live counts (Today's overdue
-  count on a red square), keys `1`-`8`. Narrow windows fold the sidebar and
-  bring back compact icon tabs.
+  Board, Calendar, Tags and Score as a labelled list with live counts (Today's
+  overdue count on a red square), keys `1`-`9`. Narrow windows fold the
+  sidebar and bring back compact icon tabs.
+- **Score: a weekly review.** How you are doing against your deadlines: this
+  week's done, on time, late and still overdue against last week; a 12-week
+  tick calendar (keyboard-reachable, late days outlined, the day's finished
+  tasks listed below); the on-time streak; the oldest overdue task; and done
+  versus open per tag. It is worked out from the tasks themselves, so there
+  is nothing to log (key `9`, or `#score`).
 - **The week ledger.** Seven rows under the clock: weekday, date, one tick per
   task due that day in its urgency colour (done ones hollow) and the open
   count. Click a day for its list; drop a task on a day to reschedule it.
@@ -99,7 +109,10 @@ and the design system.
   Pinned to reorder.
 - **Capture that understands you.** Type it the way you would say it:
   `pay rent friday 5pm #home`, `call mom tomorrow at 9am`, `standup every
-  weekday at 9:30`, `明天下午3点开会`, `每周一 例会`. The bar under the list
+  weekday at 9:30`, `Meet Sam at 17:00 about budget`, `明天下午3点开会`,
+  `每周一 例会`. A date is read where a date belongs, at the start or the end
+  of the line (or a clock time right after `at`), so `Fix the 10:30 bug` keeps
+  its title. The bar under the list
   (`N` focuses it) shows what it recognised as removable chips (date, repeat
   in words such as "Every weekday 09:30", tag, priority, place, type); words
   it is unsure of stay in the title. The markers still work (`#tag`, `!high`
@@ -109,7 +122,7 @@ and the design system.
 - **Human dates.** "Tomorrow 10:00", "in 3 days", "2 days ago", and the real
   date beyond a week, in both languages.
 - **Keyboard first, discoverable first.** Every control's tooltip names its
-  key: `1`-`8` views, `/` search, `Ctrl+K` palette, `C` done, `P` pin, `D`
+  key: `1`-`9` views, `/` search, `Ctrl+K` palette, `C` done, `P` pin, `D`
   date, `S` snooze, `E` rename, `Delete`, `H` / `L` change column, arrows,
   `Esc`; `?` shows the sheet.
 - **A real app window.** Taskbar button, opens in front, remembers its size.
@@ -130,6 +143,11 @@ and the design system.
   OneDrive (or any sync tool you choose). No accounts.
 - **A command line for scripts and AI agents.** `vindictive-cli` works on the
   same folder; see docs/CLI.md.
+- **Fast with thousands of tasks.** Folder scans read changed files several
+  at a time, board updates no longer copy every task, and the interface reuses
+  rows and keeps unchanged tasks, so with 2 000 tasks in the real app opening
+  a task takes about 20 ms and a completed task is written within about
+  150 ms of its strike-and-fade.
 
 ## Quick start
 
@@ -195,11 +213,12 @@ not supported yet (see Roadmap).
 Prerequisites:
 
 - [Rust stable](https://rustup.rs) (1.94 or later, which Tauri 2.13's
-  plugins need)
+  plugins need; `src-tauri/Cargo.toml` declares it as `rust-version`)
 - [Microsoft C++ Build Tools](https://visualstudio.microsoft.com/visual-cpp-build-tools/)
   with the *Desktop development with C++* workload (the Rust MSVC toolchain
   needs its linker)
-- Node 20.19 or later (`.nvmrc` pins 20; Vite 8 needs 20.19+)
+- Node 24.15 or later (`.nvmrc` pins 24; Node 22.22+ also works, the
+  floor set by Vitest 5 and jsdom 31)
 - [WebView2 runtime](https://developer.microsoft.com/microsoft-edge/webview2/)
   (already present on Windows 11)
 
@@ -266,6 +285,9 @@ vindictive-cli list --json                  # board order, next tip marked
 vindictive-cli add "Email Ada #lab @tomorrow 10:00" --body -   # body from stdin
 vindictive-cli check 2026-10-01-camera-ready 2                  # tick item 2
 vindictive-cli done 2026-10-01-camera-ready
+vindictive-cli summary --json               # overdue, today, next 7 days, inbox…
+vindictive-cli list --due week --sort due --limit 10
+vindictive-cli done id-one id-two id-three  # several ids; each result reported
 ```
 
 Every command takes `--json` and then prints one line,
@@ -289,9 +311,13 @@ Plain words work beside the markers, in English and Chinese: `today`,
 `tomorrow`, `tonight`, weekdays, `next friday`, `this weekend`, `in 3 days`,
 `dec 24`, `5pm`, `17:00`, `at 9:30`; `今天`, `明天`, `下周五`, `12月24日`,
 `下午3点`; and repeats, `every weekday at 9:30`, `every monday`, `every month
-on the 15th`, `每天早上8点`, `每周一`, `每月15号`. A phrase that could be read
-two ways stays in the title; quote a word or put `\` before it to keep it as
-written. The full rules are in
+on the 15th`, `每天早上8点`, `每周一`, `每月15号`. An English date is read at
+the start or the end of the line, and a clock time right after `at` anywhere
+(`Meet Sam at 17:00 about budget`); in the middle it stays in the title (`Fix
+the 10:30 bug`), and so does a date word that ends a run of four or more
+Title-Cased words (`Watch The Day After Tomorrow`). A phrase that could be
+read two ways stays in the title; quote a word or put `\` before it to keep
+it as written. The full rules are in
 [docs/TIP-FORMAT.md](docs/TIP-FORMAT.md#plain-words).
 
 ### Recurrence grammar

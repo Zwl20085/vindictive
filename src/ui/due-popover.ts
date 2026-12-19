@@ -6,7 +6,7 @@ import { choiceDate, DUE_CHOICES, quickDue, timeOf, type DueChoice } from '../li
 import { dueOf } from '../lib/edit';
 import { monthDay, t, weekday, type StringKey } from '../lib/i18n';
 import type { Tip } from '../types';
-import { el } from './dom';
+import { el, isComposing } from './dom';
 import { icon, type IconName } from './icons';
 import { closeMenu, openBelow } from './menu';
 
@@ -50,7 +50,7 @@ export function openDuePopover(tip: Tip, anchor: HTMLElement, now: Date, onSet: 
   time.addEventListener('change', fromFields);
   for (const input of [date, time]) {
     input.addEventListener('keydown', (e) => {
-      if (e.key === 'Enter') fromFields();
+      if (e.key === 'Enter' && !isComposing(e)) fromFields();
     });
   }
   const pop = el(

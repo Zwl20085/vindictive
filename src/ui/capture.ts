@@ -1,7 +1,7 @@
 import { call, on } from '../api';
 import { describeCapture } from '../lib/capture-hint';
 import { setLocale, t } from '../lib/i18n';
-import { el, mount } from './dom';
+import { el, isComposing, mount } from './dom';
 import { errorMessage } from './errors';
 
 export const HINT_RESET_MS = 3000;
@@ -77,7 +77,7 @@ export function renderCapture(root: HTMLElement): void {
   // Typing replaces a saved/error message; its pending reset must not wipe the preview.
   input.addEventListener('input', showPreview);
   input.addEventListener('keydown', (event) => {
-    if (event.key === 'Enter') void submit();
+    if (event.key === 'Enter' && !isComposing(event)) void submit();
     if (event.key === 'Escape') {
       input.value = '';
       resetHint();

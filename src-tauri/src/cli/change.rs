@@ -154,26 +154,43 @@ pub fn edit(ctx: &Ctx, args: &EditArgs) -> Result<Outcome, CliError> {
     Ok(written("edited", &save(ctx.store, edited)?))
 }
 
-pub fn done(ctx: &Ctx, id: &str) -> Result<Outcome, CliError> {
+/// What a command did to the folder, so a run over several ids can keep
+/// its view of the tips current between them.
+#[derive(Debug)]
+pub enum Effect {
+    Saved(Box<Tip>),
+    Removed(String),
+    Unchanged,
+}
+
+/// A command over one id, reporting its effect.
+pub type Step = fn(&Ctx, &str) -> Result<(Outcome, Effect), CliError>;
+
+fn saved(verb: &str, tip: Tip) -> (Outcome, Effect) {
+    (written(verb, &tip), Effect::Saved(Box::new(tip)))
+}
+
+pub fn done(ctx: &Ctx, id: &str) -> Result<(Outcome, Effect), CliError> {
     let tip = find(ctx.loaded, id)?;
     if tip.front.status == Status::Done {
-        return Ok(written("already done", tip));
+        return Ok((written("already done", tip), Effect::Unchanged));
     }
-    let saved = save(ctx.store, tip.complete(ctx.now))?;
-    let verb = if saved.is_open() {
+    let done = tip.complete(ctx.now).map_err(|e| invalid(e.to_string()))?;
+    let tip = save(ctx.store, done)?;
+    let verb = if tip.is_open() {
         "done, moved to its next date"
     } else {
         "done"
     };
-    Ok(written(verb, &saved))
+    Ok(saved(verb, tip))
 }
 
-pub fn reopen(ctx: &Ctx, id: &str) -> Result<Outcome, CliError> {
+pub fn reopen(ctx: &Ctx, id: &str) -> Result<(Outcome, Effect), CliError> {
     let tip = find(ctx.loaded, id)?;
     if tip.is_open() && tip.front.done_at.is_none() {
-        return Ok(written("already open", tip));
+        return Ok((written("already open", tip), Effect::Unchanged));
     }
-    Ok(written("reopened", &save(ctx.store, tip.reopen())?))
+    Ok(saved("reopened", save(ctx.store, tip.reopen())?))
 }
 
 /// `30m`, `2h`, `1d`, `1w` (a leading `+` is allowed) from now, or a date
@@ -209,20 +226,21 @@ pub fn snooze(ctx: &Ctx, id: &str, when: &str) -> Result<Outcome, CliError> {
     ))
 }
 
-pub fn delete(ctx: &Ctx, id: &str) -> Result<Outcome, CliError> {
+pub fn delete(ctx: &Ctx, id: &str) -> Result<(Outcome, Effect), CliError> {
     let tip = find(ctx.loaded, id)?;
     let stamp = tip
         .sha
         .as_deref()
         .ok_or_else(|| CliError::new("conflict", "tip has no stamp"))?;
     let name = ctx.store.trash(&tip.path, stamp, ctx.now)?;
-    Ok(Outcome {
+    let outcome = Outcome {
         text: format!(
             "deleted: {} (in the trash as {name}; `restore {name}` brings it back)",
             tip.id
         ),
         data: json!({ "id": tip.id, "path": tip.path, "trash": name }),
-    })
+    };
+    Ok((outcome, Effect::Removed(tip.path.clone())))
 }
 
 /// Deleted tips, newest first.

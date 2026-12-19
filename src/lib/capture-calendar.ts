@@ -74,13 +74,23 @@ export type Effect =
   | { readonly type: 'date'; readonly date: Ymd }
   | { readonly type: 'time'; readonly time: Hm }
   | { readonly type: 'evening'; readonly date: Ymd }
-  | { readonly type: 'repeat'; readonly rule: string };
+  | { readonly type: 'repeat'; readonly rule: string }
+  /** `every week` / `every month` / `every year`: a repeat whose day comes from the due date (else today). */
+  | { readonly type: 'repeatEvery'; readonly unit: EveryUnit };
+
+export type EveryUnit = 'week' | 'month' | 'year';
 
 export const dateFx = (date: Ymd | undefined): Effect[] | undefined => (date ? [{ type: 'date', date }] : undefined);
 export const timeFx = (time: Hm | undefined): Effect[] | undefined => (time ? [{ type: 'time', time }] : undefined);
 export const repeatFx = (rule: string): Effect[] => [{ type: 'repeat', rule }];
 export const weeklyFx = (wd: number | undefined): Effect[] | undefined => (wd === undefined ? undefined : repeatFx(`weekly on ${DAY_CODES[wd]}`));
 export const monthlyFx = (day: number | undefined): Effect[] | undefined => (day !== undefined && day >= 1 && day <= 31 ? repeatFx(`monthly on ${day}`) : undefined);
+/** The rule `every <unit>` stands for, on the day `d`: `weekly on fri`, `monthly on 25`, `yearly on 12-25`. */
+export function everyRule(unit: EveryUnit, d: Ymd): string {
+  if (unit === 'week') return `weekly on ${DAY_CODES[mondayIndex(d)]}`;
+  if (unit === 'month') return `monthly on ${d.d}`;
+  return `yearly on ${pad2(d.m)}-${pad2(d.d)}`;
+}
 /** Checked against a leap year, as `core/recur.rs` does. */
 export const yearlyFx = (month: number | undefined, day: number | undefined): Effect[] | undefined =>
   month !== undefined && day !== undefined && makeDate(2024, month, day) ? repeatFx(`yearly on ${pad2(month)}-${pad2(day)}`) : undefined;

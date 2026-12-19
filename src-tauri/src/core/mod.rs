@@ -3,12 +3,15 @@
 
 pub mod capture;
 pub mod checklist;
+mod complete;
 pub mod deadline;
 pub mod edit;
 pub mod frontmatter;
+pub mod header;
 pub mod nextup;
 pub mod plainword;
 pub mod recur;
+mod rewrite;
 pub mod template;
 pub mod timeparse;
 pub mod tip;

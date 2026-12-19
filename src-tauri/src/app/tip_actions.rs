@@ -6,10 +6,11 @@ use tauri::{AppHandle, State};
 
 use super::state::{AppState, BoardState};
 use super::trash_actions::restore_from_trash;
-use super::undo::{self, UndoAction, UndoKind, UndoReply};
+use super::undo::{self, UndoAction, UndoFailure, UndoKind, UndoReply};
 use crate::core::checklist;
 use crate::core::tip::{FrontMatter, Stage, Tip};
 use crate::sync::folder::FolderError;
+use crate::sync::trash::TRASH_DIR;
 
 fn find(state: &AppState, id: &str) -> Result<Tip, String> {
     state.tip(id).ok_or_else(|| format!("tip {id} not found"))
@@ -83,9 +84,12 @@ pub async fn check_item(
 
 /// Take back the newest change of this session. Refused, with a plain
 /// message in `error`, when the file changed since; the entry is dropped
-/// then, since it can never apply.
+/// then, since it can never apply. A passing failure (the file busy, the
+/// folder offline) keeps the entry for the next try. One undo runs at a
+/// time: a second Ctrl+Z waits for the first.
 #[tauri::command]
 pub async fn undo(app: AppHandle, state: State<'_, AppState>) -> Result<UndoReply, String> {
+    let _turn = state.undo_turn().await;
     let Some(entry) = state.with(|i| i.undo.pop()) else {
         return Ok(UndoReply {
             state: state.snapshot(),
@@ -94,42 +98,64 @@ pub async fn undo(app: AppHandle, state: State<'_, AppState>) -> Result<UndoRepl
         });
     };
     log::info!("vindictive: undo {:?}", entry.kind);
-    let result = match entry.action {
-        UndoAction::Rewrite {
-            path,
-            before,
-            base,
-            written,
-        } => rewrite_back(&app, &state, path, before, written)
-            .await
-            .map(|back| (back, base)),
-        UndoAction::Restore {
-            trash_name,
-            path,
-            base,
-        } => restore_from_trash(&app, &state, &trash_name)
-            .await
-            .map(|(rel, stamp)| ((rel == path).then_some(path).zip(stamp), base))
-            .map_err(|e| undo::restore_failed(&e)),
-    };
-    // The file is back at the version the undone change was made over.
-    let result = result.map(|(back, base)| {
-        if let Some((path, stamp)) = back {
-            state.with(|i| i.undo.retarget(&path, &base, &stamp));
-        }
-    });
+    let result = undo_entry(&app, &state, entry.action.clone()).await;
+    if let Err(failure) = &result {
+        log::warn!("undo refused: {}", failure.message);
+    }
+    let kind = entry.kind;
+    state.with(|i| undo::settle(&mut i.undo, entry, result.as_ref().err()));
     let (undone, error) = match result {
-        Ok(()) => (Some(entry.kind), None),
-        Err(e) => {
-            log::warn!("undo refused: {e}");
-            (None, Some(e))
-        }
+        Ok(()) => (Some(kind), None),
+        Err(failure) => (None, Some(failure.message)),
     };
     Ok(UndoReply {
         state: state.snapshot(),
         undone,
         error,
     })
+}
+
+/// Apply one undo step and point the next older entry for that file at
+/// the fresh stamp.
+async fn undo_entry(
+    app: &AppHandle,
+    state: &AppState,
+    action: UndoAction,
+) -> Result<(), UndoFailure> {
+    let (back, base) = match action {
+        UndoAction::Rewrite {
+            path,
+            before,
+            base,
+            written,
+        } => (rewrite_back(app, state, path, before, written).await?, base),
+        UndoAction::Restore {
+            trash_name,
+            path,
+            base,
+        } => match restore_from_trash(app, state, &trash_name).await {
+            Ok((rel, stamp)) => ((rel == path).then_some(path).zip(stamp), base),
+            Err(e) => {
+                return Err(UndoFailure {
+                    message: undo::restore_failed(&e),
+                    permanent: !still_in_trash(state, &trash_name),
+                })
+            }
+        },
+    };
+    // The file is back at the version the undone change was made over.
+    if let Some((path, stamp)) = back {
+        state.with(|i| i.undo.retarget(&path, &base, &stamp));
+    }
+    Ok(())
+}
+
+/// False once the trash entry is gone (restored or emptied elsewhere): an
+/// undo of that delete can never apply.
+fn still_in_trash(state: &AppState, trash_name: &str) -> bool {
+    state
+        .store()
+        .is_ok_and(|s| s.root().join(TRASH_DIR).join(trash_name).is_file())
 }
 
 /// Put `before` back over `path`. Returns the path and its new stamp when
@@ -140,14 +166,14 @@ async fn rewrite_back(
     path: String,
     before: String,
     written: String,
-) -> Result<Option<(String, String)>, String> {
-    let store = state.store()?;
+) -> Result<Option<(String, String)>, UndoFailure> {
+    let store = state.store().map_err(UndoFailure::passing)?;
     let rel = path.clone();
     let back = tauri::async_runtime::spawn_blocking(move || {
         undo::rewrite_back(&store, &rel, &before, &written)
     })
     .await
-    .map_err(|e| format!("Can't undo: {e}"))?;
+    .map_err(|e| UndoFailure::passing(format!("Can't undo: {e}")))?;
     match back {
         Ok(Some(tip)) => {
             let stamp = tip.sha.clone();

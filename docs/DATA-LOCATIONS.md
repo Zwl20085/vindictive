@@ -28,7 +28,7 @@ Two environment variables point a run of the app away from your real data:
 
 | Variable | Effect |
 | --- | --- |
-| `VINDICTIVE_TIPS_DIR` | The tips folder for this run (the CLI reads the same variable). It replaces the folder in memory only; it reaches `settings.json` only if you save Settings during the run. |
+| `VINDICTIVE_TIPS_DIR` | The tips folder for this run (the CLI reads the same variable). The app honours it only when `VINDICTIVE_DATA_DIR` is set too, so a value exported for the CLI never points the installed app, with its real settings and cache, at another folder. It replaces the folder in memory only; it reaches `settings.json` only if you save Settings during the run. The CLI honours it on its own, as before. |
 | `VINDICTIVE_DATA_DIR` | Where `settings.json`, `tips-cache.json`, `fired.json` and `window.json` live instead of `%APPDATA%\dev.zhangwentao.vindictive`. A run with it never registers or removes the Windows autostart entry. |
 
 Log files still go to `%LOCALAPPDATA%\dev.zhangwentao.vindictive\logs\`. To keep

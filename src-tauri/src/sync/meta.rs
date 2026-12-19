@@ -2,8 +2,8 @@
 
 use crate::core::tip::Paper;
 
-// The shared client (same user agent and timeouts) lives with the weather code.
-use super::weather::http;
+// The shared client: same user agent, timeouts, body cap and redirect rules.
+use super::net::{get_json, get_text, http, NetError};
 
 const ARXIV_API: &str = "https://export.arxiv.org/api/query";
 const CROSSREF_API: &str = "https://api.crossref.org/works";
@@ -12,31 +12,23 @@ const CROSSREF_API: &str = "https://api.crossref.org/works";
 pub enum MetaError {
     #[error("network error: {0}")]
     Http(#[from] reqwest::Error),
+    #[error("{0}")]
+    Net(#[from] NetError),
     #[error("no metadata found for {0}")]
     NotFound(String),
 }
 
 pub async fn fetch_arxiv(id: &str) -> Result<Paper, MetaError> {
-    let xml = http()?
+    let request = http()?
         .get(ARXIV_API)
-        .query(&[("id_list", id), ("max_results", "1")])
-        .send()
-        .await?
-        .error_for_status()?
-        .text()
-        .await?;
+        .query(&[("id_list", id), ("max_results", "1")]);
+    let xml = get_text(request).await?;
     parse_arxiv_atom(&xml).ok_or_else(|| MetaError::NotFound(format!("arXiv:{id}")))
 }
 
 pub async fn fetch_crossref(doi: &str) -> Result<Paper, MetaError> {
     let url = format!("{CROSSREF_API}/{}", encode_doi(doi.trim()));
-    let json = http()?
-        .get(url)
-        .send()
-        .await?
-        .error_for_status()?
-        .json::<serde_json::Value>()
-        .await?;
+    let json = get_json(http()?.get(url)).await?;
     parse_crossref(&json).ok_or_else(|| MetaError::NotFound(format!("doi:{doi}")))
 }
 

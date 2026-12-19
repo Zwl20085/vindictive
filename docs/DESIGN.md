@@ -104,7 +104,7 @@ The largest thing on screen is how much time you have left.
 - Detail opens as a right-hand panel (400 px), a full-width overlay below
   600 px.
 - Responsive: 900 px and up shows everything; 600 to 900 px folds the sidebar
-  behind a toggle and brings back the icon tabs (keys 1 to 8, the current one
+  behind a toggle and brings back the icon tabs (keys 1 to 9, the current one
   ink-inverted); below 600 px the tabs go edge to edge and gutters shrink to
   12 px. Checked at 300, 620, 960 and 1400 px, in both densities and in widget
   mode.
@@ -253,6 +253,17 @@ loops. `prefers-reduced-motion: reduce` turns animation and transition off.
   text on `--surface-raised` with a 3 px urgency edge (success when done) and
   no dot; the time is muted. Today's number is the ledger's ink-inverted block.
   Arrows, PageUp / PageDown and Enter move and open; below 600 px an agenda.
+- **Score** (`ui/score-view.ts`, `ui/score-calendar.ts`, `lib/score*.ts`): a
+  weekly review. This week's done / on time / late / still overdue in display
+  numerals with last week beside them ("↑2 · 5 last week", the delta in ink;
+  on time in success, late and overdue in the overdue hue when non-zero). A
+  tick calendar of twelve Monday-first weeks: one square per day, hollow for
+  none, then `--score-1/2/3` ink for 1, 2 to 3, 4 and more finishes, a 2 px
+  overdue outline when something finished late; arrows move one tab stop,
+  Enter lists the day's finished tasks as rows below. The on-time streak with
+  a strip of fourteen ticks, the oldest overdue task with an urgency edge, and
+  the top tags as done ticks (filled) against open ticks (hollow, overdue
+  outlined), "+n" past ten. Definitions are in `lib/score.ts`.
 - **Command palette** (`ui/palette.ts`): one field over grouped results with
   micro-label group heads; the current option is ink-inverted.
 - **Menus and popovers**: hairline-strong border, `--r-row`, the one shadow;

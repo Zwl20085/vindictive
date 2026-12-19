@@ -232,7 +232,7 @@ Standup every weekday at 9:30   Renew visa in 2 weeks          Hike this weekend
 | day      | `today` `tomorrow` `tonight` (20:00), `monday`…`sunday` and `mon`…`sun`, `next friday`, `this friday`, `next week`, `this weekend`, `next weekend`, `in 3 days`, `in 2 weeks`, `dec 24`, `24 dec`, `dec 24 2027`, `12/24`, `2026-12-24` | `今天` `明天` `后天` `大后天` `今晚` (20:00), `周一`…`周日` / `星期一`…`星期日` / `礼拜X`, `下周X`, `下周`, `这周末` / `周末`, `下周末`, `3天后`, `两周后`, `12月24日`, `2027年1月5日` |
 | time     | `5pm` `5:30pm` `5 pm` `17:00` `9:30`, `at 5`, `noon` `midnight` | `上午` `下午` `晚上` `中午` `早上` `凌晨` + `3点` / `3点半` / `3点15分` / `三点` / `3:30`; `15点`, `15:30` |
 | priority | `p1` `p2` `p3` `!!`                                            |         |
-| repeat   | `every day`, `every weekday`, `every monday`, `every month on the 15th`, `every year on mar 15` | `每天`, `每个工作日`, `每周一`, `每月15号`, `每年3月15日` |
+| repeat   | `every day`, `every weekday`, `every monday`, `every week`, `every month`, `every year`, `every month on the 15th`, `every year on mar 15` | `每天`, `每个工作日`, `每周一`, `每月15号`, `每年3月15日` |
 
 What the words mean:
 
@@ -255,23 +255,41 @@ What the words mean:
 - A repeat is written to `repeat` in the grammar above (`every monday` →
   `weekly on mon`, `每月15号` → `monthly on 15`), with a time if one is
   given (`weekly on mon at 08:00`). With no date, the tip is due at the
-  rule's first occurrence after now.
+  rule's first occurrence after now. `every week`, `every month` and `every
+  year` repeat on the weekday, day or month-day of the date given (`pay rent
+  friday 5pm every month` → `monthly on 18 at 17:00` when that Friday is the
+  18th), or of today without one.
 
 ### When a word is not read
 
 The line never guesses. A word that could be read two ways stays in the
 title, and you can remove a wrong chip or quote the word.
 
-1. **Strong and weak phrases.** These are read anywhere in the line:
-   `today`, `tomorrow`, `tonight`, ISO dates (`2026-12-24`), clock times
-   (`17:00`, `9:30`, `5pm`, `5 pm`, `at 5:30`), and every Chinese phrase.
-   Everything else (weekday names, `next …`, `this …`, `in N days`, month
-   names with a day, `12/24`, `at 5`, `noon`, `midnight`, and English
-   `every …` repeats) is read **only at the end of the line**: as a run of
-   phrases that the line ends with, ignoring markers such as `#tag` or
-   `!high` after them. So `pay rent friday 5pm #home` is due Friday 17:00,
-   while `monday blues article`, `every day review` and `results in 3 days
-   of data` keep their words.
+1. **Where a date belongs: the start or the end.** An English date, time
+   or repeat is read only at the end of the line, as a run of phrases the
+   line ends with (markers such as `#tag`, `!high`, `^place` or `@date`
+   after them do not count), or at the start, as a run of *strong* phrases:
+   `today`, `tomorrow`, `tonight`, ISO dates (`2026-12-24`) and clock times
+   (`17:00`, `9:30`, `5pm`, `5 pm`, `at 5:30`). Everything else (weekday
+   names, `next …`, `this …`, `in N days`, month names with a day, `12/24`,
+   `at 5`, `noon`, `midnight`, and English `every …` repeats) is read only
+   at the end. A phrase in the middle with more title words after it stays
+   in the title, however strong, with one exception: a clock time right
+   after `at` (`17:00`, `9:30`, `5pm`, `10:30 pm`) is read anywhere, so
+   `Meet Sam at 17:00 about budget` is due 17:00 with the title `Meet Sam
+   about budget` (`at 5:30` is 17:30 there too; a bare `at 5` or `at noon`
+   in the middle stays). So `pay rent friday 5pm #home` is due Friday
+   17:00 and `tomorrow call mum` tomorrow, while `Fix the 10:30 bug`,
+   `Watch Tonight Show`, `monday blues article`, `every day review` and
+   `results in 3 days of data` keep their words. Two more cases keep a
+   line-ending phrase in the title: a run of four or more Title-Cased
+   words that ends with it (`Watch The Day After Tomorrow`; but `Buy Gifts
+   Dec 24` is read, since a number is not Title-Cased, and so are `Call Mom
+   Tomorrow` and, as a known trade-off, `Read Before Midnight`, which are
+   only three words; quote or escape the word to keep it), and a bare
+   `n/m` right after a label noun such as room,
+   chapter, page, issue, gate, seat or table (`Room 1/13`). Chinese phrases
+   are read wherever they are, as before.
 2. **Words that are also ordinary words** need more than their spelling:
    `may` (and every month name) only with a day number (`may 3`, never
    `may need to call Sam`); `sat`, `sun` and `wed` only right after `on`

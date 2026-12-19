@@ -31,6 +31,51 @@ fn split_at_close(rest: &str) -> Option<(&str, &str)> {
     None
 }
 
+/// Digits from which an integer may not fit in 64 bits.
+const BIG_INT_DIGITS: usize = 19;
+
+/// Parse a header. The YAML parser refuses an integer wider than 64 bits
+/// anywhere in it (`id: 123456789012345678901234567890` from another
+/// tool), which would make the whole file unloadable; such a header is read
+/// again with those integers taken as text. The file is not changed.
+pub fn from_yaml<T: serde::de::DeserializeOwned>(yaml: &str) -> Result<T, serde_yaml::Error> {
+    match serde_yaml::from_str(yaml) {
+        Err(e) if e.to_string().contains("128") => {
+            serde_yaml::from_str(&quote_big_ints(yaml)).map_err(|_| e)
+        }
+        other => other,
+    }
+}
+
+/// `yaml` with every plain integer of `BIG_INT_DIGITS` or more digits
+/// quoted, when it stands alone as a value (after `: `, `- `, `[`, `,`).
+fn quote_big_ints(yaml: &str) -> String {
+    static NUMBER: std::sync::OnceLock<regex::Regex> = std::sync::OnceLock::new();
+    let number = NUMBER.get_or_init(|| {
+        regex::Regex::new(&format!("[+-]?[0-9]{{{BIG_INT_DIGITS},}}")).expect("valid regex")
+    });
+    let mut out = String::with_capacity(yaml.len() + 16);
+    let mut cursor = 0;
+    for m in number.find_iter(yaml) {
+        let before = yaml[..m.start()].chars().next_back();
+        let after = yaml[m.end()..].chars().next();
+        let starts = matches!(before, None | Some(' ' | '\t' | '\n' | '[' | ','));
+        let ends = matches!(
+            after,
+            None | Some(' ' | '\t' | '\r' | '\n' | ',' | ']' | '}')
+        );
+        if starts && ends {
+            out.push_str(&yaml[cursor..m.start()]);
+            out.push('\'');
+            out.push_str(m.as_str());
+            out.push('\'');
+            cursor = m.end();
+        }
+    }
+    out.push_str(&yaml[cursor..]);
+    out
+}
+
 pub fn join(yaml: &str, body: &str) -> String {
     let yaml = yaml.trim_end_matches('\n');
     let body = body.trim_start_matches('\n');
@@ -99,6 +144,21 @@ mod tests {
             split("---\na: 1\n--- \nb: 2\n---\nbody"),
             Ok(("a: 1\n--- \nb: 2\n", "body"))
         );
+    }
+
+    #[test]
+    fn integers_wider_than_64_bits_are_read_as_text() {
+        let yaml = "big: 123456789012345678901234567890\nlist: [1, -98765432109876543210987]\nsmall: 42\nword: x123456789012345678901234567890\n";
+        assert!(serde_yaml::from_str::<serde_yaml::Value>(yaml).is_err());
+        let value: serde_yaml::Value = from_yaml(yaml).unwrap();
+        assert_eq!(value["big"], "123456789012345678901234567890");
+        assert_eq!(value["list"][1], "-98765432109876543210987");
+        assert_eq!(value["small"], 42);
+        assert_eq!(value["word"], "x123456789012345678901234567890");
+        // Fits in 64 bits: still a number.
+        let fits: serde_yaml::Value = from_yaml("n: 1234567890123456789\n").unwrap();
+        assert!(fits["n"].is_number());
+        assert!(from_yaml::<serde_yaml::Value>("a: [\n").is_err());
     }
 
     #[test]

@@ -118,7 +118,7 @@ fn centre_capture(app: &AppHandle, w: &WebviewWindow) -> Result<(), String> {
 /// True when a blur of the capture bar means the user left it, rather than
 /// the focus hand-over right after it was shown.
 pub fn capture_blur_hides(since_show: Option<Duration>) -> bool {
-    !since_show.is_some_and(|d| d < CAPTURE_SHOW_GRACE)
+    since_show.is_none_or(|d| d >= CAPTURE_SHOW_GRACE)
 }
 
 /// The capture bar lost focus: hide it, unless this is the hand-over just

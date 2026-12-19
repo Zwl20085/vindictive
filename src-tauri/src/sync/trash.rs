@@ -17,8 +17,12 @@ use serde::Serialize;
 use super::folder::{
     io, is_tmp_name, retry_in_use, write_durably, FolderError, FolderStore, Result, WRITE_LOCK,
 };
+use super::rename::rename_no_replace;
 use crate::core::tip::Tip;
 
+/// Names tried before giving up when each is taken between the free-name
+/// check and the move.
+const NAME_ATTEMPTS: usize = 16;
 /// Sub-folder of the tips folder holding deleted tips.
 pub const TRASH_DIR: &str = ".trash";
 /// Suffix of the sidecar next to each trashed file.
@@ -128,24 +132,8 @@ impl FolderStore {
         self.check_unchanged(rel, &path, Some(expected))?;
         let dir = self.trash_dir();
         std::fs::create_dir_all(&dir).map_err(|e| io("cannot create", &dir, e))?;
-        let name = free_name(rel, |n| {
-            dir.join(n).exists() || dir.join(sidecar_name(n)).exists()
-        });
-        let sidecar = Sidecar {
-            deleted_at: now,
-            original: (name != rel).then(|| rel.to_string()),
-        };
-        // Sidecar first: a crash in between leaves a sidecar without a file,
-        // which the purge removes, never a trashed file without its time.
-        let sidecar_path = dir.join(sidecar_name(&name));
-        write_durably(&sidecar_path, &sidecar.render(&name))
-            .map_err(|e| io("cannot write", &sidecar_path, e))?;
-        let target = dir.join(&name);
-        if let Err(e) = retry_in_use(rel, || std::fs::rename(&path, &target)) {
-            let _ = std::fs::remove_file(&sidecar_path);
-            return Err(e.unwrap_or_else(|e| io("cannot move to the trash", &path, e)));
-        }
-        Ok(name)
+        let taken = |n: &str| dir.join(n).exists() || dir.join(sidecar_name(n)).exists();
+        trash_as(rel, &path, &dir, now, taken)
     }
 
     /// Every tip in the trash, newest deletion first.
@@ -203,10 +191,7 @@ impl FolderStore {
             .and_then(|s| s.original)
             .unwrap_or_else(|| name.to_string());
         let root = self.root().to_path_buf();
-        let target_name = free_name(&original, |n| root.join(n).exists());
-        let target = self.resolve(&target_name)?;
-        retry_in_use(&target_name, || std::fs::rename(&source, &target))
-            .map_err(|e| e.unwrap_or_else(|e| io("cannot restore", &source, e)))?;
+        let target_name = restore_as(&source, &root, &original, |n| root.join(n).exists())?;
         let _ = std::fs::remove_file(dir.join(sidecar_name(name)));
         Ok(target_name)
     }
@@ -272,6 +257,90 @@ impl FolderStore {
         }
         Ok(purged)
     }
+}
+
+/// Move tip `rel` (at `path`) into the trash folder `dir` under its name or
+/// the next free one, sidecar first: a crash in between leaves a sidecar
+/// without a file, which the purge removes, never a trashed file without
+/// its time. `taken` is the free-name check.
+fn trash_as(
+    rel: &str,
+    path: &Path,
+    dir: &Path,
+    now: NaiveDateTime,
+    taken: impl Fn(&str) -> bool,
+) -> Result<String> {
+    let sidecar_path = |name: &str| dir.join(sidecar_name(name));
+    let write_sidecar = |name: &str| {
+        let sidecar = Sidecar {
+            deleted_at: now,
+            original: (name != rel).then(|| rel.to_string()),
+        };
+        write_durably(&sidecar_path(name), &sidecar.render(name))
+            .map_err(|e| io("cannot write", &sidecar_path(name), e))
+    };
+    let drop_sidecar = |name: &str| {
+        let _ = std::fs::remove_file(sidecar_path(name));
+    };
+    let target = Target {
+        what: "cannot move to the trash",
+        dir,
+        wanted: rel,
+    };
+    move_to_free_name(&target, path, taken, write_sidecar, drop_sidecar)
+}
+
+/// Move `source` from the trash into `root` as `original` or the next free name.
+fn restore_as(
+    source: &Path,
+    root: &Path,
+    original: &str,
+    taken: impl Fn(&str) -> bool,
+) -> Result<String> {
+    let target = Target {
+        what: "cannot restore",
+        dir: root,
+        wanted: original,
+    };
+    move_to_free_name(&target, source, taken, |_| Ok(()), |_| {})
+}
+
+/// Where `move_to_free_name` puts a file, and how its failure reads.
+struct Target<'a> {
+    what: &'static str,
+    dir: &'a Path,
+    wanted: &'a str,
+}
+
+/// Move `from` to `target.dir` under `target.wanted` or the next free name,
+/// never replacing a file: a name that `taken` saw free but another program
+/// took before the move is skipped, and the next one tried. `prepare` runs
+/// before each try and `unprepare` after a failed one.
+fn move_to_free_name(
+    target: &Target,
+    from: &Path,
+    taken: impl Fn(&str) -> bool,
+    prepare: impl Fn(&str) -> Result<()>,
+    unprepare: impl Fn(&str),
+) -> Result<String> {
+    let mut lost: Vec<String> = Vec::new();
+    for _ in 0..NAME_ATTEMPTS {
+        let name = free_name(target.wanted, |n| lost.iter().any(|l| l == n) || taken(n));
+        prepare(&name)?;
+        let to = target.dir.join(&name);
+        match retry_in_use(&name, || rename_no_replace(from, &to)) {
+            Ok(()) => return Ok(name),
+            Err(Err(e)) if e.kind() == std::io::ErrorKind::AlreadyExists => {
+                unprepare(&name);
+                lost.push(name);
+            }
+            Err(e) => {
+                unprepare(&name);
+                return Err(e.unwrap_or_else(|e| io(target.what, from, e)));
+            }
+        }
+    }
+    Err(FolderError::Exists(target.wanted.to_string()))
 }
 
 fn read_sidecar(dir: &Path, name: &str) -> Option<Sidecar> {
@@ -387,6 +456,44 @@ mod tests {
         // The first finds `a.md` taken and gets the next free name.
         assert_eq!(s.restore("a.md").unwrap(), "a-2.md");
         assert_eq!(std::fs::read(dir.path().join("a-2.md")).unwrap(), first);
+    }
+
+    /// A name seen free but taken before the move (OneDrive bringing a file
+    /// in) is never overwritten: the next free name is used.
+    #[test]
+    fn a_name_taken_after_the_check_is_skipped_never_replaced() {
+        let (_s, dir) = store();
+        let trash = dir.path().join(TRASH_DIR);
+        std::fs::create_dir_all(&trash).unwrap();
+        std::fs::write(trash.join("a.md"), "already trashed").unwrap();
+        std::fs::write(dir.path().join("a.md"), "deleting this").unwrap();
+        let now = dt("2026-12-18 10:00");
+        let says_free = |_: &str| false;
+        let name = trash_as("a.md", &dir.path().join("a.md"), &trash, now, says_free).unwrap();
+        assert_eq!(name, "a-2.md");
+        assert_eq!(
+            std::fs::read_to_string(trash.join("a.md")).unwrap(),
+            "already trashed"
+        );
+        assert_eq!(
+            std::fs::read_to_string(trash.join("a-2.md")).unwrap(),
+            "deleting this"
+        );
+        assert!(!trash.join("a.md.deleted").exists(), "lost try cleaned up");
+        let sidecar = read_sidecar(&trash, "a-2.md").unwrap();
+        assert_eq!(sidecar.original.as_deref(), Some("a.md"));
+        // Restore onto a name taken after the check.
+        std::fs::write(dir.path().join("a.md"), "new file").unwrap();
+        let back = restore_as(&trash.join("a-2.md"), dir.path(), "a.md", says_free).unwrap();
+        assert_eq!(back, "a-2.md");
+        assert_eq!(
+            std::fs::read_to_string(dir.path().join("a.md")).unwrap(),
+            "new file"
+        );
+        assert_eq!(
+            std::fs::read_to_string(dir.path().join("a-2.md")).unwrap(),
+            "deleting this"
+        );
     }
 
     #[test]

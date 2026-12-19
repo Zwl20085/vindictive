@@ -35,13 +35,13 @@ const key =
   (e: KeyboardEvent): boolean =>
     bare(e) && names.includes(e.key);
 
-export const VIEW_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8'] as const;
+export const VIEW_KEYS = ['1', '2', '3', '4', '5', '6', '7', '8', '9'] as const;
 
 export const SHORTCUTS: readonly Shortcut[] = [
   { action: 'new', keys: ['N'], label: 'keyNew', onRow: false, match: key('n', 'N') },
   { action: 'search', keys: ['/'], label: 'keySearch', onRow: false, match: key('/') },
   { action: 'palette', keys: ['Ctrl+K'], label: 'keyPalette', onRow: false, inFields: true, match: ctrl('k') },
-  { action: 'view', keys: ['1', '…', '8'], label: 'keyViews', onRow: false, match: key(...VIEW_KEYS) },
+  { action: 'view', keys: ['1', '…', '9'], label: 'keyViews', onRow: false, match: key(...VIEW_KEYS) },
   { action: 'undo', keys: ['Ctrl+Z'], label: 'keyUndo', onRow: false, match: ctrl('z') },
   { action: 'help', keys: ['?'], label: 'keyHelp', onRow: false, match: key('?') },
   { action: 'open', keys: ['Enter'], label: 'keyOpen', onRow: true, match: key('Enter') },
@@ -72,6 +72,9 @@ export const CALENDAR_KEYS: readonly { keys: readonly string[]; label: StringKey
   { keys: ['Enter'], label: 'keyOpenDay', days: {} },
 ];
 
+/** Keys inside the Score view's tick calendar (`lib/score-grid.ts` `stepCell` does the moving). */
+export const SCORE_KEYS: readonly { keys: readonly string[]; label: StringKey }[] = [{ keys: ['←', '→', '↑', '↓', 'Enter'], label: 'keyScoreDays' }];
+
 /** The grid move for `key`: days or months to step, or `undefined` when the grid does not use it. */
 export function calendarStep(key: string): { days: number } | { months: number } | undefined {
   for (const row of CALENDAR_KEYS) {
@@ -79,6 +82,16 @@ export function calendarStep(key: string): { days: number } | { months: number }
     if (row.months?.[key] !== undefined) return { months: row.months[key] as number };
   }
   return undefined;
+}
+
+/** Controls that Enter and Space activate themselves (a row's own Enter = open must not take the key from them). */
+const ACTIVATABLE = 'button, a[href], summary, select, [role="button"], [role="checkbox"], [role="switch"], [role^="menuitem"], [role="option"], [role="tab"]';
+
+/** Enter or Space on a control inside a row or the panel: leave it to the control. */
+export function activatesControl(event: KeyboardEvent): boolean {
+  if (event.key !== 'Enter' && event.key !== ' ') return false;
+  const target = event.target as Element | null;
+  return !!target?.closest?.(ACTIVATABLE);
 }
 
 /** The shortcut `event` triggers, if any. */
@@ -120,5 +133,5 @@ export function dispatchKey(event: KeyboardEvent, rowId: string | undefined, han
 
 /** Sheet rows: keys and the translated label. */
 export function shortcutRows(): { keys: readonly string[]; label: string }[] {
-  return [...SHORTCUTS, ...CALENDAR_KEYS].map((s) => ({ keys: s.keys, label: t(s.label) }));
+  return [...SHORTCUTS, ...CALENDAR_KEYS, ...SCORE_KEYS].map((s) => ({ keys: s.keys, label: t(s.label) }));
 }

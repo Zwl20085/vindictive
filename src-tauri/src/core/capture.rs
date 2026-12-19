@@ -43,6 +43,8 @@ pub fn parse(input: &str, now: NaiveDateTime) -> Option<FrontMatter> {
     // Words the English matchers may read, in order; `None` is a word they
     // must not read (quoted, escaped, Chinese), which ends a phrase.
     let mut slots: Vec<(usize, Option<String>)> = Vec::new();
+    // Per slot: typed Title-Cased (a run of those can be a name, not a date).
+    let mut cased: Vec<bool> = Vec::new();
     let mut hits: Vec<Hit> = Vec::new();
 
     for (i, tok) in tokens.iter().enumerate() {
@@ -50,6 +52,7 @@ pub fn parse(input: &str, now: NaiveDateTime) -> Option<FrontMatter> {
             Class::Literal(text) => {
                 title[i] = Some(text);
                 slots.push((i, None));
+                cased.push(false);
             }
             Class::Sigil(effects) => {
                 if !effects.is_empty() {
@@ -65,15 +68,17 @@ pub fn parse(input: &str, now: NaiveDateTime) -> Option<FrontMatter> {
                 if let Some(rest) = rest {
                     title[i] = Some(rest);
                     slots.push((i, None));
+                    cased.push(false);
                 }
             }
             Class::Word => {
                 title[i] = Some(tok.text.clone());
                 slots.push((i, Some(en::norm(&tok.text))));
+                cased.push(en::is_title_cased(&tok.text));
             }
         }
     }
-    let (taken, found) = english_hits(&slots, today);
+    let (taken, found) = english_hits(&slots, &cased, today);
     for i in taken {
         title[i] = None;
     }
@@ -244,21 +249,29 @@ fn priority(text: &str) -> Option<Priority> {
 }
 
 /// Plain-word phrases among `slots`: the tokens they take (connectors
-/// included) and, per phrase, the token it starts at and its effects. First
-/// the run of phrases that ends the line, read from the right, where weak
-/// phrases count; then strong phrases anywhere before it. An `at` / `on` /
-/// `by` just before a phrase goes with it.
+/// included) and, per phrase, the token it starts at and its effects. A
+/// phrase is read only where a date belongs: first the run of phrases that
+/// ends the line, read from the right, where weak phrases count (markers are
+/// not slots, so a trailing `#tag` never hides the end); then the run of
+/// strong phrases that starts the line. A phrase in the middle, with title
+/// words after it, stays in the title, except a clock time introduced by
+/// `at` (`Meet Sam at 17:00 about budget`; `Fix the 10:30 bug` keeps its
+/// time). An `at` / `on` / `by` just before a phrase goes with it.
+/// `cased[k]`: slot `k` was typed Title-Cased.
 fn english_hits(
     slots: &[(usize, Option<String>)],
+    cased: &[bool],
     today: NaiveDate,
 ) -> (Vec<usize>, Vec<(usize, Vec<Effect>)>) {
     let words: Vec<Option<String>> = slots.iter().map(|(_, w)| w.clone()).collect();
     let is_connector = |k: usize| words[k].as_deref().is_some_and(en::is_connector);
     let mut taken = vec![false; words.len()];
     let mut found: Vec<(usize, Vec<Effect>)> = Vec::new();
-
     let mut end = words.len();
     while let Some((start, hit)) = phrase_ending_at(&words[..end], today) {
+        if end_is_title(&words, cased, start, end) {
+            break;
+        }
         taken[start..end].iter_mut().for_each(|t| *t = true);
         found.push((slots[start].0, hit.effects));
         end = start;
@@ -269,14 +282,24 @@ fn english_hits(
     }
     let mut j = 0;
     while j < end {
-        match en::longest_at(&words[..end], j, today, true) {
-            Some(hit) => {
-                if j > 0 && !taken[j - 1] && is_connector(j - 1) {
-                    taken[j - 1] = true;
-                }
-                taken[j..j + hit.len].iter_mut().for_each(|t| *t = true);
-                found.push((slots[j].0, hit.effects));
-                j += hit.len;
+        let after_connector = is_connector(j)
+            .then(|| en::longest_at(&words[..end], j + 1, today, true))
+            .flatten();
+        let start = if after_connector.is_some() { j + 1 } else { j };
+        let Some(hit) = after_connector.or_else(|| en::longest_at(&words[..end], j, today, true))
+        else {
+            break;
+        };
+        taken[j..start + hit.len].iter_mut().for_each(|t| *t = true);
+        found.push((slots[start].0, hit.effects));
+        j = start + hit.len;
+    }
+    while j < end {
+        match at_clock(&words[..end], j, today) {
+            Some((start, len, effects)) => {
+                taken[j..start + len].iter_mut().for_each(|t| *t = true);
+                found.push((slots[start].0, effects));
+                j = start + len;
             }
             None => j += 1,
         }
@@ -286,6 +309,51 @@ fn english_hits(
         .map(|k| slots[k].0)
         .collect();
     (tokens, found)
+}
+
+/// In the middle of the line: a strong clock time right after the `at` at
+/// word `j`, as (first word of the phrase, its length, its effects). The
+/// reading that covers more words wins (`at 10:30 pm` is 22:30); on a tie
+/// the `at` phrase itself, so `at 5:30` is 17:30, as at the end of a line.
+fn at_clock(
+    words: &[Option<String>],
+    j: usize,
+    today: NaiveDate,
+) -> Option<(usize, usize, Vec<Effect>)> {
+    if words[j].as_deref() != Some("at") {
+        return None;
+    }
+    let clock = |h: &en::Hit| h.effects.iter().all(|e| matches!(e, Effect::Time(_)));
+    let phrase = en::longest_at(words, j, today, true).filter(|h| h.len > 1 && clock(h));
+    let next = en::longest_at(words, j + 1, today, true).filter(clock);
+    match (phrase, next) {
+        (Some(p), Some(n)) if n.len + 1 > p.len => Some((j + 1, n.len, n.effects)),
+        (Some(p), _) => Some((j, p.len, p.effects)),
+        (None, n) => n.map(|n| (j + 1, n.len, n.effects)),
+    }
+}
+
+/// The phrase `start..end` that ends the line is title text after all: a
+/// bare `n/m` after a label noun (`Room 1/13`), or a Title-Cased run of
+/// `en::TITLE_RUN` words or more ending with it, every word of the phrase
+/// Title-Cased (`Watch The Day After Tomorrow`; not `Call Mom Tomorrow`).
+fn end_is_title(words: &[Option<String>], cased: &[bool], start: usize, end: usize) -> bool {
+    let word = |k: usize| words[k].as_deref();
+    let label = end - start == 1
+        && word(start).is_some_and(en::is_slash_word)
+        && start > 0
+        && word(start - 1).is_some_and(en::is_label_noun);
+    if label {
+        return true;
+    }
+    if !cased[start..end].iter().all(|&c| c) {
+        return false;
+    }
+    let run = (0..end)
+        .rev()
+        .take_while(|&k| cased[k] && words[k].is_some())
+        .count();
+    run >= en::TITLE_RUN
 }
 
 /// The longest phrase that ends exactly at the end of `words`.
@@ -299,18 +367,23 @@ fn phrase_ending_at(words: &[Option<String>], today: NaiveDate) -> Option<(usize
 }
 
 /// The last date and the last time win, separately; a repeat takes the time
-/// as its own and, without a date, starts at its first occurrence.
+/// as its own and, without a date, starts at its first occurrence. `every
+/// <unit>` takes its day from the date, else today.
 fn resolve(mut hits: Vec<Hit>, now: NaiveDateTime) -> (Option<NaiveDateTime>, Option<String>) {
     hits.sort_by_key(|h| h.pos);
-    let (mut date, mut time, mut evening, mut rule) = (None, None, false, None);
+    let (mut date, mut time, mut evening) = (None, None, false);
+    let mut rule: Option<Result<String, plainword::EveryUnit>> = None;
     for effect in hits.into_iter().flat_map(|h| h.effects) {
         match effect {
             Effect::Date(d) => (date, evening) = (Some(d), false),
             Effect::Evening(d) => (date, evening) = (Some(d), true),
             Effect::Time(t) => time = Some(t),
-            Effect::Repeat(r) => rule = Some(r),
+            Effect::Repeat(r) => rule = Some(Ok(r)),
+            Effect::RepeatEvery(unit) => rule = Some(Err(unit)),
         }
     }
+    let rule = rule
+        .map(|r| r.unwrap_or_else(|unit| plainword::every_rule(unit, date.unwrap_or(now.date()))));
     let evening_time = plainword::hm(plainword::EVENING.0, plainword::EVENING.1);
     let time = time.or(evening.then_some(evening_time).flatten());
     if let Some(rule) = rule {

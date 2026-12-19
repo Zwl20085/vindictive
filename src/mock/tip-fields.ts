@@ -152,8 +152,10 @@ export function nextOccurrence(repeat: string, from: Date): Date | undefined {
 export function complete(tip: Tip, now: Date): Tip {
   const current = parseNaive(tip.due_at);
   const next = tip.repeat ? nextOccurrence(tip.repeat, current ?? now) : undefined;
-  if (!next) return { ...tip, status: 'done', done_at: toFrontmatterTime(now), snoozed_until: undefined, snoozed_until_at: undefined };
+  // As `Tip::complete` in Rust: every finish is stamped, a rolled-forward one too.
+  const done_at = toFrontmatterTime(now);
+  if (!next) return { ...tip, status: 'done', done_at, snoozed_until: undefined, snoozed_until_at: undefined };
   const hadTime = !tip.due || /\d:\d{2}/.test(tip.due);
   const due = hadTime ? `${dateOnly(next)} ${pad2(next.getHours())}:${pad2(next.getMinutes())}` : dateOnly(next);
-  return { ...tip, status: 'open', stage: 'todo', due, due_at: toNaive(next), snoozed_until: undefined, snoozed_until_at: undefined };
+  return { ...tip, status: 'open', stage: 'todo', due, due_at: toNaive(next), done_at, snoozed_until: undefined, snoozed_until_at: undefined };
 }

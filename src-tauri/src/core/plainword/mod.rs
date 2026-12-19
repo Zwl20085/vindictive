@@ -20,6 +20,27 @@ pub enum Effect {
     Evening(NaiveDate),
     /// A rule in the `core/recur.rs` grammar, without its `at HH:MM`.
     Repeat(String),
+    /// `every week` / `every month` / `every year`: a repeat whose day comes
+    /// from the due date, else today (`every_rule`).
+    RepeatEvery(EveryUnit),
+}
+
+/// The unit of an `every <unit>` repeat.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum EveryUnit {
+    Week,
+    Month,
+    Year,
+}
+
+/// The rule `every <unit>` stands for on day `d`: `weekly on fri`,
+/// `monthly on 25`, `yearly on 12-25`.
+pub fn every_rule(unit: EveryUnit, d: NaiveDate) -> String {
+    match unit {
+        EveryUnit::Week => format!("weekly on {}", day_code(d.weekday())),
+        EveryUnit::Month => format!("monthly on {}", d.day()),
+        EveryUnit::Year => format!("yearly on {:02}-{:02}", d.month(), d.day()),
+    }
 }
 
 /// The time `tonight` stands for.
@@ -176,5 +197,20 @@ mod tests {
         }
         assert_eq!(monthly(0), None);
         assert_eq!(yearly(2, 30), None);
+    }
+
+    #[test]
+    fn every_unit_rules_take_the_day_and_parse_in_recur() {
+        let fri = d("2026-12-18");
+        assert_eq!(every_rule(EveryUnit::Week, fri), "weekly on fri");
+        assert_eq!(every_rule(EveryUnit::Month, fri), "monthly on 18");
+        assert_eq!(
+            every_rule(EveryUnit::Year, d("2027-02-05")),
+            "yearly on 02-05"
+        );
+        for unit in [EveryUnit::Week, EveryUnit::Month, EveryUnit::Year] {
+            let rule = every_rule(unit, fri);
+            assert!(super::super::recur::parse(&rule).is_some(), "{rule}");
+        }
     }
 }

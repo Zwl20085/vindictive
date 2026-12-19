@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addDays, dayDiff, dayKey, dayLabel, dueHasTime, fromDayKey, relativeDate, relativeDue, startOfDay } from './reldate';
+import { addDays, dayDiff, dayKey, dayLabel, dayPhrase, dueHasTime, fromDayKey, relativeDate, relativeDue, relativePhrase, startOfDay } from './reldate';
 
 const now = new Date(2026, 8, 21, 11, 0); // Monday 21 Sep 2026, 11:00
 const at = (days: number, h = 23, m = 59): Date => new Date(2026, 8, 21 + days, h, m);
@@ -66,5 +66,24 @@ describe('dayLabel', () => {
     expect(dayLabel(at(-3), now, 'en')).toBe('Friday');
     expect(dayLabel(at(10), now, 'en')).toBe('Thu, Oct 1');
     expect(dayLabel(at(10), now, 'zh')).toBe('10月1日 周四');
+  });
+});
+
+describe('inside a sentence ("Deleted …", "Created …", "Moved to …")', () => {
+  it('lower-cases the English day words, keeps month names and Chinese as they are', () => {
+    expect(relativePhrase(at(0, 5, 32), now, 'en', true)).toBe('today 05:32');
+    expect(relativePhrase(at(-1, 9, 0), now, 'en', false)).toBe('yesterday');
+    expect(relativePhrase(at(1, 9, 0), now, 'en', true)).toBe('tomorrow 09:00');
+    expect(relativePhrase(at(-3), now, 'en', false)).toBe('3 days ago');
+    expect(relativePhrase(at(-30, 8, 0), now, 'en', false)).toBe(relativeDate(at(-30, 8, 0), now, 'en', false));
+    expect(relativePhrase(at(0, 5, 32), now, 'zh', true)).toBe('今天 05:32');
+  });
+
+  it('names a target day instead of counting to it, so "Moved to …" reads', () => {
+    expect(dayPhrase(at(0), now, 'en')).toBe('today');
+    expect(dayPhrase(at(1), now, 'en')).toBe('tomorrow');
+    expect(dayPhrase(at(3), now, 'en')).toBe('Thursday');
+    expect(dayPhrase(at(12), now, 'en')).toBe(dayLabel(at(12), now, 'en'));
+    expect(dayPhrase(at(1), now, 'zh')).toBe('明天');
   });
 });

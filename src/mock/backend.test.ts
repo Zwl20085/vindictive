@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { toNaive } from '../lib/time';
 import type { TipEdit } from '../types';
-import { mockInvoke, nextOccurrence, parseCaptureText, resetMock } from './backend';
+import { mockInvoke, mockListen, nextOccurrence, parseCaptureText, resetMock, setMockTiming } from './backend';
 
 const now = new Date(2026, 9, 14, 12, 0, 0); // Wed 14 Oct 2026
 
@@ -60,6 +60,16 @@ describe('mock mark_done', () => {
     expect(rolled?.status).toBe('open');
     expect(rolled?.due_at).toBe(toNaive(expected));
     expect(rolled?.due).toBe(toNaive(expected).slice(0, 16).replace('T', ' '));
+  });
+  it('records the finish of a repeating tip in done_at, as Rust does (Score counts it)', async () => {
+    const before = (await mockInvoke('get_state')).tips.find((t) => t.repeat?.startsWith('weekly'));
+    if (!before) throw new Error('sample has no weekly tip');
+    const stamp = toNaive(new Date()).slice(0, 16).replace('T', ' ');
+    const after = await mockInvoke('mark_done', { id: before.id });
+    const rolled = after.tips.find((t) => t.id === before.id);
+    expect(rolled?.status).toBe('open');
+    expect(rolled?.done_at?.slice(0, 13)).toBe(stamp.slice(0, 13));
+    expect(rolled?.done_at).toMatch(/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}$/);
   });
   it('closes a one-off tip', async () => {
     const created = await mockInvoke('create_tip', { text: 'One-off thing' });
@@ -272,5 +282,24 @@ describe('mock 0.8 contract: stage, trash, undo', () => {
     await mockInvoke('save_settings', { settings: { ...state.settings, window_notice: true } });
     const settings = await mockInvoke('dismiss_window_notice');
     expect(settings.window_notice).toBe(false);
+  });
+});
+
+describe('mock timing (tests of late and out-of-order IPC)', () => {
+  it('answers after latencyMs and delivers board-updated late, every other one later still', async () => {
+    resetMock();
+    setMockTiming({ latencyMs: 30, emitDelayMs: 20, outOfOrder: true });
+    const seen: number[] = [];
+    const off = mockListen('board-updated', (b) => seen.push(b.tips.filter((t) => t.title.startsWith('Late ')).length));
+    const started = Date.now();
+    const both = Promise.all([mockInvoke('create_tip', { text: 'Late one' }), mockInvoke('create_tip', { text: 'Late two' })]);
+    await both;
+    expect(Date.now() - started).toBeGreaterThanOrEqual(25);
+    expect(seen).toEqual([]);
+    await new Promise((r) => setTimeout(r, 80));
+    // The second board (delay 20) overtook the first (delay 40).
+    expect(seen).toEqual([2, 1]);
+    off();
+    resetMock();
   });
 });

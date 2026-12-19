@@ -6,6 +6,8 @@
  */
 import type { Settings, Tip } from '../types';
 import { toFrontmatterTime } from '../lib/time';
+import { seedCount, seedTips } from './seed';
+import { historyTips } from './sample-history';
 
 /** `?lang=zh&theme=light&density=compact&notice=1&empty=1` pick the mock's settings, for screenshots. */
 const query = typeof location !== 'undefined' ? new URLSearchParams(location.search) : new URLSearchParams();
@@ -83,5 +85,8 @@ function doneTasks(now: Date): Tip[] {
 /** Realistic researcher sample data for browser development. */
 export function sampleTips(now: Date): Tip[] {
   if (query.get('empty') === '1') return [];
-  return [...openTasks(now), ...doneTasks(now)];
+  // Dev only (`?seed=1000`), for profiling; the production bundle drops this branch and seed.ts.
+  const seeded = import.meta.env.DEV && typeof location !== 'undefined' ? seedCount(location.search) : undefined;
+  const base = [...openTasks(now), ...doneTasks(now), ...historyTips(now)];
+  return seeded ? [...base, ...seedTips(seeded, now)] : base;
 }

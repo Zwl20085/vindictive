@@ -1,0 +1,193 @@
+/* Score's tick calendar (docs/DESIGN.md, Score): twelve weeks of day squares in stepped ink, an overdue
+   outline on a day with a late finish, the legend, the tooltip and the listed day. Tokens only. */
+
+.score-cal-wrap {
+  position: relative;
+  --cell: 28px;
+}
+
+.score-row {
+  display: grid;
+  grid-template-columns: var(--sp-4) repeat(var(--weeks, 12), minmax(0, var(--cell)));
+  column-gap: 2px;
+  align-items: center;
+}
+
+.score-months {
+  grid-template-columns: var(--sp-4) repeat(12, minmax(0, var(--cell)));
+  height: var(--sp-4);
+}
+
+.score-month {
+  overflow: visible;
+  white-space: nowrap;
+}
+
+.score-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+}
+
+.score-weekday {
+  text-align: left;
+}
+
+.score-cell {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  aspect-ratio: 1;
+  min-width: 0;
+  border: 1px solid transparent;
+  border-radius: var(--r-control);
+  cursor: pointer;
+  transition: background-color var(--dur-fast) var(--ease);
+}
+
+.score-cell:hover {
+  background: var(--accent-soft);
+}
+
+.score-cell[aria-disabled='true'] {
+  cursor: default;
+}
+
+.score-cell[aria-disabled='true']:hover {
+  background: transparent;
+}
+
+/* "The one shown": the day listed under the grid. */
+.score-cell[aria-selected='true'] {
+  border-color: var(--text);
+}
+
+/* The focus ring covers the cell's own border, so a focused listed day shows one ring, not two. */
+.score-cell:focus-visible {
+  outline-offset: -1px;
+}
+
+/* Today: a short ink bar under its square. */
+.score-cell[aria-current='date']::after {
+  content: '';
+  position: absolute;
+  bottom: 1px;
+  left: 50%;
+  width: 50%;
+  height: 2px;
+  background: var(--text);
+  transform: translateX(-50%);
+}
+
+.score-tick {
+  display: block;
+  width: 56%;
+  aspect-ratio: 1;
+  border: 1px solid var(--border-strong);
+  border-radius: 1px;
+}
+
+.score-tick[data-level='1'] {
+  border-color: var(--score-1);
+  background: var(--score-1);
+}
+
+.score-tick[data-level='2'] {
+  border-color: var(--score-2);
+  background: var(--score-2);
+}
+
+.score-tick[data-level='3'] {
+  border-color: var(--score-3);
+  background: var(--score-3);
+}
+
+/* A day with a late finish: the square's outline in the overdue hue, a gap of surface between. */
+.score-tick[data-late] {
+  outline: 2px solid var(--urgency-overdue);
+  outline-offset: 1px;
+}
+
+.score-cell[aria-disabled='true'] .score-tick {
+  border-color: transparent;
+}
+
+.score-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--sp-1) var(--sp-4);
+  color: var(--text-faint);
+  font-size: var(--fs-12);
+}
+
+.score-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--tick-gap);
+}
+
+.score-legend .score-tick {
+  width: 10px;
+  margin-right: 2px;
+}
+
+.score-legend .score-tick[data-late] {
+  margin: 0 var(--sp-1) 0 3px;
+}
+
+.score-tip {
+  position: absolute;
+  z-index: 5;
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: var(--sp-1) var(--sp-2);
+  border: 1px solid var(--border-strong);
+  border-radius: var(--r-row);
+  background: var(--surface-raised);
+  box-shadow: var(--shadow-pop);
+  color: var(--text);
+  font-size: var(--fs-12);
+  white-space: nowrap;
+  pointer-events: none;
+  transform: translate(-50%, calc(-100% - var(--sp-1)));
+}
+
+/* Above the grid (keyboard focus): over the month names, clear of every cell. */
+.score-tip[data-place='grid'] {
+  transform: translate(-50%, calc(-100% - 2px));
+}
+
+.score-tip-date {
+  font-weight: var(--w-medium);
+}
+
+.score-tip-counts {
+  color: var(--text-muted);
+}
+
+.score-day {
+  margin-top: var(--sp-2);
+}
+
+.score-day-head {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+}
+
+.score-day-head .eyebrow {
+  margin: 0;
+}
+
+.score-day-head .ctl {
+  margin-left: auto;
+}
+
+@container score (max-width: 400px) {
+  .score-row {
+    column-gap: 1px;
+  }
+}

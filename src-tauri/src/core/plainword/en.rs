@@ -1,7 +1,9 @@
 //! English phrases, matched word by word. A phrase is *strong* when it reads
-//! the same anywhere in a sentence (`tomorrow`, `5pm`, `17:00`) and *weak*
-//! when it is only trusted at the end of the line (`friday`, `dec 24`,
-//! `at 5`, `every monday`); `core/capture.rs` applies that rule.
+//! as a date at the start of a line too (`tomorrow`, `5pm`, `17:00`) and
+//! *weak* when it is only trusted at the end of the line (`friday`,
+//! `dec 24`, `at 5`, `every monday`); `core/capture.rs` applies that rule,
+//! and keeps a phrase in the middle of the title as title text, except a
+//! strong clock time right after `at` (`Meet Sam at 17:00 about budget`).
 
 use std::sync::LazyLock;
 
@@ -10,7 +12,7 @@ use regex::Regex;
 
 use super::{
     daily, hm, in_next_week, month_day, monthly, next_monday, next_weekend, plus_days,
-    this_weekend, upcoming, weekdays, weekly, yearly, Effect,
+    this_weekend, upcoming, weekdays, weekly, yearly, Effect, EveryUnit,
 };
 
 /// The longest phrase, in words: `every month on the 15th`.
@@ -33,6 +35,76 @@ pub fn norm(word: &str) -> String {
 /// `at`, `on`, `by` directly before a recognised phrase go with it.
 pub fn is_connector(word: &str) -> bool {
     matches!(word, "at" | "on" | "by")
+}
+
+/// A Title-Cased run of at least this many words that ends the line with a
+/// date word in it is a title: `Watch The Day After Tomorrow`. Three words
+/// are not enough (`Call Mom Tomorrow` is read as due tomorrow).
+pub const TITLE_RUN: usize = 4;
+
+/// As typed, the word starts with an upper-case letter.
+pub fn is_title_cased(word: &str) -> bool {
+    word.chars().next().is_some_and(char::is_uppercase)
+}
+
+/// Nouns after which a bare `n/m` is a label, not a date: `Room 1/13`.
+pub fn is_label_noun(word: &str) -> bool {
+    matches!(
+        word,
+        "room"
+            | "rm"
+            | "bus"
+            | "route"
+            | "chapter"
+            | "ch"
+            | "section"
+            | "sec"
+            | "page"
+            | "pg"
+            | "issue"
+            | "ticket"
+            | "bay"
+            | "gate"
+            | "seat"
+            | "row"
+            | "table"
+            | "flat"
+            | "apt"
+            | "apartment"
+            | "unit"
+            | "suite"
+            | "platform"
+            | "building"
+            | "bldg"
+            | "floor"
+            | "level"
+            | "lab"
+            | "office"
+            | "house"
+            | "no"
+            | "number"
+            | "ward"
+            | "bed"
+            | "box"
+            | "shelf"
+            | "locker"
+            | "door"
+            | "block"
+            | "step"
+            | "part"
+            | "figure"
+            | "fig"
+            | "question"
+            | "q"
+            | "exercise"
+            | "ex"
+            | "problem"
+    )
+}
+
+/// `n/m` as typed: one or two digits each side.
+pub fn is_slash_word(word: &str) -> bool {
+    SLASH.is_match(word)
 }
 
 /// The longest phrase starting at word `j` and ending within `words`
@@ -153,6 +225,9 @@ fn two_words(w0: &str, w1: &str, today: NaiveDate) -> Option<(Vec<Effect>, bool)
         ("this", _) => date(upcoming(today, weekday(w1)?)),
         ("every", "day") => Some((vec![daily()], false)),
         ("every", "weekday") => Some((vec![weekdays()], false)),
+        ("every", "week") => Some((vec![Effect::RepeatEvery(EveryUnit::Week)], false)),
+        ("every", "month") => Some((vec![Effect::RepeatEvery(EveryUnit::Month)], false)),
+        ("every", "year") => Some((vec![Effect::RepeatEvery(EveryUnit::Year)], false)),
         ("every", _) => Some((vec![weekly(weekday(w1)?)], false)),
         _ => {
             let (month, day) = month_and_day(w0, w1)?;
@@ -349,6 +424,18 @@ mod tests {
         assert!(longest_at(&w, 1, today(), false).is_some());
         let w = words("the sat");
         assert!(longest_at(&w, 1, today(), false).is_none());
+    }
+
+    #[test]
+    fn every_unit_and_title_helpers() {
+        let w = words("every month");
+        let h = longest_at(&w, 0, today(), false).unwrap();
+        assert_eq!(h.effects, vec![Effect::RepeatEvery(EveryUnit::Month)]);
+        assert!(!h.strong);
+        assert!(is_title_cased("Tomorrow") && is_title_cased("Été"));
+        assert!(!is_title_cased("tomorrow") && !is_title_cased("5pm") && !is_title_cased(""));
+        assert!(is_label_noun("room") && !is_label_noun("ship"));
+        assert!(is_slash_word("1/13") && !is_slash_word("2026/1/13"));
     }
 
     #[test]

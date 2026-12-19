@@ -1,7 +1,7 @@
 /**
  * The top bar. Wide windows navigate from the sidebar (side-nav.ts), so the bar
  * holds only a search field (opens the command palette) and Settings. Where the
- * sidebar folds away, the eight icon tabs (keys 1 to 8) and the sidebar toggle
+ * sidebar folds away, the nine icon tabs (keys 1 to 9) and the sidebar toggle
  * come back as the fallback; the current tab is ink-inverted.
  */
 import { t, type StringKey } from '../lib/i18n';
@@ -25,6 +25,7 @@ export const TABS: readonly Tab[] = [
   { view: 'board', icon: 'board', label: 'viewBoard' },
   { view: 'calendar', icon: 'calendar', label: 'viewCalendar' },
   { view: 'tags', icon: 'tag', label: 'viewTags' },
+  { view: 'score', icon: 'score', label: 'viewScore' },
 ];
 
 export interface NavActions {

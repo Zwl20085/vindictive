@@ -179,6 +179,19 @@
   display: none;
 }
 
+/* Docked (1280 px and up) the panel fades in instead of appearing at once; floating, it slides (below). */
+@media (min-width: 1280px) {
+  .detail-slot {
+    animation: detail-in var(--dur-panel) var(--ease);
+  }
+}
+
+@keyframes detail-in {
+  from {
+    opacity: 0;
+  }
+}
+
 .scrim {
   display: none;
 }
