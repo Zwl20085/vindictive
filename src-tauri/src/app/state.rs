@@ -76,6 +76,9 @@ pub struct AppState {
     syncing: AtomicBool,
     /// A sync was asked for while one was running; it scans once more.
     rescan: AtomicBool,
+    /// Held for the whole of one undo, so overlapping Ctrl+Z presses run
+    /// one after the other instead of racing over the stack.
+    undo_turn: tokio::sync::Mutex<()>,
 }
 
 /// Everything the frontend needs, in one payload. Mirrors `src/types.ts`.
@@ -114,7 +117,13 @@ impl AppState {
             storage,
             syncing: AtomicBool::new(false),
             rescan: AtomicBool::new(false),
+            undo_turn: tokio::sync::Mutex::new(()),
         }
+    }
+
+    /// Wait for and take the undo turn; see `undo_turn`.
+    pub async fn undo_turn(&self) -> tokio::sync::MutexGuard<'_, ()> {
+        self.undo_turn.lock().await
     }
 
     pub fn storage(&self) -> &Storage {
@@ -439,6 +448,18 @@ mod tests {
         state.flush_cache();
         assert!(state.storage().load_cache().is_empty());
         assert!(state.tip("missing").is_none());
+    }
+
+    #[test]
+    fn undo_turns_do_not_overlap() {
+        let data = tempfile::tempdir().unwrap();
+        let state = AppState::load(Storage::new(data.path().to_path_buf()));
+        tauri::async_runtime::block_on(async {
+            let first = state.undo_turn().await;
+            assert!(state.undo_turn.try_lock().is_err(), "a second undo waits");
+            drop(first);
+            assert!(state.undo_turn.try_lock().is_ok());
+        });
     }
 
     #[test]

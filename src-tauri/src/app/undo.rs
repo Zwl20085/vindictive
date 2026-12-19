@@ -173,6 +173,24 @@ pub fn write_tip_file(
 pub const CHANGED_SINCE: &str =
     "Can't undo: this task was changed since (in another app or on another PC), so it was left as it is.";
 
+/// An undo that did not happen: why, and whether it never can (the file
+/// changed since, the trash entry is gone). A passing failure (the file is
+/// busy, the folder is offline) puts the entry back for the next try.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct UndoFailure {
+    pub message: String,
+    pub permanent: bool,
+}
+
+impl UndoFailure {
+    pub fn passing(message: impl Into<String>) -> UndoFailure {
+        UndoFailure {
+            message: message.into(),
+            permanent: false,
+        }
+    }
+}
+
 /// Write a `Rewrite` entry's text back. Returns the tip as now on disk
 /// (`None` if the old text does not parse, which a loaded tip's cannot).
 pub fn rewrite_back(
@@ -180,11 +198,22 @@ pub fn rewrite_back(
     path: &str,
     before: &str,
     written: &str,
-) -> Result<Option<Tip>, String> {
+) -> Result<Option<Tip>, UndoFailure> {
     match store.write_text(path, before, Some(written)) {
         Ok(stamp) => Ok(Tip::parse(path, Some(stamp), before).ok()),
-        Err(FolderError::Conflict(_)) => Err(CHANGED_SINCE.to_string()),
-        Err(e) => Err(format!("Can't undo: {e}")),
+        Err(FolderError::Conflict(_)) => Err(UndoFailure {
+            message: CHANGED_SINCE.to_string(),
+            permanent: true,
+        }),
+        Err(e) => Err(UndoFailure::passing(format!("Can't undo: {e}"))),
+    }
+}
+
+/// After an undo of `entry`: a passing failure puts it back on top, so the
+/// next Ctrl+Z tries it again; a permanent one drops it.
+pub fn settle(stack: &mut UndoStack, entry: UndoEntry, failure: Option<&UndoFailure>) {
+    if failure.is_some_and(|f| !f.permanent) {
+        stack.push(entry);
     }
 }
 
@@ -218,7 +247,7 @@ mod tests {
                 before,
                 written,
                 ..
-            } => rewrite_back(store, path, before, written),
+            } => rewrite_back(store, path, before, written).map_err(|f| f.message),
             UndoAction::Restore { .. } => panic!("not a rewrite"),
         }
     }
@@ -337,7 +366,9 @@ mod tests {
                 base,
                 written,
             } => {
-                let tip = rewrite_back(store, &path, &before, &written)?.unwrap();
+                let tip = rewrite_back(store, &path, &before, &written)
+                    .map_err(|f| f.message)?
+                    .unwrap();
                 (path, base, tip.sha.unwrap())
             }
             UndoAction::Restore {
@@ -486,6 +517,51 @@ mod tests {
         let (_, entry) =
             write_recorded(&store, &new, "---\ntitle: B\n---\n", UndoKind::Edit).unwrap();
         assert!(entry.is_none());
+    }
+
+    #[test]
+    fn a_passing_failure_keeps_the_entry_a_conflict_drops_it() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = FolderStore::open(dir.path()).unwrap();
+        std::fs::write(dir.path().join("gm.md"), RECURRING).unwrap();
+        let mut stack = UndoStack::default();
+        change(&store, &mut stack, "gm.md", "---\ntitle: One\n---\n");
+        let entry = stack.pop().unwrap();
+        // The folder is gone for a moment (OneDrive unmounting): passing.
+        let gone = FolderStore::open(dir.path()).unwrap();
+        let moved = dir.path().with_extension("away");
+        std::fs::rename(dir.path(), &moved).unwrap();
+        let failure = undo_failure(&gone, &entry).unwrap_err();
+        std::fs::rename(&moved, dir.path()).unwrap();
+        assert!(!failure.permanent, "{failure:?}");
+        settle(&mut stack, entry.clone(), Some(&failure));
+        assert_eq!(stack.len(), 1, "back on the stack for the next Ctrl+Z");
+        // It then applies.
+        let entry = stack.pop().unwrap();
+        undo_failure(&store, &entry).unwrap();
+        settle(&mut stack, entry.clone(), None);
+        assert!(stack.is_empty());
+        // Changed since: permanent, dropped.
+        std::fs::write(dir.path().join("gm.md"), "---\ntitle: Theirs!\n---\n").unwrap();
+        let failure = undo_failure(&store, &entry).unwrap_err();
+        assert_eq!(
+            (failure.permanent, failure.message.as_str()),
+            (true, CHANGED_SINCE)
+        );
+        settle(&mut stack, entry, Some(&failure));
+        assert!(stack.is_empty());
+    }
+
+    fn undo_failure(store: &FolderStore, entry: &UndoEntry) -> Result<Option<Tip>, UndoFailure> {
+        match &entry.action {
+            UndoAction::Rewrite {
+                path,
+                before,
+                written,
+                ..
+            } => rewrite_back(store, path, before, written),
+            UndoAction::Restore { .. } => panic!("not a rewrite"),
+        }
     }
 
     #[test]
