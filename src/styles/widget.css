@@ -50,6 +50,7 @@
     .countdown,
     .list-header,
     .row-strip,
+    .score-tip,
     kbd
   ) {
   text-shadow: none;
