@@ -26,6 +26,10 @@ const RENAME_ATTEMPTS: u32 = 5;
 const RENAME_BACKOFF: Duration = Duration::from_millis(80);
 /// Temp files older than this are leftovers of a crash and are removed.
 const STALE_TMP: Duration = Duration::from_secs(60);
+/// A task file larger than this is listed as broken, never read whole: no
+/// hand-written task comes near it, and the scan reads changed files in
+/// parallel on every tick.
+pub const MAX_TIP_BYTES: u64 = 4 * 1024 * 1024;
 /// Windows `ERROR_SHARING_VIOLATION`.
 const SHARING_VIOLATION: i32 = 32;
 
@@ -49,6 +53,8 @@ pub enum FolderError {
     InUse(String),
     #[error("{0} is not in the trash; it may have been restored or emptied already")]
     NotInTrash(String),
+    #[error("{0} is larger than 4 MiB, so it is not read as a task")]
+    TooLarge(String),
     #[error("refusing path {0:?}: it must stay inside the tips folder")]
     BadPath(String),
     #[error("{what} {path}: {source}")]
@@ -135,7 +141,11 @@ impl FolderStore {
     /// returned, so stale text is never recorded under a fresh stamp.
     pub fn read_text(&self, rel: &str) -> Result<(String, String)> {
         let path = self.resolve(rel)?;
-        let before = self.stamp(&path)?;
+        let meta = std::fs::metadata(&path).map_err(|e| io("cannot inspect", &path, e))?;
+        if meta.len() > MAX_TIP_BYTES {
+            return Err(FolderError::TooLarge(rel.to_string()));
+        }
+        let before = stamp_of(&meta);
         let text = std::fs::read_to_string(&path).map_err(|e| io("cannot read", &path, e))?;
         if self.stamp(&path)? != before {
             return Err(FolderError::Changing(rel.to_string()));
@@ -156,8 +166,9 @@ impl FolderStore {
             && entry.path != ".";
         let path = self.root.join(&entry.path);
         let listed_and_unchanged = plain
-            && std::fs::symlink_metadata(&path)
-                .is_ok_and(|m| m.is_file() && stamp_of(&m) == entry.stamp);
+            && std::fs::symlink_metadata(&path).is_ok_and(|m| {
+                m.is_file() && stamp_of(&m) == entry.stamp && m.len() <= MAX_TIP_BYTES
+            });
         if !listed_and_unchanged {
             return self.read_text(&entry.path);
         }
@@ -518,6 +529,26 @@ mod tests {
         let next = s.write_text("a.md", "hello again", Some(&stamp)).unwrap();
         assert_ne!(next, stamp);
         assert_eq!(s.read_text("a.md").unwrap().0, "hello again");
+    }
+
+    #[test]
+    fn a_file_over_the_cap_is_refused_without_reading_it() {
+        let (s, dir) = store();
+        let big = std::fs::File::create(dir.path().join("big.md")).unwrap();
+        big.set_len(MAX_TIP_BYTES + 1).unwrap();
+        drop(big);
+        assert!(matches!(
+            s.read_text("big.md"),
+            Err(FolderError::TooLarge(_))
+        ));
+        let entry = s.list().unwrap().remove(0);
+        let err = s.read_listed(&entry).unwrap_err();
+        assert!(matches!(err, FolderError::TooLarge(_)), "{err}");
+        assert!(err.to_string().contains("larger than 4 MiB"), "{err}");
+        let at_cap = std::fs::File::create(dir.path().join("cap.md")).unwrap();
+        at_cap.set_len(MAX_TIP_BYTES).unwrap();
+        drop(at_cap);
+        assert!(s.read_text("cap.md").is_ok(), "exactly the cap is read");
     }
 
     #[test]

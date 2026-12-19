@@ -39,6 +39,9 @@ pub struct Broken {
     pub reason: String,
     /// When it was last read.
     pub last_attempt: Instant,
+    /// Wait before reading it again with the same stamp; `None`: only once
+    /// its stamp changes.
+    pub retry_after: Option<std::time::Duration>,
 }
 
 #[derive(Debug, Default)]

@@ -22,8 +22,10 @@ const MAX_ANNOUNCED_NEW_TIPS: usize = 10;
 const BULK_MIN_NEW_TIPS: usize = 3;
 /// A broken file whose stamp has not changed is still read again after
 /// this long: a quick fix of the same length can land in the same
-/// filesystem timestamp tick and leave the stamp as it was.
+/// filesystem timestamp tick and leave the stamp as it was. Each failed
+/// retry doubles the wait, up to `BROKEN_RETRY_MAX`.
 pub(super) const BROKEN_RETRY: Duration = Duration::from_secs(5);
+pub(super) const BROKEN_RETRY_MAX: Duration = Duration::from_secs(5 * 60);
 
 /// The board's `(path, stamp)` pairs, all a scan needs of it.
 type Seen = Vec<(String, Option<String>)>;
@@ -31,15 +33,35 @@ type Seen = Vec<(String, Option<String>)>;
 /// What reading one changed file gave.
 enum Fetched {
     Tip(Box<Tip>),
-    /// Not loadable: the stamp that failed and why.
-    Broken(String, String),
+    /// Not loadable: the stamp that failed, why, and whether a retry on a
+    /// timer can help (not for a file over the size cap: fixing it changes
+    /// its length, so its stamp).
+    Broken(String, String, bool),
     /// Being written right now; the next scan reads the finished file.
     Changing,
 }
 
-/// A broken file read at `last_attempt` is due for another read at `now`.
-pub(super) fn retry_due(last_attempt: Instant, now: Instant) -> bool {
-    now.saturating_duration_since(last_attempt) >= BROKEN_RETRY
+/// A broken file is due for another read at `now` (its stamp unchanged).
+pub(super) fn retry_due(broken: &Broken, now: Instant) -> bool {
+    broken
+        .retry_after
+        .is_some_and(|wait| now.saturating_duration_since(broken.last_attempt) >= wait)
+}
+
+/// The wait before the next timed retry of a file that failed again with
+/// stamp `stamp`, after `previous` (its last failure, if any).
+fn next_retry(previous: Option<&Broken>, stamp: &str, timer: bool) -> Option<Duration> {
+    if !timer {
+        return None;
+    }
+    let wait = match previous
+        .filter(|b| b.stamp == stamp)
+        .and_then(|b| b.retry_after)
+    {
+        Some(last) => (last * 2).min(BROKEN_RETRY_MAX),
+        None => BROKEN_RETRY,
+    };
+    Some(wait)
 }
 
 impl AppState {
@@ -110,7 +132,7 @@ impl AppState {
                 .retain(|path, b| stamps.get(path.as_str()) == Some(&b.stamp.as_str()));
             i.broken
                 .iter()
-                .filter(|(_, b)| !retry_due(b.last_attempt, now_instant))
+                .filter(|(_, b)| !retry_due(b, now_instant))
                 .map(|(path, _)| path.clone())
                 .collect()
         });
@@ -130,11 +152,13 @@ impl AppState {
                         i.broken.remove(&path);
                         Some(*tip)
                     }
-                    Fetched::Broken(stamp, reason) => {
+                    Fetched::Broken(stamp, reason, timer) => {
+                        let retry_after = next_retry(i.broken.get(&path), &stamp, timer);
                         let broken = Broken {
                             stamp,
                             reason,
                             last_attempt: attempt,
+                            retry_after,
                         };
                         i.broken.insert(path, broken);
                         None
@@ -198,10 +222,13 @@ fn fetch(store: &FolderStore, entries: &[FileEntry]) -> Vec<(String, Fetched)> {
         let result = match store.read_listed(entry) {
             Ok((text, stamp)) => match Tip::parse(&entry.path, Some(stamp.clone()), &text) {
                 Ok(tip) => Fetched::Tip(Box::new(tip)),
-                Err(e) => Fetched::Broken(stamp, e.to_string()),
+                Err(e) => Fetched::Broken(stamp, e.to_string(), true),
             },
             Err(FolderError::Changing(_)) => Fetched::Changing,
-            Err(e) => Fetched::Broken(entry.stamp.clone(), e.to_string()),
+            Err(e @ FolderError::TooLarge(_)) => {
+                Fetched::Broken(entry.stamp.clone(), e.to_string(), false)
+            }
+            Err(e) => Fetched::Broken(entry.stamp.clone(), e.to_string(), true),
         };
         (entry.path.clone(), result)
     })
@@ -433,11 +460,67 @@ title: Fixed now
     #[test]
     fn retry_is_due_after_the_interval() {
         let t = Instant::now();
-        assert!(!retry_due(t, t));
-        assert!(!retry_due(t, t + BROKEN_RETRY - Duration::from_millis(1)));
-        assert!(retry_due(t, t + BROKEN_RETRY));
+        let at = |last_attempt, retry_after| Broken {
+            stamp: "1-1".into(),
+            reason: "x".into(),
+            last_attempt,
+            retry_after,
+        };
+        let b = at(t, Some(BROKEN_RETRY));
+        assert!(!retry_due(&b, t));
+        assert!(!retry_due(&b, t + BROKEN_RETRY - Duration::from_millis(1)));
+        assert!(retry_due(&b, t + BROKEN_RETRY));
         // A clock that seems to run backwards never triggers a retry.
-        assert!(!retry_due(t + BROKEN_RETRY, t));
+        assert!(!retry_due(&at(t + BROKEN_RETRY, Some(BROKEN_RETRY)), t));
+        // No timed retry at all: only a new stamp brings it back.
+        assert!(!retry_due(&at(t, None), t + BROKEN_RETRY_MAX * 10));
+    }
+
+    #[test]
+    fn failed_retries_back_off_and_a_new_stamp_starts_over() {
+        let b = |stamp: &str, retry_after| Broken {
+            stamp: stamp.into(),
+            reason: "x".into(),
+            last_attempt: Instant::now(),
+            retry_after,
+        };
+        assert_eq!(next_retry(None, "s", true), Some(BROKEN_RETRY));
+        let first = b("s", Some(BROKEN_RETRY));
+        assert_eq!(next_retry(Some(&first), "s", true), Some(BROKEN_RETRY * 2));
+        let long = b("s", Some(BROKEN_RETRY_MAX));
+        assert_eq!(next_retry(Some(&long), "s", true), Some(BROKEN_RETRY_MAX));
+        assert_eq!(next_retry(Some(&long), "new", true), Some(BROKEN_RETRY));
+        assert_eq!(next_retry(None, "s", false), None, "over the cap");
+    }
+
+    #[test]
+    fn a_file_over_the_size_cap_is_broken_and_not_reread_until_it_changes() {
+        use crate::sync::folder::MAX_TIP_BYTES;
+        let folder = tempfile::tempdir().unwrap();
+        let data = tempfile::tempdir().unwrap();
+        let state = state_in(folder.path(), data.path());
+        let path = folder.path().join("huge.md");
+        std::fs::File::create(&path)
+            .unwrap()
+            .set_len(MAX_TIP_BYTES + 1)
+            .unwrap();
+        state.sync_inner().unwrap();
+        let summary = state.with(|i| broken_summary(&i.broken)).unwrap();
+        assert!(
+            summary.contains("huge.md") && summary.contains("4 MiB"),
+            "{summary}"
+        );
+        // Long past any timed retry, it is still not read again.
+        state.with(|i| {
+            let b = i.broken.get_mut("huge.md").unwrap();
+            assert_eq!(b.retry_after, None);
+            b.last_attempt = b.last_attempt.checked_sub(BROKEN_RETRY_MAX).unwrap();
+        });
+        assert_eq!(state.sync_inner().unwrap(), (false, vec![]));
+        // Cut down to a real task: a new stamp, read at once.
+        std::fs::write(&path, "---\ntitle: Small now\n---\n").unwrap();
+        assert!(state.sync_inner().unwrap().0);
+        assert_eq!(state.board().get("huge").unwrap().front.title, "Small now");
     }
 
     #[test]
@@ -615,6 +698,7 @@ title: Fixed now
                 stamp: "s".to_string(),
                 reason: "bad".to_string(),
                 last_attempt: Instant::now(),
+                retry_after: Some(BROKEN_RETRY),
             },
         )]
         .into();
