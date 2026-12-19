@@ -5,5 +5,6 @@ mod conflicts;
 pub mod folder;
 pub mod meta;
 pub mod par;
+mod rename;
 pub mod trash;
 pub mod weather;

@@ -16,6 +16,7 @@ use std::time::{Duration, SystemTime, UNIX_EPOCH};
 use thiserror::Error;
 
 pub use super::conflicts::conflict_summary;
+use super::rename::rename_no_replace;
 
 /// Sub-folder used when the user has not picked one.
 pub const DEFAULT_FOLDER_NAME: &str = "Vindictive";
@@ -178,7 +179,7 @@ impl FolderStore {
         let path = self.resolve(rel)?;
         let _guard = WRITE_LOCK.lock().unwrap_or_else(|p| p.into_inner());
         self.check_unchanged(rel, &path, expected)?;
-        self.write_checked(rel, &path, text)
+        self.write_checked(rel, &path, text, expected.is_none())
     }
 
     /// Like `write_text` over an existing file, also returning the text the
@@ -202,13 +203,15 @@ impl FolderStore {
         self.check_unchanged(rel, &path, Some(expected))?;
         let previous = std::fs::read_to_string(&path).map_err(|e| io("cannot read", &path, e))?;
         let text = render(&previous);
-        let stamp = self.write_checked(rel, &path, &text)?;
+        let stamp = self.write_checked(rel, &path, &text, false)?;
         Ok((previous, stamp))
     }
 
     /// Write through a temp file and rename; the caller holds `WRITE_LOCK`
-    /// and has checked the stamp.
-    fn write_checked(&self, rel: &str, path: &Path, text: &str) -> Result<String> {
+    /// and has checked the stamp. A new file (`create`) never replaces one
+    /// that appeared since the check: that is `Exists`, and the caller
+    /// picks the next free name.
+    fn write_checked(&self, rel: &str, path: &Path, text: &str, create: bool) -> Result<String> {
         let n = TMP_COUNTER.fetch_add(1, Ordering::Relaxed);
         let tmp = path.with_file_name(format!(
             ".{}.{}-{n}.tmp",
@@ -220,7 +223,7 @@ impl FolderStore {
             // A rename keeps the temp file's time and length, so this is the
             // stamp of the new file even if something touches it right after.
             .and_then(|()| self.stamp(&tmp))
-            .and_then(|stamp| replace(rel, &tmp, path).map(|()| stamp));
+            .and_then(|stamp| place(rel, &tmp, path, create).map(|()| stamp));
         if result.is_err() {
             let _ = std::fs::remove_file(&tmp);
         }
@@ -343,10 +346,22 @@ fn macos_onedrive_root() -> Option<String> {
     None
 }
 
-/// Move `tmp` over `path`, retrying while another program holds a handle.
-fn replace(rel: &str, tmp: &Path, path: &Path) -> Result<()> {
-    retry_in_use(rel, || std::fs::rename(tmp, path))
-        .map_err(|e| e.unwrap_or_else(|e| io("cannot replace", path, e)))
+/// Move `tmp` to `path`, retrying while another program holds a handle:
+/// over the old file, or for a new file (`create`) only if `path` is still
+/// free (`Exists` otherwise).
+fn place(rel: &str, tmp: &Path, path: &Path, create: bool) -> Result<()> {
+    let result = if create {
+        retry_in_use(rel, || rename_no_replace(tmp, path))
+    } else {
+        retry_in_use(rel, || std::fs::rename(tmp, path))
+    };
+    result.map_err(|e| match e {
+        Ok(folder_error) => folder_error,
+        Err(e) if create && e.kind() == std::io::ErrorKind::AlreadyExists => {
+            FolderError::Exists(rel.to_string())
+        }
+        Err(e) => io("cannot replace", path, e),
+    })
 }
 
 /// Run `op`, retrying a few times on "in use" errors. The error is
@@ -372,9 +387,18 @@ fn is_in_use(e: &std::io::Error) -> bool {
     e.kind() == std::io::ErrorKind::PermissionDenied || e.raw_os_error() == Some(SHARING_VIOLATION)
 }
 
-/// `.name.md.<pid>-<n>.tmp`, written by `write_text`.
+/// `.name.md.<pid>-<n>.tmp`, written by `write_text`, and nothing else: a
+/// user's own `.notes.tmp` is neither swept nor hidden from the trash list.
 pub(super) fn is_tmp_name(name: &str) -> bool {
-    name.starts_with('.') && name.ends_with(".tmp")
+    let digits = |s: &str| !s.is_empty() && s.bytes().all(|b| b.is_ascii_digit());
+    let Some(inner) = name.strip_prefix('.').and_then(|n| n.strip_suffix(".tmp")) else {
+        return false;
+    };
+    let Some((target, counter)) = inner.rsplit_once('.') else {
+        return false;
+    };
+    let ids = counter.split_once('-');
+    target.to_ascii_lowercase().ends_with(".md") && ids.is_some_and(|(p, n)| digits(p) && digits(n))
 }
 
 fn remove_if_stale(path: &Path) {
@@ -596,6 +620,47 @@ mod tests {
         assert!(s.list().unwrap().is_empty());
         assert!(fresh.exists());
         assert!(!stale.exists());
+    }
+
+    #[test]
+    fn a_new_file_never_replaces_one_that_appeared_after_the_check() {
+        let (_s, dir) = store();
+        let (tmp, path) = (dir.path().join(".a.md.1-1.tmp"), dir.path().join("a.md"));
+        std::fs::write(&tmp, "mine").unwrap();
+        std::fs::write(&path, "theirs, arrived just now").unwrap();
+        let err = place("a.md", &tmp, &path, true).unwrap_err();
+        assert!(matches!(err, FolderError::Exists(_)), "{err}");
+        assert_eq!(
+            std::fs::read_to_string(&path).unwrap(),
+            "theirs, arrived just now"
+        );
+        // An existing file being rewritten is replaced as before.
+        place("a.md", &tmp, &path, false).unwrap();
+        assert_eq!(std::fs::read_to_string(&path).unwrap(), "mine");
+    }
+
+    #[test]
+    fn the_sweep_removes_only_the_apps_own_temp_files() {
+        let (s, dir) = store();
+        let old = SystemTime::now() - Duration::from_secs(3600);
+        let names = [
+            (".a.md.123-4.tmp", true),
+            (".Notes.MD.9-0.tmp", true),
+            (".notes.tmp", false),
+            (".a.md.tmp", false),
+            (".a.md.12x-4.tmp", false),
+            (".a.txt.1-2.tmp", false),
+            (".a.md.1-.tmp", false),
+            ("a.md.1-2.tmp", false),
+        ];
+        for (name, _) in names {
+            let file = std::fs::File::create(dir.path().join(name)).unwrap();
+            file.set_modified(old).unwrap();
+        }
+        s.list().unwrap();
+        for (name, swept) in names {
+            assert_eq!(!dir.path().join(name).exists(), swept, "{name}");
+        }
     }
 
     #[test]
