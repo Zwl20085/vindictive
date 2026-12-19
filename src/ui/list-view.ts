@@ -5,7 +5,7 @@
 import { dayKey, fromDayKey } from '../lib/reldate';
 import { isFiltering } from '../lib/filter';
 import { countTasks, longDate, t, tf, type StringKey } from '../lib/i18n';
-import { filterSections, isManualOrder, listSections, nextUpFor, type ListQuery, type Section } from '../lib/views';
+import { filterSections, isManualOrder, listSections, nextUpFor, openTips, type ListQuery, type Section } from '../lib/views';
 import type { BoardState, Tip } from '../types';
 import { el } from './dom';
 import { reorderTarget } from './drag';
@@ -94,12 +94,15 @@ const EMPTY: Readonly<Record<ListQuery['view'], [StringKey, StringKey | undefine
   tag: ['emptyTag', undefined, 'tag'],
 };
 
+/** Today sends you to the inbox only when there is something to plan there; otherwise to the capture bar. */
 function emptyFor(options: ListViewOptions): HTMLElement {
   if (isFiltering(options.filter)) return emptyState({ icon: 'search', title: t('emptySearch'), body: t('emptySearchBody'), action: { label: t('clearFilters'), run: options.clearFilter } });
-  const [title, body, name] = EMPTY[options.query.view];
-  const action =
-    options.query.view === 'today' ? { label: t('actionOpenInbox'), run: () => options.go({ view: 'inbox' }) } : options.query.view === 'completed' ? undefined : { label: t('actionAddTask'), run: options.focusCapture };
-  return emptyState({ icon: name, title: t(title), body: body ? t(body) : undefined, action });
+  const view = options.query.view;
+  const [title, body, name] = EMPTY[view];
+  const toInbox = view === 'today' && openTips(options.state, options.host.now).some((tip) => !tip.due_at);
+  const add = { label: t('actionAddTask'), run: options.focusCapture };
+  const action = toInbox ? { label: t('actionOpenInbox'), run: () => options.go({ view: 'inbox' }) } : view === 'completed' ? undefined : add;
+  return emptyState({ icon: name, title: t(title), body: body && (view !== 'today' || toInbox) ? t(body) : undefined, action });
 }
 
 /** The scrolling content of a list view. */
@@ -113,9 +116,10 @@ export function renderListBody(options: ListViewOptions): HTMLElement[] {
   if (options.welcome) nodes.push(welcomeCard(options.onDismissWelcome, options.focusCapture));
   const next = isFiltering(filter) ? undefined : nextUpFor(state, query, host.now);
   if (next) nodes.push(renderNextUp(next, host));
-  nodes.push(options.header.element);
+  // Search and filters only where there is something to search; the welcome card is then the one call to action.
+  if (all.length || isFiltering(filter)) nodes.push(options.header.element);
   const ranked = isManualOrder(query.view) ? state.tips.filter((tip) => all.includes(tip)) : [];
   if (shown.length) nodes.push(el('div', { className: 'list' }, ...shown.map((s) => renderSection(s, options, ranked))));
-  else nodes.push(emptyFor(options));
+  else if (!options.welcome) nodes.push(emptyFor(options));
   return nodes;
 }

@@ -16,6 +16,7 @@ import './styles/notes.css';
 import './styles/overlays.css';
 import './styles/palette.css';
 import './styles/settings.css';
+import './styles/widget.css';
 import { on } from './api';
 import { t } from './lib/i18n';
 import { App } from './ui/app';

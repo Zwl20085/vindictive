@@ -101,6 +101,7 @@ export const EN = {
   toastDeleted: 'Moved to trash',
   toastSnoozed: 'Snoozed',
   toastRescheduled: 'Moved to {when}',
+  toastDateCleared: 'Date removed',
   toastPinned: 'Pinned',
   toastUnpinned: 'Unpinned',
   toastStage: 'Moved to {stage}',
@@ -194,6 +195,8 @@ export const EN = {
   windowNoticeBody: 'It has a taskbar button and comes to the front. Prefer the desktop widget? Switch back here or in Settings.',
   switchToWidget: 'Use desktop widget',
   gotIt: 'Got it',
+  trayNoticeTitle: 'Vindictive kept running in the tray',
+  trayNoticeBody: 'Closing the window only hides it, so reminders still arrive. To quit, choose Quit Vindictive in the tray icon menu.',
   // Settings
   settingsSub: 'Appearance, window, capture and your data',
   secAppearance: 'Appearance',

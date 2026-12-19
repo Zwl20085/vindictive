@@ -40,11 +40,6 @@ export function chipLabel(kind: ChipKind, value: string, now: Date): string {
   return value;
 }
 
-/** The chip's tooltip: its label, and for a repeat without a typed date when it first falls due. */
-function chipTitle(chip: Pick<CaptureChip, 'kind' | 'value' | 'first'>, label: string, now: Date): string {
-  return chip.first ? `${label} · ${tf('repeatFirst', { when: chipLabel('due', chip.first, now) })}` : label;
-}
-
 /** A view default for `kind` is already given by the line (a repeat sets the due date too). */
 function lineSets(chips: readonly CaptureChip[], d: CaptureDefault): boolean {
   if (d.kind === 'tag') return chips.some((c) => c.kind === 'tag' && c.value.toLowerCase() === d.value.toLowerCase());
@@ -117,7 +112,7 @@ export class CaptureBar {
     return lineSets(chips, d) ? undefined : d;
   }
 
-  private chip(c: Pick<CaptureChip, 'kind' | 'value' | 'first'>, onRemove: () => void, isDefault = false): HTMLElement {
+  private chip(c: Pick<CaptureChip, 'kind' | 'value'>, onRemove: () => void, isDefault = false): HTMLElement {
     const { kind, value } = c;
     const now = new Date();
     const label = chipLabel(kind, value, now);
@@ -126,20 +121,30 @@ export class CaptureBar {
       onRemove();
       this.input.focus();
     });
-    const chip = el('span', { className: `chip${isDefault ? ' chip-default' : ''}`, title: chipTitle(c, label, now) }, icon(CHIP_ICON[kind]), el('span', { text: label }), remove);
+    const chip = el('span', { className: `chip${isDefault ? ' chip-default' : ''}`, title: label }, icon(CHIP_ICON[kind]), el('span', { text: label }), remove);
     chip.dataset.kind = kind;
     if (kind === 'priority') chip.dataset.priority = value;
     return chip;
   }
 
+  /** The first due of a repeat typed without a date: its own chip, dashed and without a remove button (it goes with the repeat). */
+  private firstChip(first: string): HTMLElement {
+    const now = new Date();
+    const label = chipLabel('due', first, now);
+    const chip = el('span', { className: 'chip chip-derived', title: tf('repeatFirst', { when: label }) }, icon('calendar'), el('span', { text: label }));
+    chip.dataset.kind = 'first';
+    return chip;
+  }
+
   private renderChips(): void {
     const chips = captureChips(this.input.value);
-    const nodes = chips.map((c) =>
-      this.chip(c, () => {
+    const nodes = chips.flatMap((c) => {
+      const chip = this.chip(c, () => {
         this.input.value = removeChip(this.input.value, c);
         this.renderChips();
-      }),
-    );
+      });
+      return c.first ? [chip, this.firstChip(c.first)] : [chip];
+    });
     const d = this.activeDefault(chips);
     if (d) nodes.push(this.chip(d, () => ((this.defaultOff = true), this.renderChips()), true));
     mount(this.chips, ...nodes);

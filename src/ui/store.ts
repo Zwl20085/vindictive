@@ -31,6 +31,8 @@ export interface UiState {
   /** Calendar: the month shown (`YYYY-MM`, current month when unset) and the day holding the grid's tab stop. */
   calMonth?: string;
   calDay?: string;
+  /** The app window was closed to the tray once this session: say so when it shows again. */
+  trayHint?: boolean;
 }
 
 export const INITIAL_STATE: UiState = {

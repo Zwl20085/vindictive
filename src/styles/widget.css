@@ -1,0 +1,71 @@
+/* Desktop widget mode over an unknown desktop (tokens.css sets the see-through layers).
+
+   Legibility: below full opacity, text on the see-through parts carries a tight halo in the theme's
+   --bg, so glyphs keep their own backdrop whether the desktop behind is white or black, and the two
+   quiet inks step towards full ink. Both grow as the opacity drops (nothing at 100 %, in full from
+   75 % down: --see). Ink-inverted and urgency-filled parts paint their own solid fill and drop the
+   halo. A halo also paints under a transparent text-decoration, so titles only carry their
+   strike-through when they are done.
+
+   Hover and selection: a tint at the same opacity as the surface it sits on, never an opaque block. */
+:root[data-mode='widget'] {
+  /* 0 when opaque, 1 from 75 % opacity down. */
+  --see: clamp(0, (1 - var(--alpha, 1)) * 4, 1);
+  --halo-color: color-mix(in srgb, var(--bg) calc(var(--see) * 100%), transparent);
+  --halo: 0 0 1px var(--halo-color), 0 0 1px var(--halo-color), 0 0 2px var(--halo-color), 0 0 3px var(--halo-color),
+    0 0 6px var(--halo-color);
+  /* The theme's quiet inks, resolved here so body can mix them without referring to itself. */
+  --muted-base: var(--text-muted);
+  --faint-base: var(--text-faint);
+  --layer-hover: color-mix(in srgb, var(--surface-raised) calc(var(--alpha, 1) * 100%), transparent);
+  --layer-selected: color-mix(in srgb, var(--accent-soft) calc(var(--alpha, 1) * 100%), transparent);
+}
+
+:root[data-mode='widget'] body {
+  --text-muted: color-mix(in srgb, var(--text) calc(var(--see) * 70%), var(--muted-base));
+  --text-faint: color-mix(in srgb, var(--text) calc(var(--see) * 55%), var(--faint-base));
+}
+
+:root[data-mode='widget'] :is(.sidebar, .main, .brand-cell, .nav-slot) {
+  text-shadow: var(--halo);
+}
+
+:root[data-mode='widget'] :is(.row-title, .card-title) {
+  text-decoration-line: none;
+}
+
+:root[data-mode='widget'] :is(.is-done, .is-completing) :is(.row-title, .card-title) {
+  text-decoration-line: line-through;
+}
+
+:root[data-mode='widget']
+  :is(
+    [aria-current='page'],
+    .ctl-primary,
+    .ctl.is-selected,
+    .ctl[aria-pressed='true'],
+    .ctl[aria-checked='true'],
+    .ledger-day.is-today .ledger-date,
+    .side-nav-overdue,
+    .countdown,
+    .list-header,
+    .row-strip,
+    kbd
+  ) {
+  text-shadow: none;
+}
+
+:root[data-mode='widget'] .row:hover,
+:root[data-mode='widget'] .row:focus-within {
+  background: var(--layer-surface);
+}
+
+:root[data-mode='widget'] .row.is-selected {
+  background: var(--layer-selected);
+}
+
+:root[data-mode='widget'] .side-nav-item:not([aria-current='page']):hover,
+:root[data-mode='widget'] .ledger-day:hover,
+:root[data-mode='widget'] .ctl:not(.is-selected, .ctl-primary, [aria-pressed='true'], [aria-checked='true']):hover {
+  background: var(--layer-hover);
+}

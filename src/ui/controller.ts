@@ -10,7 +10,7 @@ import { setChecklistItem } from '../lib/checklist';
 import { dueAtOf, editFromTip, tipWithEdit } from '../lib/edit';
 import { countTasks, locale, t, tf, type StringKey } from '../lib/i18n';
 import { optimistic, patchTip, removeTip, type OptimisticDeps } from '../lib/optimistic';
-import { dayDiff, relativeDate } from '../lib/reldate';
+import { dayDiff, dayPhrase } from '../lib/reldate';
 import { parseNaive, toFrontmatterTime, toNaive } from '../lib/time';
 import type { BoardState, Stage, Tip, TipEdit } from '../types';
 import { guard, showError } from './errors';
@@ -144,7 +144,7 @@ export class Controller {
 
   private movedTo(due: string | null): string {
     const at = parseNaive(dueAtOf(due));
-    return tf('toastRescheduled', { when: at ? relativeDate(at, new Date(), locale(), false) : t('noDate') });
+    return at ? tf('toastRescheduled', { when: dayPhrase(at, new Date(), locale()) }) : t('toastDateCleared');
   }
 
   /** "Reschedule to today" for a whole section; one toast whose Undo reverts them all. */

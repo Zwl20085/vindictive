@@ -3,7 +3,7 @@
  * trash (restore, or empty it after the app's only confirmation).
  */
 import { locale, t, tf } from '../lib/i18n';
-import { relativeDate } from '../lib/reldate';
+import { relativePhrase } from '../lib/reldate';
 import { parseNaive } from '../lib/time';
 import type { Settings, TrashItem } from '../types';
 import { el, mount } from './dom';
@@ -24,7 +24,7 @@ export interface DataActions {
 
 function when(naive: string | undefined): string {
   const at = parseNaive(naive);
-  return at ? relativeDate(at, new Date(), locale(), true) : '';
+  return at ? relativePhrase(at, new Date(), locale(), true) : '';
 }
 
 function button(label: string, onClick: () => void, extra = 'ctl ctl-outline'): HTMLButtonElement {
