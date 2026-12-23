@@ -19,7 +19,7 @@
   "dependencies": {
     "@tauri-apps/api": "^2.13.0",
     "@tauri-apps/plugin-opener": "^2.7.3",
-    "dompurify": "^3.2.0",
+    "dompurify": "^3.5.2",
     "marked": "^15.0.0"
   },
   "devDependencies": {
